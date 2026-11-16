@@ -3,7 +3,7 @@ import { Habits } from '@/components/Outlook';
 import { Card, ProgressBar, Shortcuts, EmptyCard, Loading, formatMoney, friendlyDate, PreviewBadge, Row, Screen, SectionHeader, StaleNote, useAccent } from '@/components/ui';
 import { PREVIEW } from '@/lib/session';
 import { useSummary, type Summary } from '@/lib/summary';
-import { space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors } from '@/theme/tokens';
 import { useTint, useToolTint } from '@/theme/palette';
 import { router } from 'expo-router';
 import { AddButton } from '../transactions';
@@ -15,7 +15,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 export default function Spending() {
   const { data, error, refreshing, refresh } = useSummary();
   return (
-    <Screen section="spending" title={data ? MONTHS[Number(data.today.slice(5, 7)) - 1]! : 'Spending'} onRefresh={refresh} refreshing={refreshing} right={<AddButton />}>
+    <Screen section="spending" title="Spending" eyebrow={data ? MONTHS[Number(data.today.slice(5, 7)) - 1]! : undefined} onRefresh={refresh} refreshing={refreshing} right={<AddButton />}>
       {PREVIEW ? <PreviewBadge /> : null}
       <StaleNote message={data ? error : null} />
       {data ? <Body d={data} /> : <Loading error={error} />}
@@ -35,27 +35,27 @@ function Body({ d }: { d: Summary }) {
 
   return (
     <>
-      <Text style={[type.hero, { color: c.text }]}>{formatMoney(s.spentMinor, { cents: false })}</Text>
-      <Text style={[type.subhead, { color: c.textMuted, marginTop: 4 }]}>
-        spent
-        {left !== null ? <Text style={{ color: left >= 0 ? a.accent : c.negative }}>{` · ${formatMoney(Math.abs(left), { cents: false })} ${left >= 0 ? 'left' : 'over'}`}</Text> : null}
-        {` · ${daysLeft} day${daysLeft === 1 ? '' : 's'} to go`}
-      </Text>
-      {s.spentDeltaMinor !== null ? (
-        <Text style={[type.footnote, { color: c.textSubtle, marginTop: 2 }]}>{formatMoney(Math.abs(s.spentDeltaMinor), { cents: false })} {s.spentDeltaMinor <= 0 ? 'less' : 'more'} than last month</Text>
-      ) : null}
+      <View style={{ alignItems: 'center', paddingTop: space.lg }}>
+        <Text style={[type.subhead, { color: c.textMuted }]}>Spent this month</Text>
+        <Text style={{ fontFamily: font.serifBold, fontSize: 56, lineHeight: 64, letterSpacing: -2, color: c.text, marginTop: 2, fontVariant: ['tabular-nums'] }}>{formatMoney(s.spentMinor, { cents: false })}</Text>
+        <Text style={[type.subhead, { color: c.textMuted, textAlign: 'center' }]}>
+          {left !== null ? <Text style={{ color: left >= 0 ? a.accent : c.negative, fontFamily: font.semibold }}>{`${formatMoney(Math.abs(left), { cents: false })} ${left >= 0 ? 'left' : 'over'} · `}</Text> : null}
+          {`${daysLeft} day${daysLeft === 1 ? '' : 's'} to go`}
+        </Text>
+        {s.spentDeltaMinor !== null ? (
+          <View style={{ marginTop: space.md, paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: s.spentDeltaMinor <= 0 ? a.soft : c.surface }}>
+            <Text style={[type.footnote, { color: c.text, fontFamily: font.semibold }]}>{formatMoney(Math.abs(s.spentDeltaMinor), { cents: false })} {s.spentDeltaMinor <= 0 ? 'less' : 'more'} than last month</Text>
+          </View>
+        ) : null}
+      </View>
 
       <TourTarget id="spendTools">
         <Shortcuts items={[
           { icon: 'chart.bar', label: 'Budget', color: tool('budget'), onPress: () => router.push('/budget') },
           { icon: 'calendar', label: 'Bills', color: tool('bills'), onPress: () => router.push('/bills') },
           { icon: 'chart.line.uptrend.xyaxis', label: 'Trends', color: tool('lessons'), onPress: () => router.push('/trends') },
-          { icon: 'list.bullet', label: 'Purchases', color: tool('purchases'), onPress: () => router.push('/transactions') },
-          { icon: 'person.2', label: 'Friends', color: tool('friends'), onPress: () => router.push('/friends') },
         ]} />
       </TourTarget>
-
-      <TourTarget id="calendar"><MonthGrid d={d} /></TourTarget>
 
       <SectionHeader title="By category" action={s.budgetMinor ? 'Plan' : 'Make a plan'} onAction={() => router.push('/budget')} />
       {s.categories.length ? (
@@ -80,6 +80,9 @@ function Body({ d }: { d: Summary }) {
       ) : (
         <EmptyCard title="Nothing spent yet this month" body="Tap + to add a purchase, or import a bank statement, and it’ll be sorted into categories here." />
       )}
+
+      <SectionHeader title="Day by day" />
+      <Card style={{ paddingVertical: space.md }}><MonthGrid d={d} /></Card>
 
       <Habits />
 
@@ -109,14 +112,14 @@ function MonthGrid({ d }: { d: Summary }) {
   const days: string[] = [];
   for (let t = new Date(`${start}T12:00:00Z`); t <= new Date(`${end}T12:00:00Z`) && days.length < 42; t = new Date(t.getTime() + 86_400_000)) days.push(t.toISOString().slice(0, 10));
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: space.xxl, marginHorizontal: -2 }} accessibilityLabel="Spending by day this month">
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -2 }} accessibilityLabel="Spending by day this month">
       {days.map((day) => {
         const amt = byDay.get(day) ?? 0;
         const future = day > d.today;
         const level = amt ? 0.25 + 0.75 * (amt / max) : 0;
         return (
           <View key={day} style={{ width: `${100 / 7}%`, padding: 2 }}>
-            <View style={{ height: 34, borderRadius: 5, padding: 4, backgroundColor: future ? 'transparent' : c.surface2, borderWidth: future ? 0.5 : 0, borderColor: c.border, overflow: 'hidden' }}>
+            <View style={{ height: 34, borderRadius: 8, padding: 4, backgroundColor: future ? 'transparent' : c.surface2, borderWidth: future ? 0.5 : 0, borderColor: c.border, overflow: 'hidden' }}>
               {level ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: a.accent, opacity: level }} /> : null}
               <Text style={[type.caption, { fontSize: 10, letterSpacing: 0, color: level > 0.6 ? '#fff' : day === d.today ? c.text : c.textMuted }]}>{Number(day.slice(8))}</Text>
             </View>

@@ -1,7 +1,7 @@
 /* ============================================================
-   Pockit — Runway (matches the iPhone app: mobile/theme/tokens.ts)
+   Pockit — Mint (matches the iPhone app: mobile/theme/tokens.ts)
 
-   Warm cream by default, warm black in dark mode, one burnt-orange accent.
+   Soft mint by default, deep green-black in dark mode, one friendly green accent.
    Same colours as the app, so the website and the phone feel like one product.
 
    The roles, and why there are two accents rather than one:
@@ -13,32 +13,32 @@
      --accent-ring     focus ring, visible without shouting
 
    Every text/background pair below was checked for WCAG AA contrast. Where the
-   app's exact shade falls short as text on the web (the app's faint grey, and
-   #da5100 as text on black), the nearest passing shade is used instead.
+   app's exact shade falls short as text on the web (the app's faint grey), the
+   nearest passing shade is used instead.
    Charts use the app's colourblind-checked categorical palette (palette.ts).
    ============================================================ */
 
 :root {
   color-scheme: light;
 
-  --bg: #f6f3ec;
-  --surface: #fffcf6;
-  --surface-2: #ece7dc;
-  --surface-3: #e2dccf;
-  --border: #e2dccf;
-  --border-strong: #cdc5b4;
+  --bg: #eef7f1;
+  --surface: #ffffff;
+  --surface-2: #e1efe6;
+  --surface-3: #d5e6dc;
+  --border: #d5e6dc;
+  --border-strong: #b9d4c4;
 
-  --text: #1c1a15;
-  --text-muted: #6d685b;
-  --text-subtle: #736d5f;
+  --text: #11261c;
+  --text-muted: #4d6157;
+  --text-subtle: #5b6e64;
 
-  --accent: #c04600;
-  --accent-hover: #a83d00;
-  --accent-fill: #c04600;
+  --accent: #17784f;
+  --accent-hover: #0f5a3a;
+  --accent-fill: #17784f;
   --accent-fill-fg: #ffffff;
   --accent-fg: #ffffff;
-  --accent-soft: #f6e2d2;
-  --accent-ring: #e8854d;
+  --accent-soft: #cdebd9;
+  --accent-ring: #45cf8f;
 
   --positive: #17784e;
   --positive-soft: #e1f1e7;
@@ -64,24 +64,24 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #0e0f0c;
-  --surface: #1a1b17;
-  --surface-2: #24261f;
-  --surface-3: #2e3028;
-  --border: #2b2d27;
-  --border-strong: #3f4238;
+  --bg: #0b1510;
+  --surface: #13221a;
+  --surface-2: #1b2e23;
+  --surface-3: #24392d;
+  --border: #24392d;
+  --border-strong: #345040;
 
-  --text: #eceee6;
-  --text-muted: #9a9e90;
-  --text-subtle: #858a7c;
+  --text: #e8f2ec;
+  --text-muted: #9db3a6;
+  --text-subtle: #8aa396;
 
-  --accent: #f0702a;
-  --accent-hover: #ff8545;
-  --accent-fill: #c04600;
+  --accent: #45cf8f;
+  --accent-hover: #6bdca7;
+  --accent-fill: #17784f;
   --accent-fill-fg: #ffffff;
   --accent-fg: #ffffff;
-  --accent-soft: #2a1a10;
-  --accent-ring: #da5100;
+  --accent-soft: #153424;
+  --accent-ring: #2fa56f;
 
   --positive: #3ccf91;
   --positive-soft: #10261c;
@@ -109,9 +109,9 @@
    --------------------------------------------------------------- */
 
 :root {
-  --shadow-sm: 0 1px 2px rgb(40 30 15 / 0.04), 0 1px 3px rgb(40 30 15 / 0.03);
-  --shadow-md: 0 4px 6px -1px rgb(40 30 15 / 0.07), 0 10px 20px -5px rgb(40 30 15 / 0.08);
-  --shadow-lg: 0 10px 15px -3px rgb(40 30 15 / 0.08), 0 25px 50px -12px rgb(40 30 15 / 0.15);
+  --shadow-sm: 0 1px 2px rgb(15 40 28 / 0.04), 0 1px 3px rgb(15 40 28 / 0.03);
+  --shadow-md: 0 4px 6px -1px rgb(15 40 28 / 0.07), 0 10px 20px -5px rgb(15 40 28 / 0.08);
+  --shadow-lg: 0 10px 15px -3px rgb(15 40 28 / 0.08), 0 25px 50px -12px rgb(15 40 28 / 0.15);
 }
 
 :root[data-theme='dark'] {

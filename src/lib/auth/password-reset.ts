@@ -30,7 +30,7 @@ export async function requestReset(email: string): Promise<'sent' | 'not_configu
     text: `Someone (hopefully you) asked to reset the password for your Pockit account.\n\nChoose a new password here: ${link}\n\nThe link works once, for the next hour. If you didn't ask for this, ignore this email; your password hasn't changed.`,
     html: `<div style="font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#1c1a15;max-width:480px">
 <p>Someone (hopefully you) asked to reset the password for your Pockit account.</p>
-<p><a href="${link}" style="display:inline-block;background:#da5100;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">Choose a new password</a></p>
+<p><a href="${link}" style="display:inline-block;background:#17784f;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">Choose a new password</a></p>
 <p style="color:#6d685b;font-size:14px">The link works once, for the next hour. If you didn't ask for this, ignore this email; your password hasn't changed.</p></div>`,
   });
   return 'sent';

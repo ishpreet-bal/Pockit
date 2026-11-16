@@ -24,13 +24,14 @@ export function useAccent() {
 }
 
 /**
- * A page. The title is a small line of spaced capitals across the top (the
- * page's big number is its real headline), content below, clear of the notch
- * and the tab bar.
+ * A page. A big friendly title across the top with an optional line under it,
+ * content below, clear of the notch and the tab bar.
  */
 export function Screen({
-  section, eyebrow, title, right, children, onRefresh, refreshing = false, back,
-}: { section: Section; eyebrow?: string; title: string; right?: ReactNode; children: ReactNode; onRefresh?: () => void; refreshing?: boolean; back?: boolean }) {
+  section, eyebrow, title, right, children, onRefresh, refreshing = false, back, small = false,
+}: { section: Section; eyebrow?: string; title: string; right?: ReactNode; children: ReactNode; onRefresh?: () => void; refreshing?: boolean; back?: boolean;
+  /** A quiet title ("Hi Ish") when the page's big number is the real headline. */
+  small?: boolean }) {
   const insets = useSafeAreaInsets();
   const c = useColors();
   const ref = useRef<ScrollView>(null);
@@ -57,8 +58,8 @@ export function Screen({
             </Pressable>
           ) : null}
           <View style={{ flex: 1 }}>
-            <Text style={[type.label, { color: c.textMuted }]} accessibilityRole="header" numberOfLines={1}>{title}</Text>
-            {eyebrow ? <Text style={[type.footnote, { color: c.textSubtle, marginTop: 2 }]}>{eyebrow}</Text> : null}
+            <Text style={[small ? type.headline : type.title2, { color: c.text }, small && { fontSize: 17 }]} accessibilityRole="header" numberOfLines={1}>{title}</Text>
+            {eyebrow ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]}>{eyebrow}</Text> : null}
           </View>
           {right}
         </View>
@@ -290,17 +291,15 @@ export function Loading({ error }: { error: string | null }) {
 export function Shortcuts({ items }: { items: { icon: string; label: string; onPress: () => void; color?: string }[] }) {
   const c = useColors();
   const a = useAccent();
-  const dark = useIsDark();
+  // Plain white pills with an icon and a word: obvious to tap, nothing to decode.
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: space.xl }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.xl }}>
       {items.map((it) => (
-        <Press key={it.label} accessibilityRole="button" accessibilityLabel={it.label} depth={0.92}
+        <Press key={it.label} accessibilityRole="button" accessibilityLabel={it.label} depth={0.95}
           onPress={() => { void Haptics.selectionAsync(); it.onPress(); }}
-          style={{ alignItems: 'center', gap: 7, width: `${100 / items.length}%` }}>
-          <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: it.color ? soft(it.color, dark) : c.surface, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name={it.icon} size={21} color={it.color ?? a.accent} />
-          </View>
-          <Text style={[type.footnote, { fontSize: 12, color: c.textMuted }]} numberOfLines={1}>{it.label}</Text>
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: c.surface }}>
+          <Icon name={it.icon} size={18} color={it.color ?? a.accent} />
+          <Text style={[type.label, { color: c.text }]} numberOfLines={1}>{it.label}</Text>
         </Press>
       ))}
     </View>

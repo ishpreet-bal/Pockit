@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native';
-import { Card, EmptyCard, Loading, formatMoney, PreviewBadge, ProgressBar, Screen, StaleNote, useAccent } from '@/components/ui';
+import { Card, EmptyCard, Loading, formatMoney, PreviewBadge, ProgressBar, Row, Screen, StaleNote, useAccent } from '@/components/ui';
 import { PREVIEW } from '@/lib/session';
 import { useTint } from '@/theme/palette';
 import { router } from 'expo-router';
@@ -7,7 +7,7 @@ import { TourTarget } from '@/lib/tour';
 import { Pressable } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { useSummary, type Summary } from '@/lib/summary';
-import { space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors } from '@/theme/tokens';
 
 /** Goals: total saved, then each goal with progress, pace and a plain status. */
 export default function Goals() {
@@ -43,6 +43,7 @@ function Body({ d }: { d: Summary }) {
         <Card style={{ paddingVertical: space.lg, marginTop: 12, alignItems: 'center' }} onPress={() => router.push('/new-goal')}>
           <Text style={[type.bodyStrong, { color: a.accent }]}>+ Add a goal</Text>
         </Card>
+        <TripCard />
       </>
     );
   }
@@ -50,11 +51,13 @@ function Body({ d }: { d: Summary }) {
   const behind = d.goals.filter((g) => g.status === 'behind').length;
   return (
     <>
+      <View style={{ alignItems: 'center', paddingTop: space.lg, marginBottom: space.xl }}>
       <Text style={[type.subhead, { color: c.textMuted }]}>Saved so far</Text>
-      <Text style={[type.hero, { color: c.text, marginTop: 2 }]}>{formatMoney(saved, { cents: false })}</Text>
-      <Text style={[type.footnote, { color: c.textMuted, marginTop: 4, marginBottom: space.xl }]}>
+      <Text style={{ fontFamily: font.serifBold, fontSize: 56, lineHeight: 64, letterSpacing: -2, color: c.text, marginTop: 2, fontVariant: ['tabular-nums'] }}>{formatMoney(saved, { cents: false })}</Text>
+      <Text style={[type.subhead, { color: c.textMuted, textAlign: 'center' }]}>
         across {d.goals.length} {d.goals.length === 1 ? 'goal' : 'goals'} · {behind === 0 ? 'everything’s on pace' : `${behind} could use a boost`}
       </Text>
+      </View>
 
       <View style={{ gap: 12 }}>
         {d.goals.map((g) => {
@@ -78,7 +81,18 @@ function Body({ d }: { d: Summary }) {
           );
         })}
       </View>
+      <TripCard />
     </>
+  );
+}
+
+/** Saving for a drive? Plan a trip works out the gas, right next to the goals. */
+function TripCard() {
+  const c = useColors();
+  return (
+    <Card style={{ marginTop: 12 }}>
+      <Row icon="car" title="Plan a trip" detail="Gas and cost for a drive or your commute" value="›" valueColor={c.textSubtle} last onPress={() => router.push('/trip')} />
+    </Card>
   );
 }
 

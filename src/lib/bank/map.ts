@@ -10,7 +10,7 @@
 export type PockitAccountType = 'chequing' | 'savings' | 'credit_card' | 'line_of_credit' | 'loan' | 'mortgage' | 'investment' | 'other';
 export type TxType = 'expense' | 'income' | 'transfer' | 'refund' | 'debt_payment';
 
-export interface PlaidAccount { account_id: string; name: string; official_name?: string | null; mask?: string | null; type: string; subtype?: string | null; balances: { current: number | null; available?: number | null; iso_currency_code?: string | null } }
+export interface PlaidAccount { account_id: string; name: string; official_name?: string | null; mask?: string | null; type: string; subtype?: string | null; balances: { current: number | null; available?: number | null; limit?: number | null; iso_currency_code?: string | null } }
 export interface PlaidTxn {
   transaction_id: string; account_id: string; amount: number; date: string; name: string; merchant_name?: string | null;
   iso_currency_code?: string | null; pending: boolean;
@@ -30,9 +30,25 @@ export function accountType(a: Pick<PlaidAccount, 'type' | 'subtype'>): PockitAc
 
 export const isLiability = (t: PockitAccountType) => t === 'credit_card' || t === 'line_of_credit' || t === 'loan' || t === 'mortgage';
 
-/** Plaid's current balance, in minor units, in the account's own direction (owed is positive on a card). */
-export function balanceMinor(a: PlaidAccount): bigint {
-  return BigInt(Math.round((a.balances.current ?? 0) * 100));
+/**
+ * The balance to count, in minor units, in the account's own direction (owed is
+ * positive on a card). Plaid's current balance, plus, on a credit card, purchases
+ * still pending: the bank hasn't posted them, but the money is spent and lands on
+ * the next bill. Pending is what the limit says is used beyond the current
+ * balance (limit − available − current), counted only when the bank gives both
+ * and the result makes sense.
+ */
+export function balanceMinor(a: PlaidAccount, type?: PockitAccountType): bigint {
+  const current = Math.round((a.balances.current ?? 0) * 100);
+  return BigInt(current + (type === 'credit_card' ? cardPendingMinor(a) : 0));
+}
+
+/** Pending purchases on a card, in minor units; 0 when the bank doesn't say. */
+export function cardPendingMinor(a: PlaidAccount): number {
+  const { current, available, limit } = a.balances;
+  if (current === null || available === null || available === undefined || limit === null || limit === undefined || limit <= 0) return 0;
+  const pending = Math.round((limit - available - current) * 100);
+  return pending > 0 && pending < Math.round(limit * 100) ? pending : 0;
 }
 
 /**

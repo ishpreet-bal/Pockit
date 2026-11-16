@@ -1,30 +1,26 @@
 import type { Metadata, Viewport } from 'next';
-import { DM_Sans, Tinos } from 'next/font/google';
+import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 
 /**
- * The same two families as the iPhone app, so the website and the phone read as
- * one product.
+ * The same face as the iPhone app, so the website and the phone read as one
+ * product: Plus Jakarta Sans, rounded and friendly, for everything. The heavy
+ * weights carry headlines and the big money figures (the `--font-serif` name is
+ * kept so every page picks it up without changes).
  *
- * DM Sans carries everything you read as language, and the figures in lists and
- * tables (with tabular numbers, so columns of money line up).
- *
- * Tinos, a serif, carries headlines and the big money figures: the warm, printed
- * feel that keeps Pockit from looking like every other finance dashboard.
- *
- * Both are self-hosted by next/font. The CSP allows no external font origins, so a
- * <link> to fonts.googleapis.com would be blocked outright.
+ * Self-hosted by next/font. The CSP allows no external font origins, so a <link>
+ * to fonts.googleapis.com would be blocked outright.
  */
-const sans = DM_Sans({
+const sans = Plus_Jakarta_Sans({
   subsets: ['latin'],
   display: 'swap',
   variable: '--font-body',
 });
 
-const serif = Tinos({
+const serif = Plus_Jakarta_Sans({
   subsets: ['latin'],
   display: 'swap',
-  weight: ['400', '700'],
+  weight: ['700', '800'],
   variable: '--font-serif',
 });
 
@@ -40,8 +36,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f6f3ec' },
-    { media: '(prefers-color-scheme: dark)', color: '#0e0f0c' },
+    { media: '(prefers-color-scheme: light)', color: '#eef7f1' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b1510' },
   ],
 };
 

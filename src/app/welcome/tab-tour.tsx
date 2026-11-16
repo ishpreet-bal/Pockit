@@ -10,11 +10,11 @@ import { useEffect, useRef, useState } from 'react';
  */
 
 const TABS = [
-  { key: 'home', label: 'Home', hue: 'coral', title: 'What you can spend today', body: 'Your money minus every bill before payday, as one number, and a countdown that shows what’s left after each bill.' },
+  { key: 'home', label: 'Home', hue: 'leaf', title: 'What you can spend, and your total', body: 'One big number: what’s safe to spend after your cards and bills before payday. Your total money sits right beside it, so you always see both.' },
   { key: 'spending', label: 'Spending', hue: 'sky', title: 'Where it went, sorted for you', body: 'Your bank’s purchases arrive by themselves, sorted into categories. Fix one and every purchase from that shop follows.' },
-  { key: 'pock', label: 'Ask Pock', hue: 'violet', title: 'Pock, who knows your numbers', body: 'Ask anything about your money in plain words. Tell Pock what you spent and it gets it ready for one tap.' },
-  { key: 'goals', label: 'Goals', hue: 'leaf', title: 'Save for the things that matter', body: 'A trip, a car, a cushion. See how far along you are and what it takes each payday.' },
-  { key: 'together', label: 'Together', hue: 'gold', title: 'Money you share with people', body: 'Who owes who, both ways, and shared spaces for a partner or roommates. Your own money stays your own.' },
+  { key: 'pock', label: 'Pock', hue: 'violet', title: 'Pock, who knows your numbers', body: 'Ask anything about your money in plain words. Tell Pock what you spent and it gets it ready for one tap.' },
+  { key: 'goals', label: 'Goals', hue: 'gold', title: 'Save for the things that matter', body: 'A trip, a car, a cushion. See how far along you are and what it takes each payday, and plan a road trip right beside it.' },
+  { key: 'me', label: 'Me', hue: 'coral', title: 'Everything else, one tap away', body: 'All your money with investments, splitting with friends, bills, budget and settings. Out of the way until you need it.' },
 ] as const;
 
 const DWELL = 5200;

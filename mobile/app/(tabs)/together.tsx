@@ -56,7 +56,7 @@ export default function Together() {
   const net = friends ? friends.owesYouMinor - friends.youOweMinor : 0;
 
   return (
-    <Screen section="spending" title="Together" eyebrow="Money you share with people" onRefresh={load} refreshing={refreshing}>
+    <Screen section="spending" title="Together" eyebrow="Money you share with people" back onRefresh={load} refreshing={refreshing}>
       <GuestBanner />
       {!friends ? <Loading error={error} /> : (
         <>

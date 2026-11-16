@@ -14,18 +14,16 @@ import { space, type, useColors } from '@/theme/tokens';
  * Skip ends it anywhere. Pages mark the parts worth showing with <TourTarget>.
  */
 
-interface Step { route: '/' | '/spending' | '/ask' | '/goals' | '/together'; target: string; title: string; body: string }
+interface Step { route: '/' | '/spending' | '/pock' | '/goals' | '/me'; target: string; title: string; body: string }
 
 const STEPS: Step[] = [
-  { route: '/', target: 'hero', title: 'What you can spend', body: 'Your money, minus every bill still due before payday. If this number is fine, you’re fine.' },
-  { route: '/', target: 'shortcuts', title: 'One tap to the tools', body: 'Add a purchase, check your bills, set a budget, or work out what a drive will cost in gas.' },
-  { route: '/', target: 'runway', title: 'Your countdown to payday', body: 'How much a day is safe, what’s free versus set aside, and only the bills and card payments due before your next pay.' },
-  { route: '/', target: 'pockNote', title: 'Pock keeps an eye out', body: 'A note about your month. Tap it to ask Pock anything about your money.' },
+  { route: '/', target: 'hero', title: 'What you can spend', body: 'Your money, minus what you owe on cards and every bill before payday. If this number is fine, you’re fine. Tap it to see how it adds up.' },
+  { route: '/', target: 'upcoming', title: 'What’s coming up', body: 'Payday, the next bills and card payments, and what you’ve spent this week. Tap any line for more.' },
+  { route: '/', target: 'pockNote', title: 'Ask Pock anything', body: 'Pock knows your numbers. Ask in plain words, or tell it what you spent.' },
   { route: '/spending', target: 'spendTools', title: 'Spending, and what goes with it', body: 'Your budget, bills, trends and every purchase start from here.' },
-  { route: '/spending', target: 'calendar', title: 'Your month at a glance', body: 'Each square is a day. The brighter it is, the more went out.' },
-  { route: '/ask', target: 'askBox', title: 'Ask Pock', body: 'Ask in plain words — “can I afford a $200 concert this month?” Pock sees your numbers and never moves money.' },
-  { route: '/goals', target: 'goals', title: 'Goals', body: 'A trip, a car, a safety net. Pockit works out what to put aside each month and shows if you’re on pace.' },
-  { route: '/together', target: 'together', title: 'Money you share', body: 'Who owes who with friends, both ways, and shared spaces for budgeting with a partner or roommates.' },
+  { route: '/pock', target: 'askBox', title: 'Ask Pock', body: 'Ask in plain words: “can I afford a $200 concert this month?” Pock sees your numbers, and asks before it changes anything. It never moves money.' },
+  { route: '/goals', target: 'goals', title: 'Goals', body: 'A trip, a car, a safety net. Pockit works out what to put aside and shows if you’re on pace.' },
+  { route: '/me', target: 'me', title: 'Everything else', body: 'All your money, splitting with friends, bills, budget, trips and settings live here.' },
 ];
 
 type Measure = () => Promise<{ x: number; y: number; width: number; height: number } | null>;

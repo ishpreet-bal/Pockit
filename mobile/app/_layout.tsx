@@ -2,8 +2,7 @@ import { useEffect } from 'react';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { useFonts, Tinos_400Regular, Tinos_400Regular_Italic, Tinos_700Bold } from '@expo-google-fonts/tinos';
-import { DMSans_400Regular, DMSans_400Regular_Italic, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
+import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_400Regular_Italic, PlusJakartaSans_500Medium, PlusJakartaSans_500Medium_Italic, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
 import 'react-native-reanimated';
 import { setAccentHue, setAppearance, useColors, useIsDark } from '@/theme/tokens';
 import { getAppearance, getText } from '@/lib/prefs';
@@ -18,14 +17,14 @@ export const unstable_settings = { initialRouteName: '(tabs)' };
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({ Tinos_400Regular, Tinos_400Regular_Italic, Tinos_700Bold, DMSans_400Regular, DMSans_400Regular_Italic, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold });
-  // A font that fails to load must not leave a blank screen; the system serif stands in.
+  const [fontsLoaded, fontError] = useFonts({ PlusJakartaSans_400Regular, PlusJakartaSans_400Regular_Italic, PlusJakartaSans_500Medium, PlusJakartaSans_500Medium_Italic, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold });
+  // A font that fails to load must not leave a blank screen; the system font stands in.
   const loaded = fontsLoaded || Boolean(fontError);
   const c = useColors();
   const dark = useIsDark();
 
   useEffect(() => { void getAppearance().then(setAppearance); }, []);
-  // The accent colour picked in Settings, if any (Pockit orange otherwise).
+  // The accent colour picked in Settings, if any (Pockit green otherwise).
   useEffect(() => { void getText('accentHue').then((v) => { const h = v === null ? NaN : Number(v); if (Number.isFinite(h)) setAccentHue(h); }); }, []);
   useEffect(() => { if (loaded) void SplashScreen.hideAsync(); }, [loaded]);
   if (!loaded) return null;
@@ -54,7 +53,7 @@ export default function RootLayout() {
           <Stack.Screen name="goal/[id]" />
           <Stack.Screen name="search" />
           <Stack.Screen name="stock/[symbol]" />
-          <Stack.Screen name="pock" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="pock" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="plus" options={{ presentation: 'modal' }} />
           <Stack.Screen name="dev" />

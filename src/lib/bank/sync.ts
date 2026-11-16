@@ -3,7 +3,7 @@ import { and, eq, inArray, isNull, notExists, sql } from 'drizzle-orm';
 import { withUser } from '@/lib/db/client';
 import { accounts, bankConnections, categories, debts, goals, holdings, merchantRules, transactions } from '@/lib/db/schema';
 import { matchesRule, resolveMerchant } from '@/lib/import/normalize';
-import { accountType, categorySlug, isLiability, signedMinor, txType, type PlaidAccount, type PlaidTxn, type TxType } from './map';
+import { accountType, balanceMinor, categorySlug, isLiability, signedMinor, txType, type PlaidAccount, type PlaidTxn, type TxType } from './map';
 import { getAccounts, getCardStatements, openToken, setItemWebhook, syncTransactions, PlaidError, TokenUnreadable, type PlaidCardStatement } from './plaid';
 
 /**
@@ -56,7 +56,8 @@ export async function applySync(
     const byPlaid = new Map(existing.map((a) => [a.externalId!, { id: a.id, type: a.type as ReturnType<typeof accountType> }]));
     for (const a of plaidAccounts) {
       const type = accountType(a);
-      const balance = { openingBalanceMinor: BigInt(Math.round((a.balances.current ?? 0) * 100)), openingBalanceDate: tomorrow, lastSyncedAt: new Date() };
+      // Pending card purchases count too: spent already, on the next bill.
+      const balance = { openingBalanceMinor: balanceMinor(a, type), openingBalanceDate: tomorrow, lastSyncedAt: new Date() };
       const known = byPlaid.get(a.account_id);
       if (known) { await tx.update(accounts).set(balance).where(eq(accounts.id, known.id)); continue; }
       const made = await tx.insert(accounts).values({

@@ -1,26 +1,26 @@
 import { Redirect, Tabs } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Icon } from '@/components/Icon';
-import { PockMark } from '@/components/Pock';
-import { useColors } from '@/theme/tokens';
+import { font, useColors } from '@/theme/tokens';
 import { useSession } from '@/lib/session';
 
 /**
- * Symbols, not words — the way every big app does it — with Pock in the middle,
- * one tap from anywhere. Switching tabs slides gently instead of snapping.
+ * Four tabs with a word under each. The one you're on sits in a green pill with a
+ * bold label, so it's obvious where you are. Pock opens from Home's big button
+ * (and from anywhere you see "Ask Pock"); "Me" holds everything else.
  */
 const TABS: { name: string; title: string; icon: string }[] = [
   { name: 'index', title: 'Home', icon: 'house' },
-  { name: 'spending', title: 'Spending', icon: 'creditcard' },
-  { name: 'ask', title: 'Ask Pock', icon: '' },
+  { name: 'spending', title: 'Spending', icon: 'list.bullet' },
   { name: 'goals', title: 'Goals', icon: 'target' },
-  { name: 'together', title: 'Together', icon: 'person.2' },
+  { name: 'me', title: 'Me', icon: 'person.crop.circle' },
 ];
 
 export default function TabLayout() {
   const c = useColors();
   const a = c.section.home.accent;
+  const soft = c.section.home.soft;
   const { status, me } = useSession();
 
   // The tabs are only for someone signed in who has been through setup.
@@ -34,10 +34,11 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         animation: 'shift',
-        tabBarShowLabel: false,
+        tabBarShowLabel: true,
         tabBarActiveTintColor: a,
-        tabBarInactiveTintColor: c.textSubtle,
-        tabBarStyle: { position: 'absolute', backgroundColor: c.bg, borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth, elevation: 0, height: 78, paddingTop: 10 },
+        tabBarInactiveTintColor: c.textMuted,
+        tabBarLabelStyle: { fontSize: 12, marginTop: 4 },
+        tabBarStyle: { position: 'absolute', backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth, elevation: 0, height: 88, paddingTop: 10 },
       }}
     >
       {TABS.map((tab) => (
@@ -47,19 +48,20 @@ export default function TabLayout() {
           options={{
             title: tab.title,
             tabBarAccessibilityLabel: tab.title,
-            tabBarIcon: ({ color, focused }) => tab.name === 'ask' ? (
-              <View style={{ width: 46, height: 46, borderRadius: 23, marginTop: -4, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? a : 'transparent', borderWidth: 1.5, borderColor: a }}>
-                <PockMark size={22} color={focused ? '#fff' : a} />
-              </View>
-            ) : (
-              <View style={{ alignItems: 'center', gap: 6 }}>
-                <Icon name={tab.icon} size={23} color={color as string} />
-                <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: focused ? a : 'transparent' }} />
+            tabBarLabel: ({ focused, color }) => (
+              <Text style={{ fontFamily: focused ? font.bold : font.medium, fontSize: 12, color, marginTop: 4 }}>{tab.title}</Text>
+            ),
+            tabBarIcon: ({ color, focused }) => (
+              <View style={{ width: 60, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? soft : 'transparent' }}>
+                <Icon name={tab.icon} size={22} color={color as string} />
               </View>
             ),
           }}
         />
       ))}
+      {/* Open from elsewhere; no tab of their own. */}
+      <Tabs.Screen name="together" options={{ href: null }} />
+      <Tabs.Screen name="ask" options={{ href: null }} />
     </Tabs>
   );
 }

@@ -17,14 +17,15 @@ const ITEMS = [
 
 export default function More() {
   return (
-    <Screen section="more" title="You" back>
+    <Screen section="more" title="Me" back>
       <GuestBanner />
-      <Body />
+      <MoreList />
     </Screen>
   );
 }
 
-function Body() {
+/** Everything that isn't on Home: shared by the Me tab and this screen. */
+export function MoreList() {
   const c = useColors();
   const tour = useTour();
   const { me } = useSession();
@@ -37,7 +38,7 @@ function Body() {
   };
   return (
     <>
-      <Card>
+      <Card style={{ marginTop: space.md }}>
         <Row icon="chart.bar" title="Budget" detail="A monthly plan for each category" value="›" valueColor={c.textSubtle} onPress={() => router.push('/budget')} />
         <Row icon="car" title="Plan a trip" detail="Gas cost for a drive or your commute" value="›" valueColor={c.textSubtle} onPress={() => router.push('/trip')} />
         <Row icon="bubble.left" title="Send feedback" detail="Something broken, confusing, or great" value="›" valueColor={c.textSubtle} onPress={() => router.push('/feedback')} />

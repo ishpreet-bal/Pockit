@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountType, categorySlug, signedMinor, textType, txType } from './map';
+import { accountType, balanceMinor, categorySlug, signedMinor, textType, txType } from './map';
 
 describe('Plaid → Pockit', () => {
   it('maps account types', () => {
@@ -94,3 +94,22 @@ describe('what the bank\'s own wording says', () => {
   });
 });
 
+
+describe('card balances count pending purchases', () => {
+  const card = (balances: { current: number | null; available?: number | null; limit?: number | null }) => ({ account_id: 'c', name: 'Amex', type: 'credit', subtype: 'credit card', balances });
+  it('adds what the limit says is pending beyond the posted balance', () => {
+    // $5,000 limit, $777 posted, $4,100 available: $123 is pending and lands on the next bill.
+    expect(balanceMinor(card({ current: 777, available: 4100, limit: 5000 }), 'credit_card')).toBe(90000n);
+  });
+  it('is just the current balance when the bank gives no limit or available', () => {
+    expect(balanceMinor(card({ current: 642.55, available: 4357.45 }), 'credit_card')).toBe(64255n);
+    expect(balanceMinor(card({ current: 642.55, limit: 5000 }), 'credit_card')).toBe(64255n);
+  });
+  it('never subtracts, and ignores numbers that make no sense', () => {
+    expect(balanceMinor(card({ current: 500, available: 4600, limit: 5000 }), 'credit_card')).toBe(50000n);
+    expect(balanceMinor(card({ current: 500, available: -9000, limit: 5000 }), 'credit_card')).toBe(50000n);
+  });
+  it('leaves bank accounts alone', () => {
+    expect(balanceMinor({ account_id: 'a', name: 'Chq', type: 'depository', subtype: 'checking', balances: { current: 2840.17, available: 2790.17 } }, 'chequing')).toBe(284017n);
+  });
+});

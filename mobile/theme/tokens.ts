@@ -2,12 +2,12 @@ import { useSyncExternalStore } from 'react';
 import { useColorScheme } from 'react-native';
 
 /**
- * Pockit's design system: "Runway".
+ * Pockit's design system: "Mint".
  *
- * Your money as a countdown to payday. Warm black, one burnt-orange accent,
- * and a single serif face for everything — big plain numbers, small spaced-out
- * capitals for labels, hairlines instead of boxes. Light mode is the same idea
- * on warm paper.
+ * One number that matters, and Pock to ask about the rest. A soft mint ground,
+ * white cards, one friendly green, and a single rounded sans (Plus Jakarta Sans)
+ * for everything: big bold numbers, plain sentence-case labels. Dark mode is
+ * the same idea on deep green-black.
  *
  * Every section shares the one accent: colour means "this matters", never
  * "which tab you're on".
@@ -15,47 +15,47 @@ import { useColorScheme } from 'react-native';
 
 export type Section = 'home' | 'spending' | 'goals' | 'invest' | 'more';
 
-const ACCENT_DARK = '#da5100';
-const ACCENT_LIGHT = '#c04600';
+const ACCENT_DARK = '#45cf8f';
+const ACCENT_LIGHT = '#17784f';
 const sections = (accent: string, soft: string) => ({
   home: { accent, soft }, spending: { accent, soft }, goals: { accent, soft }, invest: { accent, soft }, more: { accent, soft },
 });
 
 const dark = {
-  // Warm black, with cards a step lighter so they read as soft shapes.
-  bg: '#0e0f0c',
-  surface: '#1a1b17',
-  surface2: '#24261f',
-  border: '#2b2d27',
-  text: '#eceee6',
-  textMuted: '#9a9e90',
-  textSubtle: '#62665a',
-  positive: '#3ccf91',
+  // Deep green-black, with cards a step lighter so they read as soft shapes.
+  bg: '#0b1510',
+  surface: '#13221a',
+  surface2: '#1b2e23',
+  border: '#24392d',
+  text: '#e8f2ec',
+  textMuted: '#9db3a6',
+  textSubtle: '#6b8377',
+  positive: '#4fd59a',
   negative: '#ff6b78',
   warning: '#e8b04a',
-  section: sections(ACCENT_DARK, '#2a1a10'),
+  section: sections(ACCENT_DARK, '#153424'),
 };
 
 const light: typeof dark = {
-  // Warm cream paper, with near-white cards on top.
-  bg: '#f6f3ec',
-  surface: '#fffcf6',
-  surface2: '#ece7dc',
-  border: '#e2dccf',
-  text: '#1c1a15',
-  textMuted: '#6d685b',
-  textSubtle: '#a39d8e',
+  // Soft mint, with white cards on top.
+  bg: '#eef7f1',
+  surface: '#ffffff',
+  surface2: '#e1efe6',
+  border: '#d5e6dc',
+  text: '#11261c',
+  textMuted: '#4d6157',
+  textSubtle: '#6f8278',
   positive: '#1d8a5b',
-  negative: '#c9283b',
-  warning: '#9a6a12',
-  section: sections(ACCENT_LIGHT, '#f6e2d2'),
+  negative: '#c42e3d',
+  warning: '#8f6410',
+  section: sections(ACCENT_LIGHT, '#cdebd9'),
 };
 
 export type Palette = typeof light;
 
 /** Light, dark, or follow the phone. Set from Settings; 'system' unless the person chose otherwise. */
 export type Appearance = 'system' | 'light' | 'dark';
-// Pockit opens in warm cream (light); dark and "match phone" are a choice in Settings.
+// Pockit opens in mint (light); dark and "match phone" are a choice in Settings.
 let appearance: Appearance = 'light';
 const listeners = new Set<() => void>();
 export function setAppearance(next: Appearance) { appearance = next; listeners.forEach((l) => l()); }
@@ -69,8 +69,8 @@ export function useIsDark() {
   return chosen === 'system' ? system === 'dark' : chosen === 'dark';
 }
 
-/* ---------- Accent colour (Settings): Pockit orange unless the person picks another. ---------- */
-// A hue from 0 to 360, or null for Pockit's own orange. The light theme gets a deeper
+/* ---------- Accent colour (Settings): Pockit green unless the person picks another. ---------- */
+// A hue from 0 to 360, or null for Pockit's own green. The light theme gets a deeper
 // shade and the dark theme a brighter one, so text on it stays readable in both.
 let accentHue: number | null = null;
 const hueListeners = new Set<() => void>();
@@ -106,26 +106,25 @@ export function useColors(): Palette {
 }
 
 /**
- * Two faces, the way Wealthsimple does it: a serif for the big moments —
- * headlines and the money figures — and a clean sans (DM Sans) for everything
- * you read and tap.
+ * One rounded, friendly sans for everything. The heavy weight carries the big
+ * numbers; the old `serif` names point at it so every screen picks it up.
  */
 export const font = {
-  regular: 'DMSans_400Regular',
-  medium: 'DMSans_500Medium',
-  semibold: 'DMSans_600SemiBold',
-  bold: 'DMSans_700Bold',
-  italic: 'DMSans_400Regular_Italic',
-  serif: 'Tinos_400Regular',
-  serifBold: 'Tinos_700Bold',
-  serifItalic: 'Tinos_400Regular_Italic',
+  regular: 'PlusJakartaSans_400Regular',
+  medium: 'PlusJakartaSans_500Medium',
+  semibold: 'PlusJakartaSans_600SemiBold',
+  bold: 'PlusJakartaSans_700Bold',
+  italic: 'PlusJakartaSans_400Regular_Italic',
+  serif: 'PlusJakartaSans_700Bold',
+  serifBold: 'PlusJakartaSans_800ExtraBold',
+  serifItalic: 'PlusJakartaSans_500Medium_Italic',
 };
 
 export const type = {
-  hero: { fontFamily: font.serifBold, fontSize: 44, letterSpacing: -1.6, lineHeight: 50, fontVariant: ['tabular-nums' as const] },
-  largeTitle: { fontFamily: font.serifBold, fontSize: 34, letterSpacing: -1 },
-  title2: { fontFamily: font.serifBold, fontSize: 26, letterSpacing: -0.6 },
-  title3: { fontFamily: font.medium, fontSize: 19, letterSpacing: -0.2 },
+  hero: { fontFamily: font.serifBold, fontSize: 44, letterSpacing: -1.8, lineHeight: 52, fontVariant: ['tabular-nums' as const] },
+  largeTitle: { fontFamily: font.serifBold, fontSize: 32, letterSpacing: -0.8 },
+  title2: { fontFamily: font.serifBold, fontSize: 26, letterSpacing: -0.5 },
+  title3: { fontFamily: font.bold, fontSize: 19, letterSpacing: -0.2 },
   headline: { fontFamily: font.semibold, fontSize: 16, letterSpacing: -0.1 },
   body: { fontFamily: font.regular, fontSize: 16 },
   bodyStrong: { fontFamily: font.medium, fontSize: 16 },
@@ -138,4 +137,4 @@ export const type = {
 };
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 22, xxl: 28 };
-export const radius = { control: 14, tile: 12, card: 18, pill: 999 };
+export const radius = { control: 16, tile: 14, card: 22, pill: 999 };

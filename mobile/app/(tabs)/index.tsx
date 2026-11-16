@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Button, Field, FormError, toMinor } from '@/components/form';
 import { api } from '@/lib/api';
-import { soft, useToolTint } from '@/theme/palette';
 import { router } from 'expo-router';
-import { Card, Loading, formatMoney, PreviewBadge, Row, Screen, SectionHeader, Shortcuts, StaleNote, useAccent } from '@/components/ui';
+import { Card, Loading, formatMoney, PreviewBadge, Screen, StaleNote, useAccent } from '@/components/ui';
 import { PockMark } from '@/components/Pock';
 import { Icon } from '@/components/Icon';
 import { TourTarget, useTour } from '@/lib/tour';
@@ -13,9 +12,9 @@ import { Breakdown, moneyTotals, useIncludeInvestments } from '@/components/Mone
 import { useSession, PREVIEW } from '@/lib/session';
 import { pendingBank, resumeClaimed } from '@/lib/bank';
 import { useSummary, type Summary } from '@/lib/summary';
-import { font, radius, space, type, useColors, useIsDark } from '@/theme/tokens';
+import { font, space, type, useColors, useIsDark } from '@/theme/tokens';
 
-/** Home: how much can I spend, what's coming up, and a glance at goals and investments. */
+/** Home: one number (what you can spend), three lines of what's coming up, and Pock. Everything else is in Me. */
 // Once per app launch at most, so dismissing it never brings it straight back.
 let tourOffered = false;
 
@@ -44,7 +43,7 @@ export default function Home() {
   }, [me]);
   const first = me?.name?.split(' ')[0];
   return (
-    <Screen section="home" title={data ? todayLine(data.today) : 'Pockit'} eyebrow={data?.space?.shared ? `${data.space.name} · shared` : first ? `Hi ${first}` : undefined} right={<ProfileButton />} onRefresh={refresh} refreshing={refreshing}>
+    <Screen section="home" small title={first ? `Hi ${first}` : 'Hi there'} eyebrow={data?.space?.shared ? `${data.space.name} · shared` : undefined} right={<ProfileButton initial={first?.[0]} />} onRefresh={refresh} refreshing={refreshing}>
       {PREVIEW ? <PreviewBadge /> : null}
       <GuestBanner />
       <SampleDataBanner onCleared={refresh} />
@@ -54,14 +53,6 @@ export default function Home() {
   );
 }
 
-function tip(d: Summary): string {
-  if (!d.hasBalance) return 'Add what’s in your everyday account and Pockit works out what’s safe to spend.';
-  if (d.home.short) return 'Bills before payday are more than the cash you have. Hold off on extras until then.';
-  const bill = d.home.upcoming[0];
-  if (bill && d.home.safeToSpendMinor > bill.amountMinor) return `${bill.name} is covered. You’re in good shape until payday.`;
-  if (!d.hasData) return 'Add a bill or a purchase and this screen starts working for you.';
-  return 'You’re on track this month.';
-}
 
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
@@ -74,77 +65,103 @@ function Body({ d }: { d: Summary }) {
   const c = useColors();
   const me = useSession().me;
   const guest = Boolean(me?.guest);
-  const admin = Boolean(me?.admin);
   const a = useAccent();
   const h = d.home;
-  const days = h.nextIncome ? Math.max(1, daysBetween(d.today, h.nextIncome.date)) : null;
-  const goal = d.goals.find((g) => !g.achieved) ?? null;
-  const tool = useToolTint();
-  // Opens by itself when the number is negative: that's when "why?" matters most.
-  const [openSum, setOpenSum] = useState(h.short);
+  const pay = h.nextIncome;
+  const days = pay ? Math.max(0, daysBetween(d.today, pay.date)) : null;
+  const [openSum, setOpenSum] = useState(false);
   const [includeInv] = useIncludeInvestments();
-  const money = moneyTotals(h.parts ?? [], includeInv);
+  const total = h.parts?.length ? moneyTotals(h.parts, includeInv).total : null;
+  const amount = formatMoney(Math.abs(h.safeToSpendMinor), { cents: false });
+  const onAccent = useIsDark() ? c.bg : '#fff';
 
   return (
     <>
       <TourTarget id="hero">
-      <Pressable onPress={() => setOpenSum(!openSum)} accessibilityRole="button" accessibilityHint="Shows how this number adds up"
-        accessibilityLabel={`${h.short ? 'Short by' : 'Safe to spend'} ${formatMoney(Math.abs(h.safeToSpendMinor), { cents: false })}`}>
-        <Text style={[type.hero, { color: h.short ? c.negative : a.accent }]}>
-          {h.short ? '−' : ''}{formatMoney(Math.abs(h.safeToSpendMinor), { cents: false })}
-        </Text>
-        <Text style={[type.subhead, { color: c.textMuted, marginTop: 4 }]}>
-          {h.short ? 'short of your bills before payday' : days ? 'safe to spend until payday' : 'safe to spend after your bills'}
-          <Text style={{ color: a.accent, fontWeight: '600' }}>{openSum ? '  · hide' : '  · how?'}</Text>
-        </Text>
-      </Pressable>
-      {openSum ? <Breakdown d={d} /> : null}
+        <View style={{ alignItems: 'center', paddingTop: 44, paddingBottom: space.xxl }}>
+          <Text style={{ fontFamily: font.medium, fontSize: 17, color: c.textMuted }}>{h.short ? 'You’re short by' : 'You can spend'}</Text>
+          <Text style={{ fontFamily: font.serifBold, fontSize: 68, lineHeight: 78, letterSpacing: -2, paddingHorizontal: 6, color: h.short ? c.negative : c.text, marginTop: 4, fontVariant: ['tabular-nums'] }}
+            accessibilityLabel={`${h.short ? 'Short by' : 'You can spend'} ${amount}`} adjustsFontSizeToFit numberOfLines={1}>
+            {amount}
+          </Text>
+          <Text style={{ fontFamily: font.regular, fontSize: 16, color: c.textMuted, marginTop: 4, textAlign: 'center' }}>
+            {pay ? `until payday ${days === 0 ? 'today' : days !== null && days < 7 ? `on ${DAYS_LONG[at(pay.date).getUTCDay()]}` : `on ${stamp(pay.date)}`}` : 'until the end of the month'}
+          </Text>
+          {total !== null ? (
+            <Text style={{ fontFamily: font.regular, fontSize: 14, color: c.textMuted, marginTop: 6 }}>
+              Total money <Text style={{ fontFamily: font.bold, color: c.text }}>{formatMoney(total, { cents: false })}</Text>
+            </Text>
+          ) : null}
+          <Pressable onPress={() => setOpenSum(true)} accessibilityRole="button" accessibilityHint="Shows how this number adds up"
+            style={({ pressed }) => ({ marginTop: space.lg, paddingHorizontal: 22, height: 44, borderRadius: 22, justifyContent: 'center', backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
+            <Text style={{ fontFamily: font.bold, fontSize: 15, color: a.accent }}>How is this worked out?</Text>
+          </Pressable>
+        </View>
       </TourTarget>
-
-      <TourTarget id="shortcuts">
-        <Shortcuts items={[
-          { icon: 'plus', label: 'Add', color: tool('add'), onPress: () => router.push('/add') },
-          { icon: 'calendar', label: 'Bills', color: tool('bills'), onPress: () => router.push('/bills') },
-          { icon: 'chart.bar', label: 'Budget', color: tool('budget'), onPress: () => router.push('/budget') },
-          { icon: 'car', label: 'Trip', color: tool('trip'), onPress: () => router.push('/trip') },
-        ]} />
-      </TourTarget>
+      <Breakdown d={d} open={openSum} onClose={() => setOpenSum(false)} />
 
       {d.bank?.available && !d.bank.connected && !PREVIEW && !guest ? <ConnectBankCard /> : !d.hasBalance && !PREVIEW ? <BalanceCard /> : null}
 
-      <TourTarget id="runway">
-        <PaydayCard d={d} />
+      <TourTarget id="upcoming">
+        <ComingUp d={d} />
       </TourTarget>
 
-      <TourTarget id="pockNote" style={{ marginTop: 28 }}>
-        <Pressable onPress={() => router.navigate('/ask')} accessibilityRole="button" accessibilityLabel="Ask Pock"
-          style={({ pressed }) => ({ flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 14, paddingHorizontal: 14, borderRadius: 10, backgroundColor: c.surface, borderWidth: 0.5, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
-          <PockMark size={20} color={a.accent} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: font.serifItalic, fontSize: 17, lineHeight: 22, color: c.text }}>{tip(d)}</Text>
-            <Text style={[type.caption, { color: a.accent, marginTop: 8 }]}>Ask Pock →</Text>
-          </View>
+      <TourTarget id="pockNote" style={{ marginTop: space.lg }}>
+        <Pressable onPress={() => router.push('/pock')} accessibilityRole="button" accessibilityLabel="Ask Pock anything"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 58, borderRadius: 29, backgroundColor: a.accent, opacity: pressed ? 0.85 : 1 })}>
+          <Icon name="bubble.left" size={20} color={onAccent} />
+          <Text style={{ fontFamily: font.bold, fontSize: 17, color: onAccent }}>Ask Pock anything</Text>
         </Pressable>
       </TourTarget>
-
-      <SectionHeader title="Also" />
-      <Card>
-        {d.owed && d.owed.minor > 0 ? (
-          <Row icon="" title="Owed to you" detail={`From ${d.owed.count} split${d.owed.count === 1 ? '' : 's'} · tap when it comes back`}
-            value={formatMoney(d.owed.minor, { cents: false })} valueColor={a.accent} onPress={() => router.push('/friends')} />
-        ) : null}
-        {h.parts?.length ? (
-          <Row icon="" title="All your money" detail={money.invested ? `Bank ${formatMoney(money.bank, { cents: false })} · invested ${formatMoney(money.invested, { cents: false })}${includeInv ? '' : ' (not counted)'}` : 'Every account, before cards'}
-            value={formatMoney(money.total, { cents: false })} valueColor={c.text} onPress={() => router.push('/accounts')} />
-        ) : null}
-        <Row icon="" title={goal ? goal.name : 'Goals'} detail={goal ? (goal.targetMinor ? `${Math.round((goal.currentMinor / goal.targetMinor) * 100)}% saved` : 'Add an amount') : 'Set one and watch it fill'}
-          value={goal ? formatMoney(goal.currentMinor, { cents: false }) : '›'} valueColor={goal ? c.text : c.textSubtle} last={!admin} onPress={() => router.push('/goals')} />
-        {admin ? <Row icon="" title="Invested" detail={d.invest.gainPct !== null && d.invest.holdings.length ? `${d.invest.gainMinor >= 0 ? '+' : '−'}${Math.abs(d.invest.gainPct)}% overall` : 'Follow stocks and funds'}
-          value={d.invest.holdings.length ? formatMoney(d.invest.totalValueMinor, { cents: false }) : '›'} valueColor={d.invest.holdings.length ? c.text : c.textSubtle} last onPress={() => router.push('/investing')} /> : null}
-      </Card>
     </>
   );
 }
+
+/**
+ * Three plain lines: payday, the next bill or card payment, what went out this
+ * week. Each one opens the screen with the rest.
+ */
+function ComingUp({ d }: { d: Summary }) {
+  const c = useColors();
+  const dark = useIsDark();
+  const h = d.home;
+  const pay = h.nextIncome;
+  const days = pay ? Math.max(0, daysBetween(d.today, pay.date)) : null;
+  const bills = h.upcoming.map((b) => ({ key: `${b.name}-${b.date}`, name: b.name, date: b.date, minor: b.amountMinor, card: false }));
+  const cards = (h.cards ?? []).filter((x) => !x.paid).map((x) => ({ key: `card-${x.id}`, name: `${shortCard(x.name)} due`, date: x.dueDate, minor: x.statementMinor ?? x.minimumMinor ?? 0, card: true }));
+  const next = [...bills, ...cards].sort((p, q) => p.date.localeCompare(q.date))[0] ?? null;
+  const weekAgo = new Date(at(d.today).getTime() - 6 * 86_400_000).toISOString().slice(0, 10);
+  const week = (d.spending.daily ?? []).filter((x) => x.date >= weekAgo && x.date <= d.today).reduce((t, x) => t + x.amountMinor, 0);
+  const when = (iso: string) => (iso === d.today ? 'Today' : stamp(iso));
+  const payWhen = pay
+    ? days === 0 ? 'Today' : days !== null && days < 7 ? `${DAYS_SHORT[at(pay.date).getUTCDay()]}, in ${days} day${days === 1 ? '' : 's'}` : `${stamp(pay.date)}, in ${days} days`
+    : 'Add your pay';
+
+  const lines = [
+    { key: 'pay', dot: c.positive, title: 'Payday', value: payWhen, go: () => router.push('/bills') },
+    next
+      ? { key: next.key, dot: '#e0912f', title: next.name, value: `${when(next.date)}${next.minor ? ` · ${formatMoney(next.minor, { cents: false })}` : ''}`, go: () => router.push(next.card ? '/accounts' : '/bills') }
+      : { key: 'none', dot: '#e0912f', title: 'Bills', value: 'Nothing due', go: () => router.push('/bills') },
+    { key: 'week', dot: dark ? '#7aa7ff' : '#4a7bd0', title: 'Spent this week', value: formatMoney(week, { cents: false }), go: () => router.push('/spending') },
+  ];
+
+  return (
+    <View style={{ backgroundColor: c.surface, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 4 }}>
+      {lines.map((l, i) => (
+        <Pressable key={l.key} onPress={l.go} accessibilityRole="button" accessibilityLabel={`${l.title}, ${l.value}`}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, height: 60, borderBottomWidth: i < lines.length - 1 ? 1 : 0, borderBottomColor: c.bg, opacity: pressed ? 0.6 : 1 })}>
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: l.dot }} />
+          <Text style={{ fontFamily: font.medium, fontSize: 16, color: c.text, flex: 1 }} numberOfLines={1}>{l.title}</Text>
+          <Text style={{ fontFamily: font.regular, fontSize: 16, color: c.textMuted, fontVariant: ['tabular-nums'] }} numberOfLines={1}>{l.value}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** "American Express Cobalt Card" → "American Express Cobalt": short enough for one line. */
+const shortCard = (name: string) => name.replace(/\s+(card|credit card)$/i, '').split(' ').slice(0, 3).join(' ');
 
 function BalanceCard() {
   const c = useColors();
@@ -170,13 +187,13 @@ function BalanceCard() {
   );
 }
 
-/** You — settings, accounts and the rest live behind your profile, like any app. */
-function ProfileButton() {
-  const c = useColors();
+/** You: accounts, together, settings and the rest live in the Me tab. */
+function ProfileButton({ initial }: { initial?: string }) {
+  const a = useAccent();
   return (
-    <Pressable onPress={() => router.push('/more')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Profile and settings"
-      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
-      <Icon name="person.crop.circle" size={20} color={c.textMuted} />
+    <Pressable onPress={() => router.navigate('/me')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Me: accounts and settings"
+      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.6 : 1 })}>
+      {initial ? <Text style={{ fontFamily: font.bold, fontSize: 16, color: a.accent }}>{initial.toUpperCase()}</Text> : <Icon name="person.crop.circle" size={20} color={a.accent} />}
     </Pressable>
   );
 }
@@ -195,98 +212,5 @@ function ConnectBankCard() {
       </View>
       <Icon name="chevron.right" size={14} color={c.textSubtle} />
     </Pressable>
-  );
-}
-
-/**
- * The countdown to payday, in one card: how many days, what's safe per day, how
- * much of your money is free versus already spoken for, and only the bills and
- * card payments that fall before the next pay. After payday is another story.
- */
-function PaydayCard({ d }: { d: Summary }) {
-  const c = useColors();
-  const a = useAccent();
-  const dark = useIsDark();
-  const h = d.home;
-  const pay = h.nextIncome;
-  const days = pay ? Math.max(0, daysBetween(d.today, pay.date)) : null;
-  // The same window the safe-to-spend figure uses: up to (not including) payday,
-  // or the rest of the month when no pay is known yet.
-  const horizon: string = pay?.date ?? d.spending.periodEnd ?? d.today;
-  const inWindow = (date: string) => (pay ? date < horizon : date <= horizon);
-  const bills = h.upcoming.filter((b) => inWindow(b.date)).map((b) => ({ key: `${b.name}-${b.date}`, name: b.name, date: b.date, minor: b.amountMinor, card: false }));
-  const cards = (h.cards ?? []).filter((x) => !x.paid);
-  const cardsBefore = cards.filter((x) => inWindow(x.dueDate)).map((x) => ({ key: `card-${x.id}`, name: `${x.name} due`, date: x.dueDate, minor: x.statementMinor ?? x.minimumMinor ?? 0, card: true }));
-  const cardsAfter = cards.filter((x) => !inWindow(x.dueDate));
-  const items = [...bills, ...cardsBefore].sort((p, q) => p.date.localeCompare(q.date));
-  const shown = items.slice(0, 4);
-  const billsMinor = bills.reduce((t, b) => t + b.minor, 0);
-  const free = Math.max(0, h.safeToSpendMinor);
-  const whole = free + billsMinor;
-  const perDay = days ? free / days : null;
-
-  return (
-    <View style={{ marginTop: space.xl, padding: space.lg, borderRadius: radius.tile, backgroundColor: c.surface, borderWidth: 0.5, borderColor: c.border, gap: space.md }}>
-      <View>
-        <Text style={[type.headline, { color: c.text }]}>
-          {!pay ? 'Until the end of the month' : days === 0 ? 'Payday is today' : `${days} day${days === 1 ? '' : 's'} to payday · ${stamp(pay.date)}`}
-        </Text>
-        <Text style={[type.subhead, { color: h.short ? c.negative : c.textMuted, marginTop: 2 }]}>
-          {h.short ? `Bills before payday are ${formatMoney(Math.abs(h.safeToSpendMinor), { cents: false })} more than you have` : perDay !== null ? `${formatMoney(perDay, { cents: false })} a day is safe` : `${formatMoney(free, { cents: false })} is safe to spend`}
-        </Text>
-      </View>
-
-      {whole > 0 ? (
-        <View accessibilityLabel={`${formatMoney(free, { cents: false })} free, ${formatMoney(billsMinor, { cents: false })} set aside for bills`}>
-          <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: c.surface2 }}>
-            <View style={{ flex: free, backgroundColor: a.accent }} />
-            {billsMinor ? <View style={{ flex: billsMinor, backgroundColor: soft(a.accent, dark), marginLeft: free ? 2 : 0 }} /> : null}
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-            <Text style={[type.footnote, { color: c.text, fontWeight: '600' }]}>{formatMoney(free, { cents: false })} free</Text>
-            {billsMinor ? <Text style={[type.footnote, { color: c.textMuted }]}>{formatMoney(billsMinor, { cents: false })} for bills</Text> : null}
-          </View>
-        </View>
-      ) : null}
-
-      <View>
-        <Text style={[type.caption, { color: c.textSubtle, fontWeight: '600', letterSpacing: 0.4, textTransform: 'uppercase', marginBottom: 4 }]}>{pay ? 'Before payday' : 'Still to pay this month'}</Text>
-        {shown.length ? shown.map((it, i) => (
-          <Pressable key={it.key} onPress={() => router.push(it.card ? '/accounts' : '/bills')} accessibilityRole="button"
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.border, opacity: pressed ? 0.6 : 1 })}>
-            <Text style={[type.footnote, { color: c.textMuted, width: 52 }]}>{it.date === d.today ? 'Today' : stamp(it.date)}</Text>
-            <Text style={[type.body, { color: c.text, flex: 1 }]} numberOfLines={1}>{it.name}</Text>
-            <Text style={[type.body, { color: it.card ? c.textMuted : c.text, fontVariant: ['tabular-nums'] }]}>{formatMoney(it.minor)}</Text>
-          </Pressable>
-        )) : <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 6 }]}>{pay ? 'Nothing due before payday.' : 'Nothing else due this month.'}</Text>}
-        {items.length > shown.length ? (
-          <Pressable onPress={() => router.push('/bills')} hitSlop={8} accessibilityRole="button" style={{ marginTop: 4 }}>
-            <Text style={[type.footnote, { color: a.accent, fontWeight: '600' }]}>{items.length - shown.length} more before payday</Text>
-          </Pressable>
-        ) : null}
-        {cardsBefore.length ? <Text style={[type.caption, { color: c.textSubtle, marginTop: 4 }]}>Card payments are already set aside in what's safe to spend.</Text> : null}
-      </View>
-
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 0.5, borderTopColor: c.border, paddingTop: space.md }}>
-        {pay ? (
-          <Text style={[type.footnote, { color: c.text, flex: 1 }]}>Then <Text style={{ color: c.positive, fontWeight: '700' }}>+{formatMoney(pay.amountMinor, { cents: false })}</Text> {pay.name ? `from ${pay.name}` : 'pay'}</Text>
-        ) : (
-          <Pressable onPress={() => router.push('/bills')} accessibilityRole="button" style={{ flex: 1 }}>
-            <Text style={[type.footnote, { color: a.accent, fontWeight: '600' }]}>Add your pay to count down to payday</Text>
-          </Pressable>
-        )}
-        <Pressable onPress={() => router.push('/bills')} hitSlop={8} accessibilityRole="button">
-          <Text style={[type.footnote, { color: a.accent, fontWeight: '600' }]}>See all ›</Text>
-        </Pressable>
-      </View>
-
-      {cardsAfter.length ? (
-        <Pressable onPress={() => router.push('/accounts')} accessibilityRole="button">
-          <Text style={[type.caption, { color: c.textMuted, lineHeight: 18 }]}>
-            After payday: {cardsAfter.map((x) => `${x.name} due ${stamp(x.dueDate)}${x.statementMinor ? ` (${formatMoney(x.statementMinor)})` : ''}`).join(' · ')}
-          </Text>
-        </Pressable>
-      ) : null}
-    </View>
   );
 }
