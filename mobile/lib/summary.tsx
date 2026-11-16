@@ -25,6 +25,10 @@ export interface Summary {
     upcoming: { name: string; date: string; amountMinor: number }[];
     /** Credit card payments coming up (reminders: card balances already count against safe to spend). */
     cards?: CardDue[];
+    /** Every account in the safe-to-spend sum, and what's set aside. */
+    parts?: { id: string; name: string; type: string; minor: number; role: 'spending' | 'card' | 'set-aside' }[];
+    /** Bills counted before payday (or this month when no pay is known). */
+    dueBeforePaydayMinor?: number;
     trend: { month: string; netMinor: number }[];
   };
   spending: {

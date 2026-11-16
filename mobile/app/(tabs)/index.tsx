@@ -9,6 +9,7 @@ import { PockMark } from '@/components/Pock';
 import { Icon } from '@/components/Icon';
 import { TourTarget, useTour } from '@/lib/tour';
 import { GuestBanner, SampleDataBanner } from '@/components/GuestBanner';
+import { Breakdown, moneyTotals, useIncludeInvestments } from '@/components/Money';
 import { useSession, PREVIEW } from '@/lib/session';
 import { pendingBank, resumeClaimed } from '@/lib/bank';
 import { useSummary, type Summary } from '@/lib/summary';
@@ -79,16 +80,25 @@ function Body({ d }: { d: Summary }) {
   const days = h.nextIncome ? Math.max(1, daysBetween(d.today, h.nextIncome.date)) : null;
   const goal = d.goals.find((g) => !g.achieved) ?? null;
   const tool = useToolTint();
+  // Opens by itself when the number is negative: that's when "why?" matters most.
+  const [openSum, setOpenSum] = useState(h.short);
+  const [includeInv] = useIncludeInvestments();
+  const money = moneyTotals(h.parts ?? [], includeInv);
 
   return (
     <>
       <TourTarget id="hero">
-      <Text style={[type.hero, { color: h.short ? c.negative : a.accent }]} accessibilityLabel={`${h.short ? 'Short by' : 'Safe to spend'} ${formatMoney(Math.abs(h.safeToSpendMinor), { cents: false })}`}>
-        {h.short ? '−' : ''}{formatMoney(Math.abs(h.safeToSpendMinor), { cents: false })}
-      </Text>
-      <Text style={[type.subhead, { color: c.textMuted, marginTop: 4 }]}>
-        {h.short ? 'short of your bills before payday' : days ? 'safe to spend until payday' : 'safe to spend after your bills'}
-      </Text>
+      <Pressable onPress={() => setOpenSum(!openSum)} accessibilityRole="button" accessibilityHint="Shows how this number adds up"
+        accessibilityLabel={`${h.short ? 'Short by' : 'Safe to spend'} ${formatMoney(Math.abs(h.safeToSpendMinor), { cents: false })}`}>
+        <Text style={[type.hero, { color: h.short ? c.negative : a.accent }]}>
+          {h.short ? '−' : ''}{formatMoney(Math.abs(h.safeToSpendMinor), { cents: false })}
+        </Text>
+        <Text style={[type.subhead, { color: c.textMuted, marginTop: 4 }]}>
+          {h.short ? 'short of your bills before payday' : days ? 'safe to spend until payday' : 'safe to spend after your bills'}
+          <Text style={{ color: a.accent, fontWeight: '600' }}>{openSum ? '  · hide' : '  · how?'}</Text>
+        </Text>
+      </Pressable>
+      {openSum ? <Breakdown d={d} /> : null}
       </TourTarget>
 
       <TourTarget id="shortcuts">
@@ -122,6 +132,10 @@ function Body({ d }: { d: Summary }) {
         {d.owed && d.owed.minor > 0 ? (
           <Row icon="" title="Owed to you" detail={`From ${d.owed.count} split${d.owed.count === 1 ? '' : 's'} · tap when it comes back`}
             value={formatMoney(d.owed.minor, { cents: false })} valueColor={a.accent} onPress={() => router.push('/friends')} />
+        ) : null}
+        {h.parts?.length ? (
+          <Row icon="" title="All your money" detail={money.invested ? `Bank ${formatMoney(money.bank, { cents: false })} · invested ${formatMoney(money.invested, { cents: false })}${includeInv ? '' : ' (not counted)'}` : 'Every account, before cards'}
+            value={formatMoney(money.total, { cents: false })} valueColor={c.text} onPress={() => router.push('/accounts')} />
         ) : null}
         <Row icon="" title={goal ? goal.name : 'Goals'} detail={goal ? (goal.targetMinor ? `${Math.round((goal.currentMinor / goal.targetMinor) * 100)}% saved` : 'Add an amount') : 'Set one and watch it fill'}
           value={goal ? formatMoney(goal.currentMinor, { cents: false }) : '›'} valueColor={goal ? c.text : c.textSubtle} last={!admin} onPress={() => router.push('/goals')} />

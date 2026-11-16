@@ -94,6 +94,9 @@ export async function GET() {
       upcoming: d.position.soonCommitments.filter((u) => u.kind !== 'income').slice(0, 8).map((u) => ({ name: u.name, date: u.date, amountMinor: n(u.amountMinor) })),
       /** Credit card payments coming up. Reminders only: card balances already count against safe to spend. */
       cards,
+      /** Every account in the safe-to-spend sum, and what's set aside, so the number can be checked and changed. */
+      parts: d.position.cashParts.map((p) => ({ id: p.accountId, name: p.name, type: p.type, minor: n(p.minor), role: p.role })),
+      dueBeforePaydayMinor: n(d.position.nextPayday ? d.position.dueBeforePaydayMinor : d.position.committedMinor),
       /** Monthly net cash flow for the small chart: positive months saved, negative spent more than came in. */
       trend: d.series6.map((m) => ({ month: m.month, netMinor: n(m.net) })),
     },

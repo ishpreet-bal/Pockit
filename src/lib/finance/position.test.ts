@@ -236,3 +236,28 @@ describe('safe to spend runs to payday', () => {
     expect(e).toContain('$200 of bills before payday on Sep 19');
   });
 });
+
+describe('which accounts are spending money (EQ Bank used for everything)', () => {
+  const EQ: LedgerAccount = { ...CHQ, id: 'eq', name: 'EQ Bank Savings Plus', type: 'savings', openingBalanceMinor: 498_000n };
+  const EMPTY_CHQ: LedgerAccount = { ...CHQ, id: 'cibc-chq', name: 'CIBC Chequing', openingBalanceMinor: 0n };
+  const VISA: LedgerAccount = { ...CHQ, id: 'cibc-visa', name: 'CIBC Visa', type: 'credit_card', normalBalance: 'credit', openingBalanceMinor: 200_000n };
+  const AMEX: LedgerAccount = { ...CHQ, id: 'amex', name: 'Amex Cobalt', type: 'credit_card', normalBalance: 'credit', openingBalanceMinor: 77_700n };
+  const pos = (accounts: LedgerAccount[]) => computePosition({ ...base, accounts, txns: [] });
+
+  it('savings counts when the chequing account has nothing in it', () => {
+    const p = pos([EQ, EMPTY_CHQ, VISA, AMEX]);
+    // $4,980 − $2,000 − $777: positive, not thousands short.
+    expect(p.cashNowMinor).toBe(220_300n);
+    expect(p.availableNowMinor).toBe(220_300n);
+    expect(explainAvailable(p).explanation).toContain('in EQ Bank Savings Plus');
+  });
+  it('savings stays set aside when chequing has the spending money', () => {
+    const p = pos([EQ, { ...EMPTY_CHQ, openingBalanceMinor: 150_000n }, AMEX]);
+    expect(p.cashNowMinor).toBe(150_000n - 77_700n);
+    expect(p.cashParts.find((x) => x.accountId === 'eq')?.role).toBe('set-aside');
+  });
+  it('the person’s own choice wins either way', () => {
+    expect(pos([{ ...EQ, countsAsSpending: false }, EMPTY_CHQ, AMEX]).cashNowMinor).toBe(-77_700n);
+    expect(pos([{ ...EQ, countsAsSpending: true }, { ...EMPTY_CHQ, openingBalanceMinor: 150_000n }, AMEX]).cashNowMinor).toBe(498_000n + 150_000n - 77_700n);
+  });
+});

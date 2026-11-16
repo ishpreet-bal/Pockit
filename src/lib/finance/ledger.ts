@@ -385,35 +385,57 @@ export interface CashPosition {
   /** cash − debt across tracked accounts. */
   netMinor: bigint;
   /**
-   * What "safe to spend" starts from: everyday money (chequing and cash) minus what
-   * is owed on credit cards, since those purchases are already made and are paid
-   * from chequing. Savings is set aside, not spending money; loans and mortgages
-   * have their own payments, which arrive as bills.
+   * What "safe to spend" starts from: spending money (see `spendingAccounts`) minus
+   * what is owed on credit cards, since those purchases are already made and are
+   * paid from it. Loans and mortgages have their own payments, which arrive as bills.
    */
   spendableMinor: bigint;
   /** What's owed on credit cards (part of what spendable takes off). */
   cardsMinor: bigint;
+  /** Every account in the sum, so the figure can be checked line by line. */
+  parts: { accountId: string; name: string; type: string; minor: bigint; role: 'spending' | 'card' | 'set-aside' }[];
 }
 
 const LIQUID_TYPES = new Set(['chequing', 'savings', 'cash', 'business_chequing']);
+
+/**
+ * Which accounts are spending money. The person's own choice wins. Otherwise
+ * chequing and cash count, and savings is set aside, except when no chequing or
+ * cash account has money in it: then savings IS where the spending money lives
+ * (EQ Bank, a high-interest account used for everything) and leaving it out
+ * would show someone with $5,000 as thousands short.
+ */
+export function isSpendingAccount(a: LedgerAccount, everydayHasMoney: boolean): boolean {
+  if (a.countsAsSpending === true || a.countsAsSpending === false) return a.countsAsSpending;
+  if (!LIQUID_TYPES.has(a.type) || a.normalBalance === 'credit') return false;
+  return a.type !== 'savings' || !everydayHasMoney;
+}
 
 export function cashPosition(
   accounts: readonly LedgerAccount[],
   balances: readonly AccountBalance[],
 ): CashPosition {
   const byId = new Map(balances.map((b) => [b.accountId, b]));
+  const live = accounts.filter((a) => !a.excludeFromNetWorth && a.isActive && byId.has(a.id));
+  const everydayHasMoney = live.some((a) => a.normalBalance !== 'credit' && LIQUID_TYPES.has(a.type) && a.type !== 'savings'
+    && a.countsAsSpending !== false && byId.get(a.id)!.rawMinor > 0n);
   let cash = 0n;
   let debt = 0n;
   let everyday = 0n;
   let cards = 0n;
-  for (const a of accounts) {
-    if (a.excludeFromNetWorth || !a.isActive) continue;
-    const b = byId.get(a.id);
-    if (!b) continue;
-    if (a.normalBalance === 'credit') { debt += b.rawMinor; if (a.type === 'credit_card') cards += b.rawMinor; }
-    else if (LIQUID_TYPES.has(a.type)) { cash += b.rawMinor; if (a.type !== 'savings') everyday += b.rawMinor; }
+  const parts: CashPosition['parts'] = [];
+  for (const a of live) {
+    const b = byId.get(a.id)!;
+    if (a.normalBalance === 'credit') {
+      debt += b.rawMinor;
+      if (a.type === 'credit_card' && a.countsAsSpending !== false) { cards += b.rawMinor; parts.push({ accountId: a.id, name: a.name, type: a.type, minor: b.rawMinor, role: 'card' }); }
+      continue;
+    }
+    if (LIQUID_TYPES.has(a.type)) cash += b.rawMinor;
+    if (isSpendingAccount(a, everydayHasMoney)) { everyday += b.rawMinor; parts.push({ accountId: a.id, name: a.name, type: a.type, minor: b.rawMinor, role: 'spending' }); }
+    else if (LIQUID_TYPES.has(a.type) || a.type === 'investment') parts.push({ accountId: a.id, name: a.name, type: a.type, minor: b.rawMinor, role: 'set-aside' });
   }
-  return { cashMinor: cash, debtMinor: debt, netMinor: cash - debt, spendableMinor: everyday - cards, cardsMinor: cards };
+  return { cashMinor: cash, debtMinor: debt, netMinor: cash - debt, spendableMinor: everyday - cards, cardsMinor: cards, parts };
 }
 
 /* ------------------------------------------------------------------ */

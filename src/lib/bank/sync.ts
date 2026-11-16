@@ -74,7 +74,9 @@ export async function applySync(
     // 1b. The same account typed in by hand before the bank was connected (the
     //     balance from setup) would count the money twice. A typed-in account of a
     //     type the bank now brings, with nothing recorded against it, retires.
-    const bankTypes = [...new Set([...byPlaid.values()].map((a) => a.type))];
+    // Only chequing: that's the balance setup asks for. A savings or investment
+    // account typed in by hand (a TFSA elsewhere) is its own money, never a duplicate.
+    const bankTypes = [...new Set([...byPlaid.values()].map((a) => a.type))].filter((t) => t === 'chequing');
     if (bankTypes.length) {
       const replacedBy = (type: string) => { const a = plaidAccounts.find((p) => accountType(p) === type); return a ? `${institution ?? 'your bank'} ${a.name}` : 'your bank'; };
       const retiring = await tx.select({ id: accounts.id, type: accounts.type }).from(accounts).where(and(

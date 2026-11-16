@@ -71,6 +71,8 @@ export interface MoneyPosition {
 
   /** What's owed on credit cards right now; already taken out of cashNowMinor. */
   cardsOwedMinor: bigint;
+  /** Each account in the starting figure: spending money, cards, and what's set aside. */
+  cashParts: { accountId: string; name: string; type: string; minor: bigint; role: 'spending' | 'card' | 'set-aside' }[];
   /** The next pay that's expected, if one is known. */
   nextPayday: IsoDate | null;
   /** Bills due from today up to the next payday (or the end of the month when no payday is known). */
@@ -224,6 +226,7 @@ export function computePosition(input: PositionInput): MoneyPosition {
     committedMinor: committed,
     cashNowMinor: cash.spendableMinor,
     cardsOwedMinor: cash.cardsMinor,
+    cashParts: cash.parts,
     nextPayday: nextPay?.date ?? null,
     dueBeforePaydayMinor: dueBeforePayday,
     availableNowMinor: cash.spendableMinor - (nextPay ? dueBeforePayday : committed),
@@ -260,9 +263,12 @@ export function explainAvailable(position: MoneyPosition): ExplainedFigure {
   const due = nextPayday ? position.dueBeforePaydayMinor : position.committedMinor;
   const when = nextPayday ? `before payday on ${shortDate(nextPayday)}` : 'this month';
   // Every part of the sum, in words, so a surprising number can be checked.
+  // Names the accounts counted, so "why is it this?" has an answer on the screen.
+  const spending = position.cashParts.filter((p) => p.role === 'spending' && p.minor !== 0n);
+  const where = spending.length === 1 ? `in ${spending[0]!.name}` : spending.length ? `across ${spending.length} accounts` : 'in your everyday account';
   const cash = cardsOwedMinor > 0n
-    ? `${fmt(cashNowMinor + cardsOwedMinor)} in your everyday account, minus ${fmt(cardsOwedMinor)} owed on cards`
-    : `${fmt(cashNowMinor)} in your everyday account`;
+    ? `${fmt(cashNowMinor + cardsOwedMinor)} ${where}, minus ${fmt(cardsOwedMinor)} owed on cards`
+    : `${fmt(cashNowMinor)} ${where}`;
 
   if (availableNowMinor < 0n) {
     return {

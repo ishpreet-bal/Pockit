@@ -66,6 +66,8 @@ export interface LedgerAccount {
   creditLimitMinor: bigint | null;
   isActive: boolean;
   excludeFromNetWorth: boolean;
+  /** The person's choice for "safe to spend": true counts, false doesn't, null/absent = default by type. */
+  countsAsSpending?: boolean | null;
 }
 
 export interface LedgerCategory {

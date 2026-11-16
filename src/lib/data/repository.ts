@@ -45,13 +45,36 @@ export class WorkspaceRepo {
 
   /* ---------------- accounts ---------------- */
 
+  /**
+   * The person's "counts as spending money" choice per account. Read on its own,
+   * outside the schema, so a deployment that's ahead of its migration (0020) still
+   * works: no column simply means every account uses the default.
+   */
+  async spendingChoices(): Promise<Map<string, boolean>> {
+    try {
+      const rows = await this.run((tx) => tx.execute(dsql`select id, counts_as_spending from pockit.accounts where workspace_id = ${this.workspaceId} and counts_as_spending is not null`));
+      return new Map((rows as unknown as { id: string; counts_as_spending: boolean }[]).map((r) => [r.id, r.counts_as_spending]));
+    } catch {
+      return new Map();
+    }
+  }
+
+  async setSpendingChoice(accountId: string, counts: boolean | null): Promise<boolean> {
+    const rows = await this.run((tx) => tx.execute(dsql`update pockit.accounts set counts_as_spending = ${counts}, updated_at = now() where id = ${accountId} and workspace_id = ${this.workspaceId} returning id`));
+    return (rows as unknown as unknown[]).length > 0;
+  }
+
   async listAccounts(): Promise<LedgerAccount[]> {
-    const rows = await this.run((tx) =>
-      tx.select().from(accounts)
-        .where(and(eq(accounts.workspaceId, this.workspaceId), isNull(accounts.deletedAt)))
-        .orderBy(accounts.sortOrder, accounts.name),
-    );
+    const [rows, choices] = await Promise.all([
+      this.run((tx) =>
+        tx.select().from(accounts)
+          .where(and(eq(accounts.workspaceId, this.workspaceId), isNull(accounts.deletedAt)))
+          .orderBy(accounts.sortOrder, accounts.name),
+      ),
+      this.spendingChoices(),
+    ]);
     return rows.map((r) => ({
+      countsAsSpending: choices.get(r.id) ?? null,
       id: r.id,
       name: r.name,
       type: r.type,

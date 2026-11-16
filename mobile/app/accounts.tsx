@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { claimPendingBank, connectBank, disconnectBank, listConnections, syncBanks, waitForBank, type Connection } from '@/lib/bank';
-import { Alert, Platform, Text, View } from 'react-native';
-import { Button, Field, FormError, toMinor } from '@/components/form';
+import { Alert, Platform, Pressable, Text, View } from 'react-native';
+import { Button, Chip, ChipRow, Field, FormError, toMinor } from '@/components/form';
+import { AllYourMoney } from '@/components/Money';
 import { Card, EmptyCard, Loading, Row, Screen, SectionHeader, formatMoney } from '@/components/ui';
 import { previewAccounts } from '@/data/preview';
 import { api } from '@/lib/api';
@@ -22,13 +23,17 @@ const KIND: Record<string, string> = { chequing: 'Everyday', checking: 'Everyday
 
 export default function Accounts() {
   const c = useColors();
-  const { refresh } = useSummary();
+  const { refresh, data: summary } = useSummary();
   const [accounts, setAccounts] = useState<Account[] | null>(PREVIEW ? previewAccounts : null);
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dueFor, setDueFor] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newType, setNewType] = useState<'savings' | 'investment' | 'chequing' | 'credit_card' | 'cash'>('investment');
+  const [newBalance, setNewBalance] = useState('');
   const [dueDay, setDueDay] = useState('');
 
   const [banks, setBanks] = useState<{ available: boolean; connections: Connection[] } | null>(PREVIEW ? { available: true, connections: [] } : null);
@@ -119,6 +124,17 @@ export default function Accounts() {
     finally { setBusy(false); }
   }
 
+  async function addAccount() {
+    setBusy(true); setError(null); setNote(null);
+    try {
+      const minor = toMinor(newBalance);
+      if (minor === null || !newName.trim()) throw new Error('Add a name and an amount.');
+      if (!PREVIEW) { await api('/api/mobile/accounts', { body: { name: newName.trim(), type: newType, balance: minor / 100 } }); await refresh(); load(); }
+      setNote(`${newName.trim()} added.`); setAdding(false); setNewName(''); setNewBalance('');
+    } catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be added.'); }
+    finally { setBusy(false); }
+  }
+
   async function save() {
     setBusy(true); setError(null); setNote(null);
     try {
@@ -133,6 +149,7 @@ export default function Accounts() {
     <Screen section="more" title="Accounts" back>
       {!accounts ? <Loading error={error} /> : (
         <>
+          {summary?.home.parts?.length ? <View style={{ marginBottom: space.lg }}><AllYourMoney d={summary} /></View> : null}
           {accounts.length === 0 ? <EmptyCard title="No accounts yet" body="Add your everyday balance below, or connect a bank, to start tracking your money." /> : <Card>
             {accounts.map((acc, i) => (
               <Row key={acc.id} icon="building.columns" title={acc.name}
@@ -150,6 +167,24 @@ export default function Accounts() {
               <Button label="Save due day" loading={busy} disabled={!(Number(dueDay) >= 1 && Number(dueDay) <= 31)} onPress={() => void saveDue()} />
             </Card>
           ) : null}
+          {adding ? (
+            <Card style={{ marginTop: space.md, paddingVertical: space.lg, gap: space.sm }}>
+              <Text style={[type.headline, { color: c.text }]}>Add an account</Text>
+              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20 }]}>For money at a bank Pockit can’t connect to: a TFSA, an RRSP, a savings account, cash.</Text>
+              <ChipRow>
+                {([['investment', 'Investments'], ['savings', 'Savings'], ['chequing', 'Chequing'], ['cash', 'Cash'], ['credit_card', 'Credit card']] as const).map(([v, label]) => (
+                  <Chip key={v} label={label} selected={newType === v} onPress={() => setNewType(v)} />
+                ))}
+              </ChipRow>
+              <Field label="Name" value={newName} onChangeText={setNewName} placeholder={newType === 'investment' ? 'e.g. Wealthsimple TFSA' : 'e.g. Emergency fund'} />
+              <Field label={newType === 'credit_card' ? 'Owed now' : 'In it now'} value={newBalance} onChangeText={setNewBalance} keyboardType="decimal-pad" placeholder="$0.00" />
+              <Button label="Add account" loading={busy} disabled={!newName.trim() || toMinor(newBalance) === null} onPress={() => void addAccount()} />
+            </Card>
+          ) : (
+            <Pressable onPress={() => setAdding(true)} accessibilityRole="button" hitSlop={8} style={{ marginTop: space.md, alignSelf: 'flex-start' }}>
+              <Text style={[type.footnote, { color: c.section.home.accent, fontWeight: '600' }]}>+ Add an account (investments, savings, cash)</Text>
+            </Pressable>
+          )}
           <SectionHeader title="Connected banks" action={banks?.connections.length ? 'Sync now' : undefined} onAction={() => void syncNow()} />
           {banks?.connections.length ? (
             <Card>
