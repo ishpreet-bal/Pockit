@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/DatePicker';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -218,10 +219,13 @@ export default function Add() {
         <View>
           <Text style={[type.footnote, { color: c.textMuted, marginBottom: 8 }]}>When</Text>
           <ChipRow>
-            {[['Today', 0], ['Yesterday', 1], ['2 days ago', 2]].map(([label, n]) => (
+            {[['Today', 0], ['Yesterday', 1]].map(([label, n]) => (
               <Chip section="spending" key={label} label={String(label)} selected={date === daysAgo(Number(n))} onPress={() => setDate(daysAgo(Number(n)))} />
             ))}
           </ChipRow>
+          <View style={{ marginTop: 10 }}>
+            <DatePicker label="Or pick any day" value={date} onChange={(d) => { if (d) setDate(d); }} max={daysAgo(-366)} />
+          </View>
         </View>
 
         {meta && meta.accounts.length > 1 ? (

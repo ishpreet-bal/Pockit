@@ -3,7 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import { Button, Field, FormError, toMinor } from '@/components/form';
 import { api } from '@/lib/api';
 import { router } from 'expo-router';
-import { Card, Loading, formatMoney, PreviewBadge, Screen, StaleNote, useAccent } from '@/components/ui';
+import { Card, Loading, formatMoney, PreviewBadge, Screen, Shortcuts, StaleNote, useAccent } from '@/components/ui';
+import { useToolTint } from '@/theme/palette';
 import { PockMark } from '@/components/Pock';
 import { Icon } from '@/components/Icon';
 import { TourTarget, useTour } from '@/lib/tour';
@@ -74,11 +75,12 @@ function Body({ d }: { d: Summary }) {
   const total = h.parts?.length ? moneyTotals(h.parts, includeInv).total : null;
   const amount = formatMoney(Math.abs(h.safeToSpendMinor), { cents: false });
   const onAccent = useIsDark() ? c.bg : '#fff';
+  const tool = useToolTint();
 
   return (
     <>
       <TourTarget id="hero">
-        <View style={{ alignItems: 'center', paddingTop: 44, paddingBottom: space.xxl }}>
+        <View style={{ alignItems: 'center', paddingTop: 28, paddingBottom: space.sm }}>
           <Text style={{ fontFamily: font.medium, fontSize: 17, color: c.textMuted }}>{h.short ? 'You’re short by' : 'You can spend'}</Text>
           <Text style={{ fontFamily: font.serifBold, fontSize: 68, lineHeight: 78, letterSpacing: -2, paddingHorizontal: 6, color: h.short ? c.negative : c.text, marginTop: 4, fontVariant: ['tabular-nums'] }}
             accessibilityLabel={`${h.short ? 'Short by' : 'You can spend'} ${amount}`} adjustsFontSizeToFit numberOfLines={1}>
@@ -100,7 +102,18 @@ function Body({ d }: { d: Summary }) {
       </TourTarget>
       <Breakdown d={d} open={openSum} onClose={() => setOpenSum(false)} />
 
+      <TourTarget id="shortcuts">
+        <Shortcuts items={[
+          { icon: 'plus', label: 'Add', color: tool('add'), onPress: () => router.push('/add') },
+          { icon: 'calendar', label: 'Bills', color: tool('bills'), onPress: () => router.push('/bills') },
+          { icon: 'chart.bar', label: 'Budget', color: tool('budget'), onPress: () => router.push('/budget') },
+          { icon: 'car', label: 'Trip', color: tool('trip'), onPress: () => router.push('/trip') },
+        ]} />
+      </TourTarget>
+
+      {!h.nextIncome ? <PlanCard /> : null}
       {d.bank?.available && !d.bank.connected && !PREVIEW && !guest ? <ConnectBankCard /> : !d.hasBalance && !PREVIEW ? <BalanceCard /> : null}
+      <View style={{ height: space.xl }} />
 
       <TourTarget id="upcoming">
         <ComingUp d={d} />
@@ -194,6 +207,23 @@ function ProfileButton({ initial }: { initial?: string }) {
     <Pressable onPress={() => router.navigate('/me')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Me: accounts and settings"
       style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.6 : 1 })}>
       {initial ? <Text style={{ fontFamily: font.bold, fontSize: 16, color: a.accent }}>{initial.toUpperCase()}</Text> : <Icon name="person.crop.circle" size={20} color={a.accent} />}
+    </Pressable>
+  );
+}
+
+/** Until Pockit knows your pay, the number isn't really yours: one tap to set the plan. */
+function PlanCard() {
+  const c = useColors();
+  const a = useAccent();
+  return (
+    <Pressable onPress={() => router.push('/plan')} accessibilityRole="button"
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space.xl, padding: 16, borderRadius: 18, backgroundColor: a.soft, opacity: pressed ? 0.7 : 1 })}>
+      <Icon name="sparkles" size={22} color={a.accent} />
+      <View style={{ flex: 1 }}>
+        <Text style={[type.headline, { color: c.text }]}>Make this number yours</Text>
+        <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]}>Tell Pockit your pay and how much you want to save. One minute.</Text>
+      </View>
+      <Icon name="chevron.right" size={14} color={c.textMuted} />
     </Pressable>
   );
 }

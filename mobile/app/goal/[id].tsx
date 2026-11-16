@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/DatePicker';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -44,6 +45,9 @@ function Body({ goal, refresh }: { goal: G; refresh: () => Promise<void> }) {
   const [mode, setMode] = useState<'view' | 'add' | 'edit'>('view');
   const [amount, setAmount] = useState('');
   const [target, setTarget] = useState(String(goal.targetMinor / 100 || ''));
+  const [name, setName] = useState(goal.name);
+  const [savedSoFar, setSavedSoFar] = useState(String(goal.currentMinor / 100));
+  const [by, setBy] = useState<string | null>(goal.targetDate);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const noTarget = goal.targetMinor === 0;
@@ -112,24 +116,24 @@ function Body({ goal, refresh }: { goal: G; refresh: () => Promise<void> }) {
           </Card>
         ) : mode === 'edit' ? (
           <Card style={{ paddingVertical: space.lg, gap: space.md }}>
+            <Field section="goals" label="Name" value={name} onChangeText={setName} />
             <Field section="goals" label="Target amount" prefix="$" value={target} onChangeText={setTarget} keyboardType="decimal-pad" />
-            <Text style={[type.footnote, { color: c.textMuted }]}>Finish by</Text>
-            <ChipRow>
-              {[['6 months', 6], ['1 year', 12], ['2 years', 24], ['No date', 0]].map(([label, months]) => (
-                <Chip section="goals" key={String(label)} label={String(label)} selected={false} onPress={() => {
-                  const d = new Date(); d.setMonth(d.getMonth() + Number(months));
-                  void patch({ target: (toMinor(target) ?? goal.targetMinor) / 100, targetDate: Number(months) ? d.toISOString().slice(0, 10) : null });
-                }} />
-              ))}
-            </ChipRow>
+            <Field section="goals" label="Saved so far" prefix="$" value={savedSoFar} onChangeText={setSavedSoFar} keyboardType="decimal-pad" />
+            <DatePicker label="Finish by" value={by} onChange={setBy} min={new Date().toISOString().slice(0, 10)} clearable placeholder="No date" />
             <FormError message={error} />
-            <Button label="Save amount" accent={a.accent} loading={busy} disabled={!toMinor(target)} onPress={() => patch({ target: toMinor(target)! / 100 })} />
+            <Button label="Save changes" accent={a.accent} loading={busy} disabled={!toMinor(target) || !name.trim()} onPress={() => {
+              const body: Record<string, unknown> = { name: name.trim(), target: toMinor(target)! / 100, targetDate: by };
+              // "Saved so far" is set by recording the difference, so the history stays right.
+              const diff = (toMinor(savedSoFar) ?? 0) - goal.currentMinor;
+              if (diff !== 0) body.add = diff / 100;
+              void patch(body);
+            }} />
             <Button label="Cancel" variant="plain" accent={a.accent} onPress={() => setMode('view')} />
           </Card>
         ) : (
           <>
             <Button label="Add money" accent={a.accent} onPress={() => setMode('add')} />
-            <Button label={noTarget ? 'Set a target' : 'Change amount or date'} variant="secondary" onPress={() => setMode('edit')} />
+            <Button label={noTarget ? 'Set a target' : 'Edit goal'} variant="secondary" onPress={() => setMode('edit')} />
             <Button label="Ask Pock about this goal" variant="plain" accent={a.accent} onPress={() => router.push({ pathname: '/pock', params: { goalId: goal.id, goalName: goal.name } })} />
             <Pressable onPress={remove} style={{ alignItems: 'center', padding: space.md }} accessibilityRole="button">
               <Text style={[type.subhead, { color: c.negative }]}>Delete goal</Text>

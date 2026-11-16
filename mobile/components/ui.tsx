@@ -28,8 +28,8 @@ export function useAccent() {
  * content below, clear of the notch and the tab bar.
  */
 export function Screen({
-  section, eyebrow, title, right, children, onRefresh, refreshing = false, back, small = false,
-}: { section: Section; eyebrow?: string; title: string; right?: ReactNode; children: ReactNode; onRefresh?: () => void; refreshing?: boolean; back?: boolean;
+  section, eyebrow, title, right, children, onRefresh, refreshing = false, back, small = false, floating,
+}: { floating?: ReactNode; section: Section; eyebrow?: string; title: string; right?: ReactNode; children: ReactNode; onRefresh?: () => void; refreshing?: boolean; back?: boolean;
   /** A quiet title ("Hi Ish") when the page's big number is the real headline. */
   small?: boolean }) {
   const insets = useSafeAreaInsets();
@@ -66,6 +66,7 @@ export function Screen({
         {/* Every page eases in, so moving around feels like one continuous app. */}
         <Animated.View entering={FadeInDown.duration(320)}>{children}</Animated.View>
       </ScrollView>
+      {floating}
      </ScrollContext.Provider>
     </SectionContext.Provider>
   );
@@ -291,17 +292,35 @@ export function Loading({ error }: { error: string | null }) {
 export function Shortcuts({ items }: { items: { icon: string; label: string; onPress: () => void; color?: string }[] }) {
   const c = useColors();
   const a = useAccent();
-  // Plain white pills with an icon and a word: obvious to tap, nothing to decode.
+  const dark = useIsDark();
+  // Round coloured tiles with a word under each: easy to spot, one tap to the tool.
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.xl }}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: space.xl }}>
       {items.map((it) => (
-        <Press key={it.label} accessibilityRole="button" accessibilityLabel={it.label} depth={0.95}
+        <Press key={it.label} accessibilityRole="button" accessibilityLabel={it.label} depth={0.92}
           onPress={() => { void Haptics.selectionAsync(); it.onPress(); }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: c.surface }}>
-          <Icon name={it.icon} size={18} color={it.color ?? a.accent} />
-          <Text style={[type.label, { color: c.text }]} numberOfLines={1}>{it.label}</Text>
+          style={{ alignItems: 'center', gap: 7, width: `${100 / items.length}%` }}>
+          <View style={{ width: 56, height: 56, borderRadius: 20, backgroundColor: it.color ? soft(it.color, dark) : c.surface, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={it.icon} size={23} color={it.color ?? a.accent} />
+          </View>
+          <Text style={[type.footnote, { fontSize: 13, color: c.text }]} numberOfLines={1}>{it.label}</Text>
         </Press>
       ))}
     </View>
+  );
+}
+
+/** "+ Add" floating above the tab bar, bottom right: where a thumb already is. */
+export function AddFab({ label = 'Add' }: { label?: string }) {
+  const c = useColors();
+  const a = useAccent();
+  const onAccent = useIsDark() ? c.bg : '#fff';
+  return (
+    <Press accessibilityRole="button" accessibilityLabel="Add a purchase" depth={0.94}
+      onPress={() => { void Haptics.selectionAsync(); router.push('/add'); }}
+      style={{ position: 'absolute', right: space.xl, bottom: 104, flexDirection: 'row', alignItems: 'center', gap: 8, height: 54, paddingHorizontal: 20, borderRadius: 27, backgroundColor: a.accent, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}>
+      <Icon name="plus" size={20} color={onAccent} />
+      <Text style={[type.headline, { color: onAccent }]}>{label}</Text>
+    </Press>
   );
 }

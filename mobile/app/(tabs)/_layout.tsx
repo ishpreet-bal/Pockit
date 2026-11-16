@@ -6,13 +6,14 @@ import { font, useColors } from '@/theme/tokens';
 import { useSession } from '@/lib/session';
 
 /**
- * Four tabs with a word under each. The one you're on sits in a green pill with a
+ * Five tabs with a word under each (Together is its own tab: splits and shared money). The one you're on sits in a green pill with a
  * bold label, so it's obvious where you are. Pock opens from Home's big button
  * (and from anywhere you see "Ask Pock"); "Me" holds everything else.
  */
 const TABS: { name: string; title: string; icon: string }[] = [
   { name: 'index', title: 'Home', icon: 'house' },
   { name: 'spending', title: 'Spending', icon: 'list.bullet' },
+  { name: 'together', title: 'Together', icon: 'person.2' },
   { name: 'goals', title: 'Goals', icon: 'target' },
   { name: 'me', title: 'Me', icon: 'person.crop.circle' },
 ];
@@ -52,7 +53,7 @@ export default function TabLayout() {
               <Text style={{ fontFamily: focused ? font.bold : font.medium, fontSize: 12, color, marginTop: 4 }}>{tab.title}</Text>
             ),
             tabBarIcon: ({ color, focused }) => (
-              <View style={{ width: 60, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? soft : 'transparent' }}>
+              <View style={{ width: 54, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? soft : 'transparent' }}>
                 <Icon name={tab.icon} size={22} color={color as string} />
               </View>
             ),
@@ -60,7 +61,6 @@ export default function TabLayout() {
         />
       ))}
       {/* Open from elsewhere; no tab of their own. */}
-      <Tabs.Screen name="together" options={{ href: null }} />
       <Tabs.Screen name="ask" options={{ href: null }} />
     </Tabs>
   );

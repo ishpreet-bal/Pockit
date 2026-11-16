@@ -18,7 +18,6 @@ export default function Me() {
   const { data, refresh, refreshing } = useSummary();
   const [includeInv] = useIncludeInvestments();
   const money = moneyTotals(data?.home.parts ?? [], includeInv);
-  const owed = data?.owed && data.owed.minor > 0 ? data.owed : null;
   return (
     <Screen section="more" title="Me" eyebrow={me?.name ?? undefined} onRefresh={refresh} refreshing={refreshing}>
       <GuestBanner />
@@ -28,8 +27,7 @@ export default function Me() {
             value={data?.home.parts?.length ? formatMoney(money.total, { cents: false }) : '›'} valueColor={data?.home.parts?.length ? c.text : c.textSubtle} last onPress={() => router.push('/accounts')} />
         </Card>
         <Card style={{ marginTop: space.md }}>
-          <Row icon="" title="Together" detail={owed ? `Split with friends · ${formatMoney(owed.minor, { cents: false })} owed to you` : 'Split with friends and shared spaces'}
-            value="›" valueColor={c.textSubtle} last onPress={() => router.push('/together')} />
+          <Row icon="" title="Your plan" detail="Pay, saving and bills: what makes safe to spend yours" value="›" valueColor={c.textSubtle} last onPress={() => router.push('/plan')} />
         </Card>
       </TourTarget>
       <MoreList />

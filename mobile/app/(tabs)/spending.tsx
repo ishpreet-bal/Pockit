@@ -1,12 +1,11 @@
 import { Text, View } from 'react-native';
 import { Habits } from '@/components/Outlook';
-import { Card, ProgressBar, Shortcuts, EmptyCard, Loading, formatMoney, friendlyDate, PreviewBadge, Row, Screen, SectionHeader, StaleNote, useAccent } from '@/components/ui';
+import { AddFab, Card, ProgressBar, Shortcuts, EmptyCard, Loading, formatMoney, friendlyDate, PreviewBadge, Row, Screen, SectionHeader, StaleNote, useAccent } from '@/components/ui';
 import { PREVIEW } from '@/lib/session';
 import { useSummary, type Summary } from '@/lib/summary';
 import { font, space, type, useColors } from '@/theme/tokens';
 import { useTint, useToolTint } from '@/theme/palette';
 import { router } from 'expo-router';
-import { AddButton } from '../transactions';
 import { TourTarget } from '@/lib/tour';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -15,7 +14,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 export default function Spending() {
   const { data, error, refreshing, refresh } = useSummary();
   return (
-    <Screen section="spending" title="Spending" eyebrow={data ? MONTHS[Number(data.today.slice(5, 7)) - 1]! : undefined} onRefresh={refresh} refreshing={refreshing} right={<AddButton />}>
+    <Screen section="spending" title="Spending" eyebrow={data ? MONTHS[Number(data.today.slice(5, 7)) - 1]! : undefined} onRefresh={refresh} refreshing={refreshing} floating={<AddFab />}>
       {PREVIEW ? <PreviewBadge /> : null}
       <StaleNote message={data ? error : null} />
       {data ? <Body d={data} /> : <Loading error={error} />}
@@ -51,9 +50,11 @@ function Body({ d }: { d: Summary }) {
 
       <TourTarget id="spendTools">
         <Shortcuts items={[
+          { icon: 'plus', label: 'Add', color: tool('add'), onPress: () => router.push('/add') },
           { icon: 'chart.bar', label: 'Budget', color: tool('budget'), onPress: () => router.push('/budget') },
           { icon: 'calendar', label: 'Bills', color: tool('bills'), onPress: () => router.push('/bills') },
           { icon: 'chart.line.uptrend.xyaxis', label: 'Trends', color: tool('lessons'), onPress: () => router.push('/trends') },
+          { icon: 'list.bullet', label: 'Purchases', color: tool('purchases'), onPress: () => router.push('/transactions') },
         ]} />
       </TourTarget>
 

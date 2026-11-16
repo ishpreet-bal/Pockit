@@ -1,3 +1,4 @@
+import { DatePicker } from '@/components/DatePicker';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -20,7 +21,9 @@ export default function NewGoal() {
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
   const [saved, setSaved] = useState('');
-  const [months, setMonths] = useState(12);
+  const [by, setBy] = useState<string | null>(() => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return d.toISOString().slice(0, 10); });
+  // Whole months from now to the date picked, at least one.
+  const months = by ? Math.max(1, Math.round((new Date(`${by}T12:00:00`).getTime() - Date.now()) / (30.44 * 86_400_000))) : 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,9 +33,8 @@ export default function NewGoal() {
   async function create() {
     setBusy(true); setError(null);
     try {
-      const d = new Date(); d.setMonth(d.getMonth() + months);
       if (!PREVIEW) {
-        await api('/api/mobile/goals', { body: { name: name.trim(), target: targetMinor! / 100, saved: (toMinor(saved) ?? 0) / 100, targetDate: months ? d.toISOString().slice(0, 10) : null } });
+        await api('/api/mobile/goals', { body: { name: name.trim(), target: targetMinor! / 100, saved: (toMinor(saved) ?? 0) / 100, targetDate: by } });
         await refresh();
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -54,9 +56,13 @@ export default function NewGoal() {
           <ChipRow>{IDEAS.map((i) => <Chip section="goals" key={i} label={i} selected={name === i} onPress={() => setName(i)} />)}</ChipRow>
         </View>
         <Field section="goals" label="How much do you need?" prefix="$" value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder="4,000" />
-        <View>
-          <Text style={[type.footnote, { color: c.textMuted, marginBottom: 8 }]}>By when?</Text>
-          <ChipRow>{WHEN.map(([label, m]) => <Chip section="goals" key={label} label={label} selected={months === m} onPress={() => setMonths(m)} />)}</ChipRow>
+        <View style={{ gap: 8 }}>
+          <Text style={[type.footnote, { color: c.textMuted }]}>By when?</Text>
+          <ChipRow>{WHEN.map(([label, m]) => {
+            const d = new Date(); d.setMonth(d.getMonth() + m); const iso = m ? d.toISOString().slice(0, 10) : null;
+            return <Chip section="goals" key={label} label={label} selected={by === iso} onPress={() => setBy(iso)} />;
+          })}</ChipRow>
+          <DatePicker label="Or pick a date" value={by} onChange={setBy} min={new Date().toISOString().slice(0, 10)} clearable placeholder="No date" />
         </View>
         <Field section="goals" label="Already saved (optional)" prefix="$" value={saved} onChangeText={setSaved} keyboardType="decimal-pad" placeholder="0" />
         {monthly ? (

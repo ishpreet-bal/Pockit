@@ -18,6 +18,8 @@ const schema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   direction: z.enum(['outflow', 'inflow']).default('outflow'),
+  /** Money moved to savings each time (a plan's "save each payday"): set aside, not spent. */
+  saving: z.boolean().optional(),
   categoryId: z.string().uuid().nullable().optional(),
   accountId: z.string().uuid().nullable().optional(),
 });
@@ -76,7 +78,7 @@ export async function POST(request: Request) {
       endDate: input.endDate ?? null,
       nextExpectedDate: next,
       direction: input.direction,
-      type: input.direction === 'inflow' ? 'income' : 'expense',
+      type: input.direction === 'inflow' ? 'income' : input.saving ? 'investment' : 'expense',
       categoryId: input.categoryId ?? null,
       accountId: input.accountId ?? null,
       kind: input.direction === 'inflow' ? 'income' : 'bill',

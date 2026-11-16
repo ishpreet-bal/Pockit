@@ -74,7 +74,7 @@ export function Breakdown({ d, open, onClose }: { d: Summary; open: boolean; onC
             </View>
           ))}
           {cards.map((p) => <Line key={p.id} label={`Owed on ${p.name}`} minor={-p.minor} detail={cardDetail(p, d)} />)}
-          <Line label={pay ? `Bills before ${dayName(pay.date, d.today)}` : 'Bills still due this month'} minor={-bills} />
+          <Line label={pay ? `Bills and saving before ${dayName(pay.date, d.today)}` : 'Bills still due this month'} minor={-bills} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 60 }}>
             <Text style={{ fontFamily: font.bold, fontSize: 17, color: c.text }}>{safe < 0 ? 'Short by' : 'You can spend'}</Text>
             <Text style={{ fontFamily: font.bold, fontSize: 17, color: safe < 0 ? c.negative : a.accent, fontVariant: ['tabular-nums'] }}>{formatMoney(Math.abs(safe), { cents: false })}</Text>

@@ -37,11 +37,11 @@ const dark = {
 };
 
 const light: typeof dark = {
-  // Soft mint, with white cards on top.
-  bg: '#eef7f1',
+  // A plain, barely-green off-white, with white cards on top.
+  bg: '#f4f7f5',
   surface: '#ffffff',
-  surface2: '#e1efe6',
-  border: '#d5e6dc',
+  surface2: '#e8efea',
+  border: '#dde7e1',
   text: '#11261c',
   textMuted: '#4d6157',
   textSubtle: '#6f8278',
