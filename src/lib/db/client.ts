@@ -195,7 +195,12 @@ export async function rlsDiagnosis(): Promise<Record<string, unknown>> {
       FROM pg_roles r WHERE r.rolname IN ('pockit_app', 'authenticated')`);
     const list = rows as unknown as Record<string, unknown>[];
     for (const r of list) r.can_set_role_and_read = await canUse(r.role as RlsRole);
-    return { candidates: list, connectedAs: list[0]?.connected_as ?? null };
+    // Who we connect as and what that role may do: enough to tell which fix applies.
+    const [me] = (await db.execute(drizzleSql`
+      SELECT current_user AS name, r.rolcreaterole AS can_create_roles, r.rolsuper AS superuser, r.rolbypassrls AS bypasses_rls,
+        split_part(version(), ' ', 2) AS postgres
+      FROM pg_roles r WHERE r.rolname = current_user`)) as unknown as Record<string, unknown>[];
+    return { candidates: list, connectedAs: me?.name ?? null, connection: me ?? null };
   } catch (e) {
     return { error: e instanceof Error ? e.message.slice(0, 200) : 'unknown' };
   }

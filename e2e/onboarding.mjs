@@ -108,7 +108,8 @@ await p2.goto(`${B}/sign-in`);
 await p2.fill('#email', EMAIL);
 await p2.fill('#password', PASSWORD);
 await p2.click('button[type=submit]');
-await p2.waitForTimeout(3500);
+await p2.waitForURL((u) => !/sign-in/.test(u.pathname), { timeout: 30_000 }).catch(() => {});
+await p2.waitForTimeout(1500);
 ok('an unfinished setup resumes', /onboarding/.test(p2.url()), p2.url());
 ok('with the answers intact', /\$5,200/.test(await body(p2)));
 
