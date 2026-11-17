@@ -111,6 +111,18 @@ assert.equal((await api(`/api/mobile/transactions/${costco}/categories`, { metho
 const parts = (await api(`/api/mobile/transactions/${costco}`)).parts;
 check('a purchase can be split across categories', parts?.length === 2 && parts.reduce((t, x) => t + Math.abs(x.amountMinor), 0) === 12_000);
 
+// A card purchase paid off from chequing is $500 of spending, not $1,000.
+const spentBefore = (await api('/api/mobile/summary')).month.spentMinor;
+const card = (await api('/api/mobile/accounts', { body: { name: 'Test Visa', type: 'credit_card', balance: 0 } })).id;
+assert.equal((await api('/api/transactions', { body: { amount: '500.00', description: 'Best Buy', accountId: card, categoryId: groceries.id, postedDate: day(0), type: 'expense' } })).status < 300, true);
+assert.equal((await api('/api/transactions', { body: { amount: '500.00', description: 'TEST VISA PAYMENT', accountId: acct, postedDate: day(0), type: 'debt_payment' } })).status < 300, true);
+s = await api('/api/mobile/summary');
+check('a card purchase and paying the card count once', s.month.spentMinor - spentBefore === 50_000);
+const act = await api(`/api/mobile/transactions?from=${day(0)}&to=${day(0)}`);
+check('paying the card is a move between your accounts, not spending', act.transactions.find((t) => t.name === 'TEST VISA PAYMENT')?.move === true);
+check('next month comes from what is scheduled, with every line itemised', s.nextMonth && s.nextMonth.lines.every((l) => Array.isArray(l.items)) && typeof s.nextMonth.freeMinor === 'number');
+check('next month’s pay is the paydays that fall in it', s.nextMonth.lines.find((l) => l.key === 'income').items.every((i) => i.date.startsWith(s.nextMonth.month)));
+
 // Someone else can't see or change any of it.
 const mine = token;
 token = (await api('/api/mobile/auth/sign-up', { body: { firstName: 'Other', email: `other-${Date.now()}@example.com`, password: 'correcthorse1' } })).token;

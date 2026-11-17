@@ -16,6 +16,7 @@
  */
 
 const DAYS_PER_MONTH = 365.25 / 12;
+const total = (xs: number[]) => xs.reduce((t, x) => t + x, 0);
 
 export interface RecurringLine {
   name: string;
@@ -162,4 +163,73 @@ export function projectedFinish(today: string, remainingMinor: number, monthlyMi
   const d = new Date(`${today.slice(0, 7)}-01T12:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() + months);
   return d.toISOString().slice(0, 7);
+}
+
+/* ------------------------------------------------------------------ */
+/* Next month, from what's actually scheduled                          */
+/* ------------------------------------------------------------------ */
+
+/** A dated money movement expected next month (from a schedule you set, or your bank history). */
+export interface NextOccurrence {
+  name: string; date: string; amountMinor: number;
+  kind: 'income' | 'bill' | 'debt' | 'saving';
+  /** 'you' when you set it up, 'bank' when Pockit found the pattern in your transactions. */
+  source: 'you' | 'bank';
+}
+export interface NextMonthLine {
+  key: 'income' | 'bills' | 'debt' | 'budgets' | 'savings';
+  label: string;
+  minor: number;
+  items: { name: string; minor: number; date?: string; note?: string }[];
+}
+export interface NextMonthPlan {
+  month: string;
+  lines: NextMonthLine[];
+  freeMinor: number;
+  /** Card payments due next month. Not taken off again: they're paid with money you
+   *  already have, and Available to spend has already set that money aside. */
+  cardPaymentsMinor: number;
+  /** What Pockit doesn't know yet, so the figure isn't presented as more certain than it is. */
+  missing: ('payday' | 'budgets')[];
+}
+
+/**
+ * Next calendar month, built only from things that are actually scheduled or planned:
+ * paydays that fall in that month (not a monthly average), the bills that fall in it,
+ * your category budgets, and your savings plan. Card purchases already made are NOT
+ * subtracted again — their money is already set aside in Available to spend.
+ */
+export function nextMonthPlan(input: {
+  month: string;
+  occurrences: readonly NextOccurrence[];
+  budgets: readonly BudgetLine[];
+  goals: readonly GoalLine[];
+  cardPaymentsMinor: number;
+}): NextMonthPlan {
+  const of = (k: NextOccurrence['kind']) => input.occurrences.filter((o) => o.kind === k).sort((a, b) => a.date.localeCompare(b.date));
+  const asItems = (list: NextOccurrence[]) => list.map((o) => ({ name: o.name, minor: o.amountMinor, date: o.date, note: o.source === 'bank' ? 'From your bank history' : 'You set this up' }));
+  const income = of('income'), bills = of('bill'), debt = of('debt'), saving = of('saving');
+  const budgetItems = input.budgets.filter((b) => beyondBills(b) > 0)
+    .map((b) => ({ name: b.name, minor: beyondBills(b), note: (b.coveredMinor ?? 0) > 0 ? `Your budget, less ${Math.round((b.coveredMinor ?? 0) / 100)} in bills already counted` : 'Your budget' }));
+  const goalItems = input.goals.filter((g) => !g.paused && g.monthlyMinor > 0).map((g) => ({ name: g.name, minor: g.monthlyMinor, note: 'Monthly amount for this goal' }));
+  const lines: NextMonthLine[] = [
+    { key: 'income', label: 'Pay arriving', minor: total(income.map((o) => o.amountMinor)), items: asItems(income) },
+    { key: 'bills', label: 'Bills and subscriptions', minor: total(bills.map((o) => o.amountMinor)), items: asItems(bills) },
+    { key: 'debt', label: 'Loan payments', minor: total(debt.map((o) => o.amountMinor)), items: asItems(debt) },
+    { key: 'budgets', label: 'Planned spending', minor: total(budgetItems.map((b) => b.minor)), items: budgetItems },
+    { key: 'savings', label: 'Savings and goals', minor: total(goalItems.map((g) => g.minor)) + total(saving.map((o) => o.amountMinor)), items: [...goalItems, ...asItems(saving)] },
+  ];
+  const [inc, ...out] = lines;
+  const freeMinor = inc!.minor - total(out.map((l) => l.minor));
+  const missing: NextMonthPlan['missing'] = [];
+  if (!income.length) missing.push('payday');
+  if (!budgetItems.length) missing.push('budgets');
+  return { month: input.month, lines: lines.filter((l) => l.key === 'income' || l.minor > 0), freeMinor, cardPaymentsMinor: Math.max(0, input.cardPaymentsMinor), missing };
+}
+
+/** A credit card payment, by its wording: paying the card isn't new spending. */
+export function isCardPayment(name: string): boolean {
+  return /\b(visa|mastercard|master card|amex|american express|mbna|credit card|card payment|cc payment|capital one|triangle)\b/i.test(name)
+    && /\b(payment|pymt|pmt|bill pay|paiement)\b/i.test(name)
+    || /^(payment\s*-?\s*thank you|payment received)/i.test(name);
 }

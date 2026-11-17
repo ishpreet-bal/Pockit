@@ -60,7 +60,13 @@ export async function GET(request: Request) {
     .map((t) => {
       const cat = t.categoryId ? byId.get(t.categoryId) : undefined;
       const magnitude = Math.abs(Number(t.baseAmountMinor));
-      const incoming = t.type === 'income' || t.type === 'refund';
+      // Money moving between your own accounts (a TFSA contribution, a card payment)
+      // shows from the account's side: out of chequing is −, into the TFSA is +.
+      // Purchases and income keep their usual sign.
+      const move = t.type === 'transfer' || t.type === 'investment' || t.type === 'debt_payment';
+      const onCredit = accountById.get(t.accountId)?.normalBalance === 'credit';
+      const raw = Number(t.baseAmountMinor);
+      const incoming = move ? (onCredit ? raw < 0 : raw > 0) : t.type === 'income' || t.type === 'refund';
       return {
         id: t.id,
         name: t.merchantName ?? t.description,
@@ -73,6 +79,9 @@ export async function GET(request: Request) {
         accountId: t.accountId,
         /** Left out of spending and budgets (stored as a transfer). */
         excluded: t.type === 'transfer',
+        /** Between your own accounts: not spending or income, so not in the totals. */
+        move,
+        type: t.type,
         split: (() => {
           const s = shareOf.get(t.id);
           return s ? { label: s.label, mineMinor: s.mineMinor, owedMinor: s.owedMinor } : null;
@@ -90,8 +99,9 @@ export async function GET(request: Request) {
     range,
     transactions: rows,
     totals: {
-      outMinor: rows.filter((r) => r.amountMinor < 0 && !r.excluded).reduce((s, r) => s - r.amountMinor, 0),
-      inMinor: rows.filter((r) => r.amountMinor > 0 && !r.excluded).reduce((s, r) => s + r.amountMinor, 0),
+      // Spending and income only: moving money between your own accounts is neither.
+      outMinor: rows.filter((r) => r.amountMinor < 0 && !r.move).reduce((s, r) => s - r.amountMinor, 0),
+      inMinor: rows.filter((r) => r.amountMinor > 0 && !r.move).reduce((s, r) => s + r.amountMinor, 0),
     },
     categories: categories
       .filter((c) => c.kind === 'expense' || c.kind === 'income')

@@ -43,15 +43,15 @@ function rangeDates(r: Range, from: string | null, to: string | null): { from: s
  * account, sortable, grouped by day. Tap one to change its category, edit it,
  * split it, leave it out of budgets, or flag it.
  */
-export function Activity({ initialCategory }: { initialCategory?: { id: string; name: string } | null }) {
+export function Activity({ initialCategory, initialAccount, initialFrom }: { initialCategory?: { id: string; name: string } | null; initialAccount?: { id: string; name: string } | null; initialFrom?: string | null }) {
   const c = useColors();
   const a = useAccent();
   const [q, setQ] = useState('');
-  const [range, setRange] = useState<Range>('month');
-  const [from, setFrom] = useState<string | null>(null);
-  const [to, setTo] = useState<string | null>(null);
+  const [range, setRange] = useState<Range>(initialFrom ? 'custom' : 'month');
+  const [from, setFrom] = useState<string | null>(initialFrom ?? null);
+  const [to, setTo] = useState<string | null>(initialFrom ? todayIso() : null);
   const [category, setCategory] = useState<{ id: string; name: string } | null>(initialCategory ?? null);
-  const [account, setAccount] = useState<{ id: string; name: string } | null>(null);
+  const [account, setAccount] = useState<{ id: string; name: string } | null>(initialAccount ?? null);
   const [sort, setSort] = useState('newest');
   const [excluded, setExcluded] = useState(false);
   const [sheet, setSheet] = useState<null | 'range' | 'category' | 'account' | 'sort'>(null);

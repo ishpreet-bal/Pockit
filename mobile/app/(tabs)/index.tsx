@@ -30,7 +30,7 @@ let tourOffered = false;
 export default function Home() {
   const { me, demo } = useSession();
   const tour = useTour();
-  const params = useLocalSearchParams<{ view?: string }>();
+  const params = useLocalSearchParams<{ view?: string; account?: string; from?: string }>();
   const { data, error, refreshing, refresh } = useSummary();
   const [view, setView] = useState<View_>('Overview');
   const [category, setCategory] = useState<{ id: string; name: string } | null>(null);
@@ -71,7 +71,7 @@ export default function Home() {
         <Animated.View key={view} entering={FadeIn.duration(260)}>
           {view === 'Overview' ? <Overview d={data} onSeeActivity={() => setView('Activity')} />
             : view === 'Spending' ? <SpendingView d={data} onCategory={(id, name) => { setCategory({ id, name }); setView('Activity'); }} />
-            : <Activity initialCategory={category} />}
+            : <Activity key={`${params.account ?? ''}${params.from ?? ''}`} initialCategory={category} initialAccount={params.account ? { id: params.account, name: data.cardDetail?.find((x) => x.id === params.account)?.name ?? data.home.parts?.find((x) => x.id === params.account)?.name ?? 'Account' } : null} initialFrom={params.from && /^\d{4}-\d{2}-\d{2}$/.test(params.from) ? params.from : null} />}
         </Animated.View>
       )}
       <View style={{ height: space.xl }} />

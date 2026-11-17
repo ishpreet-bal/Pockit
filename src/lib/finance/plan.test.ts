@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowance, monthlyPlan, perMonth, projectedFinish } from './plan';
+import { allowance, isCardPayment, monthlyPlan, nextMonthPlan, perMonth, projectedFinish } from './plan';
 
 describe('monthly plan', () => {
   it('turns any cadence into a monthly amount', () => {
@@ -88,5 +88,47 @@ describe('projected finish', () => {
     expect(projectedFinish('2026-11-17', 1_000_00, 300_00)).toBe('2027-03');
     expect(projectedFinish('2026-11-17', 0, 300_00)).toBeNull();
     expect(projectedFinish('2026-11-17', 500_00, 0)).toBeNull();
+  });
+});
+
+describe('next month', () => {
+  const base = {
+    month: '2026-12',
+    budgets: [{ categoryId: 'g', name: 'Groceries', planMinor: 60_000, spentMinor: 0 }],
+    goals: [{ id: 'v', name: 'Vacation', monthlyMinor: 250_000, paused: false, contributedThisMonthMinor: 0 }],
+    cardPaymentsMinor: 208_600,
+  };
+  it('counts the paydays that actually fall in the month, not a monthly average', () => {
+    const p = nextMonthPlan({ ...base, occurrences: [
+      { name: 'Pay', date: '2026-12-04', amountMinor: 219_300, kind: 'income', source: 'bank' },
+      { name: 'Pay', date: '2026-12-18', amountMinor: 219_300, kind: 'income', source: 'bank' },
+      { name: 'Spotify', date: '2026-12-06', amountMinor: 700, kind: 'bill', source: 'bank' },
+      { name: 'Neighbour', date: '2026-12-09', amountMinor: 10_000, kind: 'bill', source: 'you' },
+    ] });
+    expect(p.lines.find((l) => l.key === 'income')!.minor).toBe(438_600);
+    expect(p.lines.find((l) => l.key === 'bills')!.minor).toBe(10_700);
+    // 4,386 − 107 − 600 − 2,500 = 1,179. Card purchases already made are not taken off again.
+    expect(p.freeMinor).toBe(117_900);
+    expect(p.cardPaymentsMinor).toBe(208_600);
+    expect(p.missing).toEqual([]);
+  });
+  it('says when there is no payday, instead of inventing one', () => {
+    const p = nextMonthPlan({ ...base, budgets: [], occurrences: [] });
+    expect(p.missing).toEqual(['payday', 'budgets']);
+    expect(p.lines.find((l) => l.key === 'income')!.minor).toBe(0);
+  });
+  it('every line lists what is in it', () => {
+    const p = nextMonthPlan({ ...base, occurrences: [{ name: 'Spotify', date: '2026-12-06', amountMinor: 700, kind: 'bill', source: 'bank' }] });
+    expect(p.lines.find((l) => l.key === 'bills')!.items).toEqual([{ name: 'Spotify', minor: 700, date: '2026-12-06', note: 'From your bank history' }]);
+    expect(p.lines.find((l) => l.key === 'savings')!.items[0]!.name).toBe('Vacation');
+  });
+});
+
+describe('card payments', () => {
+  it('recognises paying a card', () => {
+    for (const n of ['CIBC VISA PAYMENT', 'PAYMENT - THANK YOU', 'Amex bill pay', 'MBNA Mastercard pmt']) expect(isCardPayment(n)).toBe(true);
+  });
+  it('leaves ordinary bills alone', () => {
+    for (const n of ['Rogers', 'Visa Infinite annual fee', 'Car loan payment', 'Sent to neighbour']) expect(isCardPayment(n)).toBe(false);
   });
 });

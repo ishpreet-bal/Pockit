@@ -27,6 +27,13 @@ export interface Summary {
     payday: string | null;
     lines: { key: 'bank' | 'cards' | 'bills' | 'savings' | 'planned' | 'available'; label: string; minor: number }[];
   };
+  /** Next calendar month from what's scheduled in it. */
+  nextMonth?: {
+    month: string; freeMinor: number; cardPaymentsMinor: number; missing: ('payday' | 'budgets')[];
+    lines: { key: 'income' | 'bills' | 'debt' | 'budgets' | 'savings'; label: string; minor: number; items: { name: string; minor: number; date?: string; note?: string }[] }[];
+  };
+  /** Per card: owed at the bank, the statement, purchases since it. */
+  cardDetail?: { id: string; name: string; balanceMinor: number; statementMinor: number | null; dueDate: string | null; statementDate: string | null; sinceStatementMinor: number | null; sinceStatementCount: number }[];
   month?: { incomeMinor: number; spentMinor: number; savedMinor: number; prevIncomeMinor: number; prevSpentMinor: number };
   calendar?: { date: string; name: string; amountMinor: number; kind: 'bill' | 'income' | 'saving' | 'goal' }[];
   insights?: { key: string; headline: string; detail: string | null; severity: 'info' | 'notice' | 'attention' }[];

@@ -2,8 +2,10 @@ import { NextResponse } from 'next/server';
 import { and, eq, isNull, ne } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
-import { accounts, bankConnections, goalContributions, holdings, watchlistItems } from '@/lib/db/schema';
-import { allowance, lineMonthly, monthlyPlan, projectedFinish, type GoalLine, type RecurringLine } from '@/lib/finance/plan';
+import { accounts, bankConnections, goalContributions, holdings, transactions, watchlistItems } from '@/lib/db/schema';
+import { allowance, isCardPayment, lineMonthly, monthlyPlan, nextMonthPlan, projectedFinish, type GoalLine, type NextOccurrence, type RecurringLine } from '@/lib/finance/plan';
+import { upcomingOccurrences } from '@/lib/finance/recurring';
+import { inArray } from 'drizzle-orm';
 import { gte } from 'drizzle-orm';
 import { cardsDue } from '@/lib/finance/cards';
 import { plaidConfigured } from '@/lib/bank/plaid';
@@ -96,7 +98,11 @@ export async function GET() {
     const prev = seen.get(key);
     if (!prev || x.intervalDays > prev.intervalDays) seen.set(key, x);
   }
-  const recurring: RecurringLine[] = [...seen.values()]
+  // Paying a credit card isn't new spending: the purchases on it already count.
+  const cardIds = new Set(cardRows.map((r) => r.id));
+  const notCardPayment = (x: { name: string; type: string; accountId: string | null }) => !(x.type === 'debt_payment' && (isCardPayment(x.name) || (x.accountId !== null && cardIds.has(x.accountId))));
+  const planSeries = [...seen.values()].filter(notCardPayment);
+  const recurring: RecurringLine[] = planSeries
     .map((x) => ({
       name: x.name, categoryId: x.categoryId, amountMinor: Math.abs(Number(x.amountMinor)), intervalDays: x.intervalDays, cadence: x.cadence,
       kind: x.kind === 'income' ? 'income' : x.type === 'debt_payment' ? 'debt' : x.type === 'investment' ? 'saving' : 'bill',
@@ -116,6 +122,41 @@ export async function GET() {
     billsBeforePaydayMinor: Number(d.position.nextPayday ? d.position.dueBeforePaydayMinor : d.position.committedMinor),
     goals: goalLines, budgets: budgetLines, payday: d.position.nextPayday ?? null,
   });
+  // Next calendar month, from what's actually scheduled in it.
+  const t0 = new Date(`${d.today.slice(0, 7)}-01T12:00:00Z`);
+  const nextStart = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+  const nextEnd = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + 2, 0)).toISOString().slice(0, 10);
+  const kindOf = (x: { type: string; direction: string }): NextOccurrence['kind'] | null =>
+    // A saving transfer is one line whichever side of it was kept.
+    x.type === 'investment' ? 'saving' : x.direction === 'inflow' ? (x.type === 'income' ? 'income' : null) : x.type === 'debt_payment' ? 'debt' : x.type === 'transfer' ? null : 'bill';
+  const manualKeys = new Set(planSeries.filter((x) => x.key.startsWith('manual:')).map((x) => x.key));
+  const nextOccurrences: NextOccurrence[] = upcomingOccurrences(planSeries, nextStart, nextEnd)
+    .filter((o) => o.date >= nextStart && o.date <= nextEnd)
+    .flatMap((o) => { const k = kindOf(o); return k ? [{ name: o.name, date: o.date, amountMinor: Math.abs(Number(o.amountMinor)), kind: k, source: manualKeys.has(o.seriesKey) ? 'you' as const : 'bank' as const }] : []; });
+  const nextMonth = nextMonthPlan({
+    month: nextStart.slice(0, 7), occurrences: nextOccurrences, budgets: budgetLines, goals: goalLines,
+    cardPaymentsMinor: cards.filter((x) => x.dueDate >= nextStart && x.dueDate <= nextEnd).reduce((t, x) => t + (x.statementMinor ?? 0), 0),
+  });
+
+  // Each card: what the bank says is owed, the statement, and the actual purchases since it.
+  const statementFrom = new Map(cardRows.filter((r) => r.lastStatementDate).map((r) => [r.id, r.lastStatementDate!]));
+  const cardTxns = cardRows.length ? await withUser(user.id, (tx) => tx.select({ accountId: transactions.accountId, date: transactions.postedDate, amountMinor: transactions.baseAmountMinor, type: transactions.type, name: transactions.description })
+    .from(transactions).where(and(eq(transactions.workspaceId, workspace.id), inArray(transactions.accountId, [...cardIds]), isNull(transactions.deletedAt), gte(transactions.postedDate, new Date(t0.getTime() - 62 * 86_400_000).toISOString().slice(0, 10))))) : [];
+  const cardDetail = cardRows.map((r) => {
+    const from = statementFrom.get(r.id) ?? null;
+    // Purchases (and refunds) after the statement closed. Payments and transfers aren't spending.
+    const since = from ? cardTxns.filter((t) => t.accountId === r.id && t.date > from && (t.type === 'expense' || t.type === 'refund')) : [];
+    const due = cards.find((x) => x.id === r.id);
+    return {
+      id: r.id, name: r.name,
+      balanceMinor: n(d.position.cashParts.find((p) => p.accountId === r.id)?.minor ?? 0n),
+      statementMinor: due && !due.paid ? due.statementMinor : null, dueDate: due?.dueDate ?? null,
+      statementDate: from,
+      sinceStatementMinor: from ? since.reduce((t, x) => t + Number(x.amountMinor), 0) : null,
+      sinceStatementCount: since.length,
+    };
+  });
+
   // The next five weeks, day by day: pay, bills and the goal money set aside each month.
   const calendarEnd = new Date(new Date(`${d.today}T12:00:00Z`).getTime() + 35 * 86_400_000).toISOString().slice(0, 10);
   const calendar = [
@@ -142,6 +183,10 @@ export async function GET() {
 
     /** The monthly plan: income − bills − debt − budgets − savings = free. Edited on the Plan screen. */
     plan: { ...plan, goals: plan.goals },
+    /** Next calendar month from what's scheduled in it, every line with what's in it. */
+    nextMonth,
+    /** Per card: owed at the bank, the statement, and purchases since it (tap to see them). */
+    cardDetail,
     /** Right now, line by line. An estimate from real balances, never shown as bank money. */
     allowance: { ...allow, payday: d.position.nextPayday ?? null },
     /** Money in and out this month and last. */

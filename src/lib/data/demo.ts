@@ -228,8 +228,8 @@ export async function seedDemoData(userId: string, workspaceId: string, today: I
     const budgetId = budgetRows[0]!.id;
 
     const allocationSpecs: [string, bigint][] = [
-      ['rent', 182_500n], ['groceries', 65_000n], ['restaurants', 18_000n], ['fast-food', 8_000n],
-      ['coffee', 9_000n], ['gas', 22_000n], ['shopping', 20_000n], ['subscriptions', 5_000n],
+      ['rent', 182_500n], ['groceries', 55_000n], ['restaurants', 12_000n], ['fast-food', 8_000n],
+      ['coffee', 6_000n], ['gas', 18_000n], ['shopping', 15_000n], ['subscriptions', 5_000n],
       ['utilities', 12_000n], ['phone', 8_500n], ['internet', 9_500n], ['fitness', 5_500n],
       ['pharmacy', 8_000n], ['clothing', 6_000n],
     ];
