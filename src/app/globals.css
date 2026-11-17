@@ -332,7 +332,7 @@ a, button, [role='button'] {
 /* Open answers ease in. */
 details[open] > p { animation: pk-arrive 360ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 
-/* Welcome page colour: one hue per part of the app, so the page isn't all one green.
+/* Welcome page colour: one hue per part of the app, so the page isn't all one colour.
    --hue is for text, dots and outlines; --hue-fill is the deeper shade white text sits on. */
 :root {
   --hue-coral: #c4502b; --hue-sky: #1c74b8; --hue-leaf: #1b7f50; --hue-violet: #7445d4; --hue-gold: #a8701a;

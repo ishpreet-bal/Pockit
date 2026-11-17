@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { DatePicker } from '@/components/DatePicker';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Card, formatMoney, friendlyDate, Loading, Row, Screen, SectionHeader } from '@/components/ui';
-import { Button, Chip, ChipRow, FormError } from '@/components/form';
+import { Button, Chip, ChipRow, Field, FormError } from '@/components/form';
 import { SplitEditor, emptySplit, splitBody, type SplitChoice } from '@/components/SplitEditor';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
@@ -22,6 +23,7 @@ interface Detail {
   id: string; name: string; date: string; type: string; amountMinor: number;
   category: { id: string; name: string } | null; account: string | null; notes: string | null;
   fromBank: boolean; canSplit: boolean; share: Share | null;
+  isRecurring?: boolean; needsReview?: boolean; excluded?: boolean;
   categories: { id: string; name: string }[];
 }
 
@@ -182,9 +184,97 @@ export default function Transaction() {
         </>
       ) : null}
 
-      <Pressable onPress={() => void remove()} accessibilityRole="button" style={{ marginTop: space.xxl, alignSelf: 'center' }} hitSlop={8}>
-        <Text style={[type.subhead, { color: c.negative }]}>Delete transaction</Text>
-      </Pressable>
+      <Manage d={d} onChange={(patch) => setD({ ...d, ...patch })} />
+
+      {!d.fromBank ? (
+        <Pressable onPress={() => void remove()} accessibilityRole="button" style={{ marginTop: space.xxl, alignSelf: 'center' }} hitSlop={8}>
+          <Text style={[type.subhead, { color: c.negative }]}>Delete transaction</Text>
+        </Pressable>
+      ) : (
+        <Text style={[type.footnote, { color: c.textMuted, marginTop: space.xxl, textAlign: 'center' }]}>From your bank, so it can’t be deleted. Leave it out of budgets instead.</Text>
+      )}
     </Screen>
+  );
+}
+
+/**
+ * Details and options for one transaction. Only what the app really supports:
+ * name, date and amount (amount only for ones you added), a note, "repeats",
+ * "leave out of budgets" (kept as a transfer), and a flag for a second look.
+ */
+function Manage({ d, onChange }: { d: Detail; onChange: (patch: Partial<Detail>) => void }) {
+  const c = useColors();
+  const a = c.section.home;
+  const { refresh } = useSummary();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(d.name);
+  const [date, setDate] = useState<string | null>(d.date);
+  const [amount, setAmount] = useState((Math.abs(d.amountMinor) / 100).toFixed(2));
+  const [notes, setNotes] = useState(d.notes ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function patch(body: Record<string, unknown>, local: Partial<Detail>) {
+    setError(null);
+    const before = { ...d };
+    onChange(local);
+    void Haptics.selectionAsync();
+    if (PREVIEW) return;
+    try { await api(`/api/transactions/${d.id}`, { method: 'PATCH', body }); await refresh(); }
+    catch (e) { onChange(before); setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
+  }
+
+  async function saveDetails() {
+    setBusy(true);
+    const body: Record<string, unknown> = { description: name.trim(), postedDate: date, notes: notes.trim() || null };
+    if (!d.fromBank) body.amount = amount;
+    await patch(body, { name: name.trim(), date: date ?? d.date, notes: notes.trim() || null, ...(!d.fromBank ? { amountMinor: Math.round(Number(amount) * 100) * (d.amountMinor < 0 ? -1 : 1) } : {}) });
+    setBusy(false); setEditing(false);
+  }
+
+  const toggle = (label: string, detail: string, value: boolean, set: (v: boolean) => void) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }}>
+      <View style={{ flex: 1 }}>
+        <Text style={[type.body, { color: c.text }]}>{label}</Text>
+        <Text style={[type.footnote, { color: c.textMuted }]}>{detail}</Text>
+      </View>
+      <Switch value={value} onValueChange={set} trackColor={{ true: a.accent, false: c.surface2 }} thumbColor="#ffffff" {...({ activeThumbColor: '#ffffff' } as object)} accessibilityLabel={label} />
+    </View>
+  );
+
+  return (
+    <>
+      <SectionHeader title="Details" action={editing ? 'Cancel' : 'Edit'} onAction={() => setEditing(!editing)} />
+      {editing ? (
+        <Card style={{ paddingVertical: space.lg, gap: space.md }}>
+          <Field label="Name" value={name} onChangeText={setName} />
+          {!d.fromBank ? <Field label="Amount" prefix="$" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" /> : null}
+          <DatePicker label="Date" value={date} onChange={setDate} />
+          <Field label="Note" value={notes} onChangeText={setNotes} placeholder="Anything to remember" />
+          <Button label="Save" accent={a.accent} loading={busy} disabled={!name.trim() || !date} onPress={saveDetails} />
+        </Card>
+      ) : (
+        <Card>
+          <Row icon="" title="Note" detail={d.notes ?? 'None'} value="›" valueColor={c.textSubtle} last onPress={() => setEditing(true)} />
+        </Card>
+      )}
+
+      <SectionHeader title="Options" />
+      <Card>
+        {toggle('Repeats', 'A bill or subscription that comes back', Boolean(d.isRecurring), (v) => void patch({ isRecurring: v }, { isRecurring: v }))}
+        {toggle('Leave out of budgets', 'Not counted as spending or income', Boolean(d.excluded), (v) => void patch({ type: v ? 'transfer' : d.amountMinor > 0 ? 'income' : 'expense' }, { excluded: v }))}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={[type.body, { color: c.text }]}>{d.needsReview ? 'Flagged' : 'Something wrong?'}</Text>
+            <Text style={[type.footnote, { color: c.textMuted }]}>{d.needsReview ? 'Marked for a second look' : 'Flag it to check later'}</Text>
+          </View>
+          <Pressable onPress={() => void patch({ needsReview: !d.needsReview }, { needsReview: !d.needsReview })} accessibilityRole="button"
+            style={{ paddingHorizontal: 14, height: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: d.needsReview ? c.surface2 : a.soft }}>
+            <Text style={[type.label, { color: d.needsReview ? c.text : a.accent }]}>{d.needsReview ? 'Clear flag' : 'Flag'}</Text>
+          </Pressable>
+        </View>
+      </Card>
+      <FormError message={error} />
+    </>
   );
 }

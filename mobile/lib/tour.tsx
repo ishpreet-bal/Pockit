@@ -14,18 +14,16 @@ import { space, type, useColors } from '@/theme/tokens';
  * Skip ends it anywhere. Pages mark the parts worth showing with <TourTarget>.
  */
 
-interface Step { route: '/' | '/spending' | '/pock' | '/goals' | '/together' | '/me'; target: string; title: string; body: string }
+interface Step { route: '/' | '/pock' | '/goals' | '/together'; target: string; title: string; body: string }
 
 const STEPS: Step[] = [
-  { route: '/', target: 'hero', title: 'What you can spend', body: 'Your money, minus what you owe on cards and every bill before payday. If this number is fine, you’re fine. Tap it to see how it adds up.' },
-  { route: '/', target: 'shortcuts', title: 'One tap to the tools', body: 'Add a purchase, check your bills, set a budget, or work out what a drive will cost.' },
-  { route: '/', target: 'upcoming', title: 'What’s coming up', body: 'Payday, the next bills and card payments, and what you’ve spent this week. Tap any line for more.' },
-  { route: '/', target: 'pockNote', title: 'Ask Pock anything', body: 'Pock knows your numbers. Ask in plain words, or tell it what you spent.' },
-  { route: '/spending', target: 'spendTools', title: 'Spending, and what goes with it', body: 'Your budget, bills, trends and every purchase start from here.' },
-  { route: '/pock', target: 'askBox', title: 'Ask Pock', body: 'Ask in plain words: “can I afford a $200 concert this month?” Pock sees your numbers, and asks before it changes anything. It never moves money.' },
-  { route: '/goals', target: 'goals', title: 'Goals', body: 'A trip, a car, a safety net. Pockit works out what to put aside and shows if you’re on pace.' },
-  { route: '/together', target: 'together', title: 'Money you share', body: 'Split a bill with friends, see who owes who, and share a space with a partner or roommates.' },
-  { route: '/me', target: 'me', title: 'Everything else', body: 'All your money, your plan, budget, trips and settings live here.' },
+  { route: '/', target: 'hero', title: 'Available to spend', body: 'What’s left after cards, bills, savings and budgets. An estimate from your real balances; tap it to see every step.' },
+  { route: '/', target: 'views', title: 'Three views', body: 'Overview for the big picture, Spending for budgets and trends, Activity for every transaction.' },
+  { route: '/', target: 'shortcuts', title: 'Quick actions', body: 'Add a purchase, open your plan, check bills, or plan a drive.' },
+  { route: '/', target: 'upcoming', title: 'Coming up', body: 'Pay, bills and goal money over the next few weeks.' },
+  { route: '/goals', target: 'goals', title: 'Goals', body: 'Give each goal a monthly amount. Together they’re your monthly savings, and they come off what you can spend.' },
+  { route: '/together', target: 'together', title: 'Together', body: 'Split purchases, see who owes who, and share a budget with someone.' },
+  { route: '/pock', target: 'askBox', title: 'Ask Pock', body: 'The chat button at the top. Ask in plain words; Pock asks before it changes anything.' },
 ];
 
 type Measure = () => Promise<{ x: number; y: number; width: number; height: number } | null>;

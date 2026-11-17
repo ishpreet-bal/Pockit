@@ -211,9 +211,9 @@ export async function seedDemoData(userId: string, workspaceId: string, today: I
 
     /* ----- goals ----- */
     await tx.insert(goals).values([
-      { workspaceId, name: 'Emergency fund', kind: 'emergency_fund', targetMinor: 1_500_000n, currentMinor: 1_240_000n, currency, targetDate: addMonths(today, 6), priority: 1, accountId: sav, monthlyContributionMinor: 60_000n },
-      { workspaceId, name: 'Japan trip', kind: 'vacation', targetMinor: 700_000n, currentMinor: 185_000n, currency, targetDate: addMonths(today, 11), priority: 2, monthlyContributionMinor: 45_000n },
-      { workspaceId, name: 'New car', kind: 'car', targetMinor: 2_500_000n, currentMinor: 320_000n, currency, targetDate: addMonths(today, 24), priority: 3, monthlyContributionMinor: 80_000n },
+      { workspaceId, name: 'Emergency fund', kind: 'emergency_fund', targetMinor: 1_500_000n, currentMinor: 1_240_000n, currency, targetDate: addMonths(today, 6), priority: 1, accountId: sav, monthlyContributionMinor: 30_000n },
+      { workspaceId, name: 'Japan trip', kind: 'vacation', targetMinor: 700_000n, currentMinor: 185_000n, currency, targetDate: addMonths(today, 11), priority: 2, monthlyContributionMinor: 15_000n },
+      { workspaceId, name: 'New car', kind: 'car', targetMinor: 2_500_000n, currentMinor: 320_000n, currency, targetDate: addMonths(today, 24), priority: 3, monthlyContributionMinor: 10_000n },
     ]);
 
     /* ----- budget, prefilled from the demo's own averages ----- */
@@ -225,9 +225,9 @@ export async function seedDemoData(userId: string, workspaceId: string, today: I
 
     const allocationSpecs: [string, bigint][] = [
       ['rent', 182_500n], ['groceries', 65_000n], ['restaurants', 18_000n], ['fast-food', 8_000n],
-      ['coffee', 9_000n], ['gas', 32_000n], ['shopping', 35_000n], ['subscriptions', 5_000n],
+      ['coffee', 9_000n], ['gas', 22_000n], ['shopping', 20_000n], ['subscriptions', 5_000n],
       ['utilities', 12_000n], ['phone', 8_500n], ['internet', 9_500n], ['fitness', 5_500n],
-      ['pharmacy', 8_000n], ['clothing', 10_000n],
+      ['pharmacy', 8_000n], ['clothing', 6_000n],
     ];
     await tx.insert(budgetAllocations).values(
       allocationSpecs

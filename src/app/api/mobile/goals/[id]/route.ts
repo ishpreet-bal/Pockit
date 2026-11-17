@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
 import { goals, goalContributions } from '@/lib/db/schema';
@@ -14,6 +14,10 @@ const patchSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   target: z.number().positive().max(100_000_000).optional(),
   targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  /** What goes to this goal each month, in dollars (null clears it). Part of the monthly plan. */
+  monthly: z.number().nonnegative().max(10_000_000).nullable().optional(),
+  /** Pause a goal (it takes nothing from the plan) or start it again. */
+  paused: z.boolean().optional(),
 });
 
 const toMinor = (n: number) => BigInt(Math.round(n * 100));
@@ -44,6 +48,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: id, occurredOn: today(), amountMinor: amount, source: 'manual' });
       await tx.update(goals).set({ currentMinor: sql`greatest(0, ${goals.currentMinor} + ${amount})`, updatedAt: new Date() }).where(where);
     }
+    if (input.monthly !== undefined || input.paused !== undefined) {
+      await tx.update(goals).set({
+        ...(input.monthly !== undefined ? { monthlyContributionMinor: input.monthly === null ? null : toMinor(input.monthly) } : {}),
+        ...(input.paused !== undefined ? { status: input.paused ? 'paused' as const : 'active' as const } : {}),
+        updatedAt: new Date(),
+      }).where(where);
+    }
     if (input.name !== undefined || input.target !== undefined || input.targetDate !== undefined) {
       await tx.update(goals).set({
         ...(input.name !== undefined ? { name: input.name } : {}),
@@ -56,13 +67,24 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const [g] = await tx.select({ current: goals.currentMinor, target: goals.targetMinor, status: goals.status }).from(goals).where(where);
     const reached = g!.target > 0n && g!.current >= g!.target;
     if (reached && g!.status !== 'achieved') await tx.update(goals).set({ status: 'achieved', achievedAt: new Date() }).where(where);
-    if (!reached && g!.status === 'achieved') await tx.update(goals).set({ status: 'active', achievedAt: null }).where(where);
+    if (!reached && g!.status === 'achieved' && !input.paused) await tx.update(goals).set({ status: 'active', achievedAt: null }).where(where);
     return { currentMinor: Number(g!.current), targetMinor: Number(g!.target), achieved: reached };
   });
 
   if (!updated) return NextResponse.json({ error: 'Goal not found' }, { status: 404 });
   await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: input.add !== undefined ? 'goal.contribute' : 'goal.update', entity: 'goal', entityId: id });
   return NextResponse.json({ ok: true, ...updated });
+}
+
+/** One goal's contribution history, newest first. */
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const ctx = await requireAuthApi();
+  if ('response' in ctx) return ctx.response;
+  const { id } = await params;
+  const rows = await withUser(ctx.user.id, (tx) => tx.select({ id: goalContributions.id, date: goalContributions.occurredOn, amountMinor: goalContributions.amountMinor, source: goalContributions.source, note: goalContributions.note })
+    .from(goalContributions).where(and(eq(goalContributions.goalId, id), eq(goalContributions.workspaceId, ctx.workspace.id)))
+    .orderBy(desc(goalContributions.occurredOn), desc(goalContributions.createdAt)).limit(100));
+  return NextResponse.json({ contributions: rows.map((r) => ({ ...r, amountMinor: Number(r.amountMinor) })) });
 }
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {

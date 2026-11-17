@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Card, formatMoney, Row, Screen } from '@/components/ui';
 import { GuestBanner } from '@/components/GuestBanner';
 import { moneyTotals, useIncludeInvestments } from '@/components/Money';
-import { MoreList } from '../more';
+import { MoreList } from './more';
 import { useSession } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
 import { TourTarget } from '@/lib/tour';
@@ -19,7 +19,7 @@ export default function Me() {
   const [includeInv] = useIncludeInvestments();
   const money = moneyTotals(data?.home.parts ?? [], includeInv);
   return (
-    <Screen section="more" title="Me" eyebrow={me?.name ?? undefined} onRefresh={refresh} refreshing={refreshing}>
+    <Screen section="more" title="Profile" eyebrow={me?.name ?? undefined} back onRefresh={refresh} refreshing={refreshing}>
       <GuestBanner />
       <TourTarget id="me">
         <Card>
@@ -27,7 +27,8 @@ export default function Me() {
             value={data?.home.parts?.length ? formatMoney(money.total, { cents: false }) : '›'} valueColor={data?.home.parts?.length ? c.text : c.textSubtle} last onPress={() => router.push('/accounts')} />
         </Card>
         <Card style={{ marginTop: space.md }}>
-          <Row icon="" title="Your plan" detail="Pay, saving and bills: what makes safe to spend yours" value="›" valueColor={c.textSubtle} last onPress={() => router.push('/plan')} />
+          <Row icon="" title="Your plan" detail="Pay, bills, budgets and savings" value="›" valueColor={c.textSubtle} onPress={() => router.push('/plan')} />
+          <Row icon="" title="Settings" detail="Account, appearance, reminders, Face ID" value="›" valueColor={c.textSubtle} last onPress={() => router.push('/settings')} />
         </Card>
       </TourTarget>
       <MoreList />

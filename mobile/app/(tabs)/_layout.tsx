@@ -1,67 +1,60 @@
 import { Redirect, Tabs } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Icon } from '@/components/Icon';
 import { font, useColors } from '@/theme/tokens';
 import { useSession } from '@/lib/session';
 
 /**
- * Five tabs with a word under each (Together is its own tab: splits and shared money). The one you're on sits in a green pill with a
- * bold label, so it's obvious where you are. Pock opens from Home's big button
- * (and from anywhere you see "Ask Pock"); "Me" holds everything else.
+ * Three places, nothing more: Home (overview, spending, activity), Goals, and
+ * Together. Profile and settings live behind the avatar in each header; Pock
+ * behind the chat button next to it. The tab you're on gets a tinted pill.
  */
 const TABS: { name: string; title: string; icon: string }[] = [
   { name: 'index', title: 'Home', icon: 'house' },
-  { name: 'spending', title: 'Spending', icon: 'list.bullet' },
-  { name: 'together', title: 'Together', icon: 'person.2' },
   { name: 'goals', title: 'Goals', icon: 'target' },
-  { name: 'me', title: 'Me', icon: 'person.crop.circle' },
+  { name: 'together', title: 'Together', icon: 'person.2' },
 ];
 
-export default function TabLayout() {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function TabBar({ state, navigation }: any) {
   const c = useColors();
-  const a = c.section.home.accent;
-  const soft = c.section.home.soft;
-  const { status, me } = useSession();
+  const a = c.section.home;
+  const insets = useSafeAreaInsets();
+  const current = state.routes[state.index]?.name;
+  return (
+    <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', backgroundColor: c.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 10), paddingHorizontal: 24 }}>
+      {TABS.map((tab) => {
+        const on = current === tab.name;
+        return (
+          <Pressable key={tab.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.title}
+            onPress={() => {
+              void Haptics.selectionAsync();
+              const route = state.routes.find((r: { name: string }) => r.name === tab.name);
+              const event = navigation.emit({ type: 'tabPress', target: route?.key, canPreventDefault: true });
+              if (!on && !event.defaultPrevented) navigation.navigate(tab.name);
+            }}
+            style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+            <View style={{ width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? a.soft : 'transparent' }}>
+              <Icon name={tab.icon} size={22} color={on ? a.accent : c.textMuted} />
+            </View>
+            <Text style={{ fontFamily: on ? font.bold : font.medium, fontSize: 12, color: on ? c.text : c.textMuted }}>{tab.title}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
-  // The tabs are only for someone signed in who has been through setup.
+export default function TabLayout() {
+  const { status, me } = useSession();
   if (status === 'loading') return null;
   if (status === 'signed-out') return <Redirect href="/welcome" />;
   if (me && !me.setupDone) return <Redirect href="/setup" />;
-
   return (
-    <Tabs
-      screenListeners={{ tabPress: () => { void Haptics.selectionAsync(); } }}
-      screenOptions={{
-        headerShown: false,
-        animation: 'shift',
-        tabBarShowLabel: true,
-        tabBarActiveTintColor: a,
-        tabBarInactiveTintColor: c.textMuted,
-        tabBarLabelStyle: { fontSize: 12, marginTop: 4 },
-        tabBarStyle: { position: 'absolute', backgroundColor: c.surface, borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth, elevation: 0, height: 88, paddingTop: 10 },
-      }}
-    >
-      {TABS.map((tab) => (
-        <Tabs.Screen
-          key={tab.name}
-          name={tab.name}
-          options={{
-            title: tab.title,
-            tabBarAccessibilityLabel: tab.title,
-            tabBarLabel: ({ focused, color }) => (
-              <Text style={{ fontFamily: focused ? font.bold : font.medium, fontSize: 12, color, marginTop: 4 }}>{tab.title}</Text>
-            ),
-            tabBarIcon: ({ color, focused }) => (
-              <View style={{ width: 54, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? soft : 'transparent' }}>
-                <Icon name={tab.icon} size={22} color={color as string} />
-              </View>
-            ),
-          }}
-        />
-      ))}
-      {/* Open from elsewhere; no tab of their own. */}
-      <Tabs.Screen name="ask" options={{ href: null }} />
+    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, animation: 'shift' }}>
+      {TABS.map((tab) => <Tabs.Screen key={tab.name} name={tab.name} options={{ title: tab.title }} />)}
     </Tabs>
   );
 }

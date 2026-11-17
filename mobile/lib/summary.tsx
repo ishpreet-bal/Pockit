@@ -14,6 +14,23 @@ export interface Summary {
   bank?: { available: boolean; connected: boolean };
   /** The space being viewed — a shared household shows its name on Home. */
   space?: { name: string; shared: boolean };
+  /** The monthly plan: income − bills − debt − budgets − savings = free. */
+  plan?: {
+    incomeMinor: number; billsMinor: number; debtMinor: number; budgetsMinor: number; savingsMinor: number; freeMinor: number;
+    income: { name: string; monthlyMinor: number }[];
+    bills: { name: string; monthlyMinor: number; kind: 'bill' | 'debt' | 'saving' }[];
+    goals: { id: string; name: string; monthlyMinor: number; paused: boolean }[];
+  };
+  /** Right now, line by line: an estimate built from real balances. */
+  allowance?: {
+    availableMinor: number; bankMinor: number; cardsMinor: number; billsMinor: number; savingsLeftMinor: number; plannedLeftMinor: number;
+    payday: string | null;
+    lines: { key: 'bank' | 'cards' | 'bills' | 'savings' | 'planned' | 'available'; label: string; minor: number }[];
+  };
+  month?: { incomeMinor: number; spentMinor: number; savedMinor: number; prevIncomeMinor: number; prevSpentMinor: number };
+  calendar?: { date: string; name: string; amountMinor: number; kind: 'bill' | 'income' | 'saving' | 'goal' }[];
+  insights?: { key: string; headline: string; detail: string | null; severity: 'info' | 'notice' | 'attention' }[];
+  history?: { month: string; incomeMinor: number; spentMinor: number }[];
   /** Split expenses still waiting on money back. */
   owed?: { minor: number; count: number };
   home: {
@@ -44,6 +61,7 @@ export interface Summary {
   goals: {
     id: string; name: string; currentMinor: number; targetMinor: number; targetDate: string | null;
     monthlyMinor: number | null; achieved: boolean; status: 'done' | 'open' | 'behind' | 'on_track';
+    plannedMinor?: number | null; paused?: boolean; contributedThisMonthMinor?: number; projected?: string | null;
   }[];
   invest: {
     totalValueMinor: number;

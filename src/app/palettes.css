@@ -1,7 +1,8 @@
 /* ============================================================
-   Pockit — Mint (matches the iPhone app: mobile/theme/tokens.ts)
+   Pockit — Daylight (matches the iPhone app: mobile/theme/tokens.ts)
 
-   Soft mint by default, deep green-black in dark mode, one friendly green accent.
+   Mostly white with soft grey surfaces, one friendly indigo accent, charcoal in
+   dark mode. Colour comes from the categories; green only means money in.
    Same colours as the app, so the website and the phone feel like one product.
 
    The roles, and why there are two accents rather than one:
@@ -21,24 +22,24 @@
 :root {
   color-scheme: light;
 
-  --bg: #eef7f1;
+  --bg: #f6f7f9;
   --surface: #ffffff;
-  --surface-2: #e1efe6;
-  --surface-3: #d5e6dc;
-  --border: #d5e6dc;
-  --border-strong: #b9d4c4;
+  --surface-2: #eef0f3;
+  --surface-3: #e5e7ec;
+  --border: #e5e7ec;
+  --border-strong: #cfd3db;
 
-  --text: #11261c;
-  --text-muted: #4d6157;
-  --text-subtle: #5b6e64;
+  --text: #15171c;
+  --text-muted: #5b6170;
+  --text-subtle: #5f6575;
 
-  --accent: #17784f;
-  --accent-hover: #0f5a3a;
-  --accent-fill: #17784f;
+  --accent: #4f4fd6;
+  --accent-hover: #3d3dbb;
+  --accent-fill: #4f4fd6;
   --accent-fill-fg: #ffffff;
   --accent-fg: #ffffff;
-  --accent-soft: #cdebd9;
-  --accent-ring: #45cf8f;
+  --accent-soft: #ececfd;
+  --accent-ring: #8b8cf0;
 
   --positive: #17784e;
   --positive-soft: #e1f1e7;
@@ -64,24 +65,24 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #0b1510;
-  --surface: #13221a;
-  --surface-2: #1b2e23;
-  --surface-3: #24392d;
-  --border: #24392d;
-  --border-strong: #345040;
+  --bg: #121316;
+  --surface: #1c1d22;
+  --surface-2: #26282e;
+  --surface-3: #2c2e35;
+  --border: #2c2e35;
+  --border-strong: #3a3d46;
 
-  --text: #e8f2ec;
-  --text-muted: #9db3a6;
-  --text-subtle: #8aa396;
+  --text: #f2f3f6;
+  --text-muted: #a4a8b3;
+  --text-subtle: #8d92a0;
 
-  --accent: #45cf8f;
-  --accent-hover: #6bdca7;
-  --accent-fill: #17784f;
+  --accent: #9b9cff;
+  --accent-hover: #b4b5ff;
+  --accent-fill: #5b5be0;
   --accent-fill-fg: #ffffff;
   --accent-fg: #ffffff;
-  --accent-soft: #153424;
-  --accent-ring: #2fa56f;
+  --accent-soft: #25264a;
+  --accent-ring: #7b7df2;
 
   --positive: #3ccf91;
   --positive-soft: #10261c;
@@ -109,9 +110,9 @@
    --------------------------------------------------------------- */
 
 :root {
-  --shadow-sm: 0 1px 2px rgb(15 40 28 / 0.04), 0 1px 3px rgb(15 40 28 / 0.03);
-  --shadow-md: 0 4px 6px -1px rgb(15 40 28 / 0.07), 0 10px 20px -5px rgb(15 40 28 / 0.08);
-  --shadow-lg: 0 10px 15px -3px rgb(15 40 28 / 0.08), 0 25px 50px -12px rgb(15 40 28 / 0.15);
+  --shadow-sm: 0 1px 2px rgb(20 24 40 / 0.04), 0 1px 3px rgb(20 24 40 / 0.03);
+  --shadow-md: 0 4px 6px -1px rgb(20 24 40 / 0.07), 0 10px 20px -5px rgb(20 24 40 / 0.08);
+  --shadow-lg: 0 10px 15px -3px rgb(20 24 40 / 0.08), 0 25px 50px -12px rgb(20 24 40 / 0.15);
 }
 
 :root[data-theme='dark'] {

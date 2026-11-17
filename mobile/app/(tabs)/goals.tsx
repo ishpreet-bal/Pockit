@@ -1,19 +1,23 @@
-import { Text, View } from 'react-native';
-import { Card, EmptyCard, Loading, formatMoney, PreviewBadge, ProgressBar, Row, Screen, StaleNote, useAccent } from '@/components/ui';
-import { PREVIEW } from '@/lib/session';
-import { useTint } from '@/theme/palette';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { TourTarget } from '@/lib/tour';
-import { Pressable } from 'react-native';
+import { Card, formatMoney, HeaderActions, Loading, PreviewBadge, Row, Screen, StaleNote, useAccent } from '@/components/ui';
+import { CategoryIcon } from '@/components/CategoryIcon';
 import { Icon } from '@/components/Icon';
+import { TourTarget } from '@/lib/tour';
+import { PREVIEW } from '@/lib/session';
 import { useSummary, type Summary } from '@/lib/summary';
+import { useTint } from '@/theme/palette';
 import { font, space, type, useColors } from '@/theme/tokens';
 
-/** Goals: total saved, then each goal with progress, pace and a plain status. */
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const money = (m: number) => formatMoney(m, { cents: false });
+export const monthLabel = (ym: string) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+
+/** Goals: your monthly savings and how it's split, then each goal with progress and when it'll be done. */
 export default function Goals() {
   const { data, error, refreshing, refresh } = useSummary();
   return (
-    <Screen section="goals" title="Goals" onRefresh={refresh} refreshing={refreshing} right={<NewGoalButton />}>
+    <Screen section="goals" title="Goals" onRefresh={refresh} refreshing={refreshing} right={<HeaderActions />}>
       {PREVIEW ? <PreviewBadge /> : null}
       <StaleNote message={data ? error : null} />
       <TourTarget id="goals">{data ? <Body d={data} /> : <Loading error={error} />}</TourTarget>
@@ -21,87 +25,110 @@ export default function Goals() {
   );
 }
 
-const STATUS = {
-  on_track: 'On track',
-  behind: 'A little behind',
-  open: 'No date set',
-  done: 'Done 🎉',
-} as const;
-
-function byDate(iso: string | null) {
-  return iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-CA', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : null;
-}
-
 function Body({ d }: { d: Summary }) {
   const c = useColors();
+  const a = useAccent();
   const tint = useTint();
-  const a = useAccent();
-  if (d.goals.length === 0) {
-    return (
-      <>
-        <EmptyCard title="No goals yet" body="An emergency fund, a trip, a car — add one and Pockit tells you how much to put aside each month." />
-        <Card style={{ paddingVertical: space.lg, marginTop: 12, alignItems: 'center' }} onPress={() => router.push('/new-goal')}>
-          <Text style={[type.bodyStrong, { color: a.accent }]}>+ Add a goal</Text>
-        </Card>
-        <TripCard />
-      </>
-    );
-  }
-  const saved = d.goals.reduce((s, g) => s + g.currentMinor, 0);
-  const behind = d.goals.filter((g) => g.status === 'behind').length;
-  return (
-    <>
-      <View style={{ alignItems: 'center', paddingTop: space.lg, marginBottom: space.xl }}>
-      <Text style={[type.subhead, { color: c.textMuted }]}>Saved so far</Text>
-      <Text style={{ fontFamily: font.serifBold, fontSize: 56, lineHeight: 64, letterSpacing: -2, color: c.text, marginTop: 2, fontVariant: ['tabular-nums'] }}>{formatMoney(saved, { cents: false })}</Text>
-      <Text style={[type.subhead, { color: c.textMuted, textAlign: 'center' }]}>
-        across {d.goals.length} {d.goals.length === 1 ? 'goal' : 'goals'} · {behind === 0 ? 'everything’s on pace' : `${behind} could use a boost`}
-      </Text>
-      </View>
+  const active = d.goals.filter((g) => !g.achieved);
+  const done = d.goals.filter((g) => g.achieved);
+  const monthly = active.filter((g) => !g.paused).reduce((t, g) => t + (g.plannedMinor ?? 0), 0);
+  const saved = d.goals.reduce((t, g) => t + g.currentMinor, 0);
+  const thisMonth = d.month?.savedMinor ?? 0;
+  const withAmount = active.filter((g) => !g.paused && (g.plannedMinor ?? 0) > 0);
 
-      <View style={{ gap: 12 }}>
-        {d.goals.map((g) => {
-          const date = byDate(g.targetDate);
-          const tone = g.status === 'behind' ? c.warning : g.status === 'open' ? c.textMuted : a.accent;
-          return (
-            <Card key={g.id} style={{ paddingVertical: space.lg }} onPress={() => router.push({ pathname: '/goal/[id]', params: { id: g.id } })}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[type.headline, { color: c.text }]}>{g.name}</Text>
-                  {date ? <Text style={[type.footnote, { color: c.textMuted }]}>By {date}</Text> : null}
+  return (
+    <View style={{ gap: space.lg }}>
+      {/* Monthly savings and its split */}
+      <Pressable onPress={() => router.push('/plan')} accessibilityRole="button" accessibilityHint="Change how your savings are split"
+        style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: 22, padding: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.9 : 1 })}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View>
+            <Text style={[type.eyebrow, { color: c.textMuted }]}>Saving each month</Text>
+            <Text style={{ fontFamily: font.serifBold, fontSize: 32, color: c.text, fontVariant: ['tabular-nums'] }}>{money(monthly)}</Text>
+          </View>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={[type.eyebrow, { color: c.textMuted }]}>Saved so far</Text>
+            <Text style={{ fontFamily: font.bold, fontSize: 20, color: c.text, marginTop: 6, fontVariant: ['tabular-nums'] }}>{money(saved)}</Text>
+          </View>
+        </View>
+        {withAmount.length ? (
+          <>
+            <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2, marginTop: 14 }}>
+              {withAmount.map((g) => <View key={g.id} style={{ flex: g.plannedMinor ?? 0, backgroundColor: tint(g.name) }} />)}
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10 }}>
+              {withAmount.map((g) => (
+                <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tint(g.name) }} />
+                  <Text style={[type.footnote, { color: c.textMuted }]}>{g.name} {money(g.plannedMinor ?? 0)}</Text>
                 </View>
-                <Text style={[type.caption, { color: tone }]}>{STATUS[g.status]}</Text>
-              </View>
-              <View style={{ marginTop: 14 }}><ProgressBar color={tint(g.name)} value={g.currentMinor / Math.max(1, g.targetMinor)} height={8} /></View>
-              <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>
-                {g.targetMinor === 0 ? 'Add an amount to start tracking' : `${formatMoney(g.currentMinor, { cents: false })} of ${formatMoney(g.targetMinor, { cents: false })}`}
-                {g.monthlyMinor && !g.achieved ? ` · ${formatMoney(g.monthlyMinor, { cents: false })}/month` : ''}
-              </Text>
-            </Card>
-          );
-        })}
-      </View>
-      <TripCard />
-    </>
+              ))}
+            </View>
+          </>
+        ) : null}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 }}>
+          <Text style={[type.footnote, { color: c.textMuted }]}>{money(thisMonth)} put in this month</Text>
+          <Text style={{ fontFamily: font.semibold, fontSize: 13, color: a.accent }}>{monthly ? 'Change the split ›' : 'Set monthly amounts ›'}</Text>
+        </View>
+      </Pressable>
+
+      {active.length ? (
+        <View style={{ gap: 10 }}>
+          {active.map((g) => <GoalCard key={g.id} g={g} color={tint(g.name)} />)}
+        </View>
+      ) : (
+        <Card style={{ paddingVertical: 24, alignItems: 'center', gap: 6 }}>
+          <Text style={[type.headline, { color: c.text }]}>No goals yet</Text>
+          <Text style={[type.footnote, { color: c.textMuted, textAlign: 'center' }]}>A safety net, a trip, a car. Pick one and give it a monthly amount.</Text>
+        </Card>
+      )}
+
+      <Pressable onPress={() => router.push('/new-goal')} accessibilityRole="button"
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 26, backgroundColor: a.accent, opacity: pressed ? 0.85 : 1 })}>
+        <Icon name="plus" size={18} color="#fff" />
+        <Text style={[type.headline, { color: '#fff' }]}>New goal</Text>
+      </Pressable>
+
+      {done.length ? (
+        <View style={{ gap: 6 }}>
+          <Text style={[type.label, { color: c.textMuted, paddingHorizontal: 4 }]}>Reached</Text>
+          <Card>
+            {done.map((g, i) => <Row key={g.id} icon="" title={g.name} detail={`${money(g.targetMinor)} saved`} value="›" valueColor={c.textSubtle} last={i === done.length - 1} onPress={() => router.push({ pathname: '/goal/[id]', params: { id: g.id } })} />)}
+          </Card>
+        </View>
+      ) : null}
+
+      <Card>
+        <Row icon="car" title="Plan a trip" detail="Gas and cost for a drive" value="›" valueColor={c.textSubtle} last onPress={() => router.push('/trip')} />
+      </Card>
+    </View>
   );
 }
 
-/** Saving for a drive? Plan a trip works out the gas, right next to the goals. */
-function TripCard() {
+function GoalCard({ g, color }: { g: Summary['goals'][number]; color: string }) {
   const c = useColors();
+  const v = g.targetMinor ? Math.min(1, g.currentMinor / g.targetMinor) : 0;
+  const planned = g.plannedMinor ?? 0;
+  const line = g.paused ? 'Paused'
+    : planned ? `${money(planned)}/mo${g.projected ? ` · done ${monthLabel(g.projected)}` : ''}`
+    : 'No monthly amount yet';
+  const behind = !g.paused && g.status === 'behind';
   return (
-    <Card style={{ marginTop: 12 }}>
-      <Row icon="car" title="Plan a trip" detail="Gas and cost for a drive or your commute" value="›" valueColor={c.textSubtle} last onPress={() => router.push('/trip')} />
-    </Card>
-  );
-}
-
-function NewGoalButton() {
-  const a = useAccent();
-  return (
-    <Pressable onPress={() => router.push('/new-goal')} accessibilityRole="button" accessibilityLabel="New goal" hitSlop={8}
-      style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: a.accent, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name="plus" size={20} color={a.accent} />
+    <Pressable onPress={() => router.push({ pathname: '/goal/[id]', params: { id: g.id } })} accessibilityRole="button"
+      accessibilityLabel={`${g.name}, ${money(g.currentMinor)} of ${money(g.targetMinor)}, ${line}`}
+      style={({ pressed }) => ({ backgroundColor: c.surface, borderRadius: 20, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.85 : g.paused ? 0.6 : 1 })}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <CategoryIcon name={g.name} size={40} color={color} />
+        <View style={{ flex: 1 }}>
+          <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{g.name}</Text>
+          <Text style={[type.footnote, { color: behind ? c.warning : c.textMuted }]} numberOfLines={1}>{behind ? `A little behind · ${line}` : line}</Text>
+        </View>
+        <Text style={{ fontFamily: font.bold, fontSize: 15, color: c.text }}>{Math.round(v * 100)}%</Text>
+      </View>
+      <View style={{ height: 8, borderRadius: 4, backgroundColor: c.surface2, marginTop: 14 }}>
+        <View style={{ width: `${v * 100}%`, height: 8, borderRadius: 4, backgroundColor: color }} />
+      </View>
+      <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>{money(g.currentMinor)} of {money(g.targetMinor)}</Text>
     </Pressable>
   );
 }

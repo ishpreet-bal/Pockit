@@ -165,11 +165,11 @@ function ColourTryout() {
     <View style={{ marginTop: space.lg, gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Text style={[type.subhead, { color: c.text, flex: 1 }]}>Accent colour</Text>
-        <Text style={[type.footnote, { color: c.textMuted }]}>{hue === null ? 'Pockit green' : 'Your colour'}</Text>
+        <Text style={[type.footnote, { color: c.textMuted }]}>{hue === null ? 'Pockit indigo' : 'Your colour'}</Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Pressable onPress={() => pick(null)} accessibilityRole="button" accessibilityLabel="Pockit green"
-          style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: dark ? '#45cf8f' : '#17784f', alignItems: 'center', justifyContent: 'center', borderWidth: hue === null ? 2 : 0, borderColor: c.text }}>
+        <Pressable onPress={() => pick(null)} accessibilityRole="button" accessibilityLabel="Pockit indigo"
+          style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: dark ? '#7b7df2' : '#4f4fd6', alignItems: 'center', justifyContent: 'center', borderWidth: hue === null ? 2 : 0, borderColor: c.text }}>
           {hue === null ? dot : null}
         </Pressable>
         <View style={{ flex: 1, flexDirection: 'row', height: 40, borderRadius: 20, overflow: 'hidden' }} accessibilityLabel="Colour wheel">

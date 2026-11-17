@@ -34,7 +34,7 @@ export default function NewGoal() {
     setBusy(true); setError(null);
     try {
       if (!PREVIEW) {
-        await api('/api/mobile/goals', { body: { name: name.trim(), target: targetMinor! / 100, saved: (toMinor(saved) ?? 0) / 100, targetDate: by } });
+        await api('/api/mobile/goals', { body: { name: name.trim(), target: targetMinor! / 100, saved: (toMinor(saved) ?? 0) / 100, targetDate: by, ...(monthly ? { monthly: Math.ceil(monthly / 100) } : {}) } });
         await refresh();
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -67,7 +67,7 @@ export default function NewGoal() {
         <Field section="goals" label="Already saved (optional)" prefix="$" value={saved} onChangeText={setSaved} keyboardType="decimal-pad" placeholder="0" />
         {monthly ? (
           <View style={{ backgroundColor: a.soft, borderRadius: 14, padding: 14 }}>
-            <Text style={[type.subhead, { color: c.text }]}>That’s about <Text style={{ fontWeight: '700' }}>{formatMoney(Math.ceil(monthly / 100) * 100, { cents: false })} a month</Text>.</Text>
+            <Text style={[type.subhead, { color: c.text }]}>About <Text style={{ fontWeight: '700' }}>{formatMoney(Math.ceil(monthly / 100) * 100, { cents: false })} a month</Text>. It’s added to your plan; change it any time.</Text>
           </View>
         ) : null}
         <FormError message={error} />

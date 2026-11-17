@@ -1,141 +1,280 @@
-import { useCallback, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View, Platform } from 'react-native';
+import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Button, Chip, ChipRow, Field, FormError, toMinor } from '@/components/form';
-import { Card, formatMoney, Row, Screen, SectionHeader, useAccent } from '@/components/ui';
+import { Card, formatMoney, Loading, Screen, SectionHeader, useAccent } from '@/components/ui';
+import { CategoryIcon } from '@/components/CategoryIcon';
 import { DatePicker, todayIso } from '@/components/DatePicker';
+import { Icon } from '@/components/Icon';
+import { Breakdown } from '@/components/Money';
+import { useAllowanceColors } from '@/components/home/Overview';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
-import { useSummary } from '@/lib/summary';
-import { space, type, useColors } from '@/theme/tokens';
+import { useSummary, type Summary } from '@/lib/summary';
+import { font, space, type, useColors } from '@/theme/tokens';
 
-interface Schedule { id: string; name: string; amountMinor: string; cadence: string; direction: 'outflow' | 'inflow'; type?: string; startDate: string }
-
+const money = (m: number) => formatMoney(m, { cents: false });
+const STEP = 2500; // $25 a tap
 const OFTEN: [string, string][] = [['Every 2 weeks', 'biweekly'], ['Weekly', 'weekly'], ['Twice a month', 'semimonthly'], ['Monthly', 'monthly']];
-const OFTEN_LABEL: Record<string, string> = Object.fromEntries(OFTEN.map(([l, v]) => [v, l.toLowerCase()]));
-const SAVINGS = 'Savings';
+
+const EXPLAIN: Record<string, string> = {
+  bank: 'The money in the accounts you spend from. Choose which ones count below.',
+  cards: 'Everything on your credit cards, including new and pending purchases. It’s already spent.',
+  bills: 'Bills and subscriptions due before your next pay (or the rest of this month).',
+  savings: 'What your goals still need this month: their monthly amounts, less what you’ve already put in.',
+  planned: 'Category budgets you haven’t spent yet this month, kept for what they’re meant for.',
+  available: 'What’s left after all of the above. An estimate from your real balances, not money the bank shows you.',
+};
 
 /**
- * Your plan: what makes "safe to spend" yours. Your pay (how much, how often, the
- * next payday), how much you want to save each payday, and your bills. Saving is
- * set aside before the number is worked out, the same as a bill.
+ * Your plan. Two parts:
+ *  1. Right now: how "available to spend" is worked out, line by line.
+ *  2. Each month: income − bills − debt − budgets − savings = free. Savings are
+ *     split across goals with − and + (or by typing). Every change shows at once,
+ *     here and in what you'd have available, and saves when you tap Save.
  */
 export default function Plan() {
+  const { data, error } = useSummary();
+  if (!data) return <Screen section="home" title="Your plan" back><Loading error={error} /></Screen>;
+  return <PlanBody d={data} />;
+}
+
+function PlanBody({ d }: { d: Summary }) {
   const c = useColors();
   const a = useAccent();
+  const col = useAllowanceColors();
   const { refresh } = useSummary();
-  const [list, setList] = useState<Schedule[] | null>(PREVIEW ? [] : null);
-  const [pay, setPay] = useState('');
-  const [often, setOften] = useState('biweekly');
-  const [next, setNext] = useState<string | null>(null);
-  const [save, setSave] = useState('');
+  const plan = d.plan;
+  const al = d.allowance;
+  const goals = d.goals.filter((g) => !g.achieved);
+  const original = useMemo(() => Object.fromEntries(goals.map((g) => [g.id, g.plannedMinor ?? 0])), [d]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [draft, setDraft] = useState<Record<string, number>>(original);
+  useEffect(() => { setDraft(original); }, [original]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [accountsOpen, setAccountsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [saved, setSaved] = useState(false);
 
-  const load = useCallback(async () => {
-    if (PREVIEW) return;
-    try { setList((await api<{ schedules: Schedule[] }>('/api/schedules')).schedules); } catch { setList([]); }
-  }, []);
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  const paused = new Set(goals.filter((g) => g.paused).map((g) => g.id));
+  const draftSavings = goals.reduce((t, g) => t + (paused.has(g.id) ? 0 : draft[g.id] ?? 0), 0);
+  const originalSavings = goals.reduce((t, g) => t + (paused.has(g.id) ? 0 : original[g.id] ?? 0), 0);
+  const otherSavings = (plan?.bills ?? []).filter((b) => b.kind === 'saving').reduce((t, b) => t + b.monthlyMinor, 0);
+  const savings = draftSavings + otherSavings;
+  const income = plan?.incomeMinor ?? 0;
+  const bills = plan?.billsMinor ?? 0;
+  const debt = plan?.debtMinor ?? 0;
+  const budgets = plan?.budgetsMinor ?? 0;
+  const free = income - bills - debt - budgets - savings;
+  // What "available now" would become: more saving this month takes more off.
+  const savingsLeftNow = goals.reduce((t, g) => t + (paused.has(g.id) ? 0 : Math.max(0, (draft[g.id] ?? 0) - Math.max(0, g.contributedThisMonthMinor ?? 0))), 0);
+  const availableNow = al ? al.availableMinor + al.savingsLeftMinor - savingsLeftNow : d.home.safeToSpendMinor;
+  const dirty = goals.some((g) => (draft[g.id] ?? 0) !== (original[g.id] ?? 0));
 
-  const pays = (list ?? []).filter((s) => s.direction === 'inflow');
-  const savings = (list ?? []).filter((s) => s.direction === 'outflow' && s.name === SAVINGS);
-  const bills = (list ?? []).filter((s) => s.direction === 'outflow' && s.name !== SAVINGS);
-  const cadence = pays[0]?.cadence ?? often;
+  const set = (id: string, minor: number) => { setDraft({ ...draft, [id]: Math.max(0, minor) }); setSaved(false); void Haptics.selectionAsync(); };
 
-  async function remove(id: string) {
-    if (!PREVIEW) { await api(`/api/schedules/${id}`, { method: 'DELETE' }); await Promise.all([load(), refresh()]); }
-  }
-
-  async function saveAll() {
+  async function save() {
     setBusy(true); setError(null);
     try {
       if (!PREVIEW) {
-        if (toMinor(pay)) {
-          await api('/api/schedules', { body: { name: 'Pay', amount: String(toMinor(pay)! / 100), cadence: often, startDate: next ?? todayIso(), direction: 'inflow', ...(often === 'monthly' ? { dayOfMonth: Number((next ?? todayIso()).slice(8)) } : {}) } });
+        for (const g of goals) {
+          if ((draft[g.id] ?? 0) !== (original[g.id] ?? 0)) await api(`/api/mobile/goals/${g.id}`, { method: 'PATCH', body: { monthly: (draft[g.id] ?? 0) / 100 } });
         }
-        if (toMinor(save)) {
-          const start = next ?? pays[0]?.startDate ?? todayIso();
-          await api('/api/schedules', { body: { name: SAVINGS, amount: String(toMinor(save)! / 100), cadence: pays[0]?.cadence ?? often, startDate: start, direction: 'outflow', saving: true, ...((pays[0]?.cadence ?? often) === 'monthly' ? { dayOfMonth: Number(start.slice(8)) } : {}) } });
-        }
-        await Promise.all([load(), refresh()]);
+        await refresh();
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setPay(''); setSave(''); setDone(true);
-    } catch (e) { setError(e instanceof Error ? e.message : 'That could not be saved.'); }
+      setSaved(true);
+    } catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
     finally { setBusy(false); }
   }
 
-  const canSave = Boolean(toMinor(pay) && next) || Boolean(toMinor(save) && (pays.length || (toMinor(pay) && next)));
+  const segments = [
+    { key: 'bills', label: 'Bills', minor: bills, color: col.bills },
+    { key: 'debt', label: 'Debt', minor: debt, color: col.cards },
+    { key: 'budgets', label: 'Budgets', minor: budgets, color: col.planned },
+    { key: 'savings', label: 'Savings', minor: savings, color: col.savings },
+    { key: 'free', label: 'Free', minor: Math.max(0, free), color: col.available },
+  ].filter((s) => s.minor > 0);
+  const whole = Math.max(1, segments.reduce((t, s) => t + s.minor, 0));
 
   return (
-    <Screen section="home" title="Your plan" eyebrow="What makes “safe to spend” yours" back>
-      <Text style={[type.subhead, { color: c.textMuted, lineHeight: 22 }]}>
-        Pockit works out what you can spend from your pay, your bills and what you want to save. The more it knows, the more it’s yours.
-      </Text>
+    <Screen section="home" title="Your plan" back>
+      {/* ---------- Right now ---------- */}
+      <Card style={{ paddingVertical: 18 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+          <Text style={[type.headline, { color: c.text }]}>Available to spend</Text>
+          <Text style={[type.footnote, { color: c.textMuted }]}>{al?.payday ? 'until payday' : 'this month'} · estimate</Text>
+        </View>
+        <Text style={{ fontFamily: font.serifBold, fontSize: 34, color: availableNow < 0 ? c.negative : c.text, marginTop: 4, fontVariant: ['tabular-nums'] }}>
+          {availableNow < 0 ? '−' : ''}{money(Math.abs(availableNow))}
+        </Text>
+        <View style={{ marginTop: 10 }}>
+          {(al?.lines ?? []).map((l) => {
+            const color = l.key === 'bank' ? c.text : l.key === 'available' ? col.available : col[l.key as 'cards' | 'bills' | 'savings' | 'planned'];
+            const minor = l.key === 'savings' ? -savingsLeftNow : l.key === 'available' ? availableNow : l.minor;
+            const last = l.key === 'available';
+            return (
+              <View key={l.key}>
+                <Pressable onPress={() => setOpen(open === l.key ? null : l.key)} accessibilityRole="button" accessibilityHint="Explains this line"
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, borderTopWidth: last ? 1 : 0, borderTopColor: c.border }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+                  <Text style={[last ? type.bodyStrong : type.body, { color: c.text, flex: 1 }]}>{l.label}</Text>
+                  <Text style={[last ? type.bodyStrong : type.body, { color: last && minor < 0 ? c.negative : c.text, fontVariant: ['tabular-nums'] }]}>
+                    {minor < 0 ? '−' : ''}{money(Math.abs(minor))}
+                  </Text>
+                  <Icon name="chevron.right" size={11} color={c.textSubtle} />
+                </Pressable>
+                {open === l.key ? <Text style={[type.footnote, { color: c.textMuted, paddingLeft: 18, paddingBottom: 10, lineHeight: 18 }]}>{EXPLAIN[l.key]}</Text> : null}
+              </View>
+            );
+          })}
+        </View>
+        <Pressable onPress={() => setAccountsOpen(true)} accessibilityRole="button" style={{ marginTop: 10 }}>
+          <Text style={{ fontFamily: font.semibold, fontSize: 14, color: a.accent }}>Choose which accounts count ›</Text>
+        </Pressable>
+      </Card>
+      <Breakdown d={d} open={accountsOpen} onClose={() => setAccountsOpen(false)} />
 
-      <SectionHeader title="1 · Your pay" />
-      {pays.length ? (
-        <Card>
-          {pays.map((s, i) => (
-            <Row key={s.id} icon="" title={s.name} detail={`${OFTEN_LABEL[s.cadence] ?? s.cadence} · from ${s.startDate}`} value={formatMoney(Number(s.amountMinor), { cents: false })}
-              last={i === pays.length - 1} onPress={() => void remove(s.id)} />
-          ))}
-          <Text style={[type.footnote, { color: c.textMuted, paddingBottom: space.md }]}>Tap a pay to remove it.</Text>
-        </Card>
-      ) : (
-        <Card style={{ paddingVertical: space.lg, gap: space.md }}>
-          <Field label="How much lands in your account each payday?" prefix="$" value={pay} onChangeText={setPay} keyboardType="decimal-pad" placeholder="1,800" />
-          <View style={{ gap: 8 }}>
-            <Text style={[type.footnote, { color: c.textMuted }]}>How often?</Text>
-            <ChipRow>{OFTEN.map(([label, v]) => <Chip key={v} section="home" label={label} selected={often === v} onPress={() => setOften(v)} />)}</ChipRow>
-          </View>
-          <DatePicker label="Your next payday" value={next} onChange={setNext} min={todayIso()} />
-        </Card>
-      )}
+      {/* ---------- Each month ---------- */}
+      <SectionHeader title="Each month" />
+      <Card style={{ paddingVertical: 18 }}>
+        {income > 0 ? (
+          <>
+            <View style={{ flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', gap: 2 }}>
+              {segments.map((s) => <View key={s.key} style={{ flex: s.minor / whole, backgroundColor: s.color }} />)}
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10 }}>
+              {segments.map((s) => (
+                <View key={s.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: s.color }} />
+                  <Text style={[type.footnote, { color: c.textMuted }]}>{s.label}</Text>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : null}
+        <PlanRow label="Income" value={income} sign="+" onPress={() => router.push('/bills')} detail={plan?.income.map((i) => i.name).join(', ') || 'Add your pay below'} />
+        <PlanRow label="Bills & subscriptions" value={bills} sign="−" onPress={() => router.push('/bills')} detail={`${(plan?.bills ?? []).filter((b) => b.kind === 'bill').length} recurring`} />
+        {debt ? <PlanRow label="Debt payments" value={debt} sign="−" onPress={() => router.push('/bills')} /> : null}
+        <PlanRow label="Budgets" value={budgets} sign="−" onPress={() => router.push('/budget')} detail={budgets ? 'Groceries, eating out and the rest' : 'Set amounts per category'} />
+        <PlanRow label="Savings & goals" value={savings} sign="−" detail={`${goals.filter((g) => !paused.has(g.id) && (draft[g.id] ?? 0) > 0).length} goals`} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, marginTop: 4, borderTopWidth: 1, borderTopColor: c.border }}>
+          <Text style={[type.bodyStrong, { color: c.text }]}>Free each month</Text>
+          <Text style={[type.bodyStrong, { color: free < 0 ? c.negative : c.positive, fontVariant: ['tabular-nums'] }]}>{free < 0 ? '−' : ''}{money(Math.abs(free))}</Text>
+        </View>
+        {free < 0 && income ? <Text style={[type.footnote, { color: c.negative, marginTop: 6 }]}>The plan uses more than comes in. Lower a savings amount or a budget.</Text> : null}
+      </Card>
 
-      <SectionHeader title="2 · Save each payday" />
-      {savings.length ? (
-        <Card>
-          {savings.map((s, i) => (
-            <Row key={s.id} icon="" title="Saving" detail={`${OFTEN_LABEL[s.cadence] ?? s.cadence} · set aside before you spend`} value={formatMoney(Number(s.amountMinor), { cents: false })}
-              last={i === savings.length - 1} onPress={() => void remove(s.id)} />
-          ))}
-          <Text style={[type.footnote, { color: c.textMuted, paddingBottom: space.md }]}>Tap to remove it.</Text>
-        </Card>
-      ) : (
-        <Card style={{ paddingVertical: space.lg, gap: space.md }}>
-          <Field label="How much do you want to put away each payday?" prefix="$" value={save} onChangeText={setSave} keyboardType="decimal-pad" placeholder="200" />
-          <ChipRow>{[50, 100, 200, 300].map((n) => <Chip key={n} section="home" label={`$${n}`} selected={save === String(n)} onPress={() => setSave(String(n))} />)}</ChipRow>
-          <Text style={[type.footnote, { color: c.textMuted }]}>Taken off what’s safe to spend, {OFTEN_LABEL[cadence] ?? 'each payday'}, like a bill to yourself.</Text>
-        </Card>
-      )}
+      {!income ? <PayForm /> : null}
 
-      {!pays.length || !savings.length ? (
-        <View style={{ marginTop: space.lg, gap: space.sm }}>
-          <FormError message={error} />
-          {done ? <Text style={[type.footnote, { color: c.positive }]}>Saved. Your Home number now uses it.</Text> : null}
-          <Button label="Save my plan" accent={a.accent} loading={busy} disabled={!canSave} onPress={saveAll} />
+      {/* ---------- Savings split across goals ---------- */}
+      <SectionHeader title="Split your savings" action="New goal" onAction={() => router.push('/new-goal')} />
+      <Card style={{ paddingVertical: 8 }}>
+        {goals.length ? goals.map((g, i) => {
+          const minor = draft[g.id] ?? 0;
+          const isPaused = paused.has(g.id);
+          return (
+            <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 66, borderBottomWidth: i < goals.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border, opacity: isPaused ? 0.5 : 1 }}>
+              <CategoryIcon name={g.name} size={34} color={a.accent} />
+              <View style={{ flex: 1 }}>
+                <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{g.name}</Text>
+                <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{isPaused ? 'Paused' : `${money(g.currentMinor)} of ${money(g.targetMinor)}`}</Text>
+              </View>
+              <Stepper value={minor} disabled={isPaused} onChange={(v) => set(g.id, v)} label={g.name} />
+            </View>
+          );
+        }) : (
+          <Pressable onPress={() => router.push('/new-goal')} style={{ paddingVertical: 18 }} accessibilityRole="button">
+            <Text style={[type.body, { color: a.accent }]}>Add a goal to start saving toward it</Text>
+          </Pressable>
+        )}
+        {otherSavings ? <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 10 }]}>Plus {money(otherSavings)} a month in saving transfers.</Text> : null}
+      </Card>
+      {goals.length ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingHorizontal: 4 }}>
+          <Text style={[type.footnote, { color: c.textMuted }]}>Monthly savings</Text>
+          <Text style={[type.footnote, { color: c.text, fontFamily: font.semibold }]}>{money(draftSavings)}{draftSavings !== originalSavings ? ` (was ${money(originalSavings)})` : ''}</Text>
         </View>
       ) : null}
 
-      <SectionHeader title="3 · Your bills" action="Edit" onAction={() => router.push('/bills')} />
-      <Card>
-        {bills.length ? bills.slice(0, 5).map((s, i) => (
-          <Row key={s.id} icon="" title={s.name} detail={OFTEN_LABEL[s.cadence] ?? s.cadence} value={formatMoney(Number(s.amountMinor), { cents: false })} last={i === Math.min(bills.length, 5) - 1 && bills.length <= 5} onPress={() => router.push('/bills')} />
-        )) : <Row icon="" title="Add your bills" detail="Rent, phone, subscriptions" value="›" last onPress={() => router.push('/bills')} />}
-        {bills.length > 5 ? <Row icon="" title={`${bills.length - 5} more`} value="›" last onPress={() => router.push('/bills')} /> : null}
-      </Card>
-
-      <SectionHeader title="4 · Spending limits (optional)" />
-      <Card>
-        <Row icon="" title="Budget by category" detail="Groceries, eating out, gas…" value="›" last onPress={() => router.push('/budget')} />
-      </Card>
-      <Pressable onPress={() => router.back()} style={{ alignItems: 'center', padding: space.xl }} accessibilityRole="button">
-        <Text style={[type.headline, { color: a.accent }]}>Done</Text>
-      </Pressable>
+      <View style={{ marginTop: space.lg, gap: 8 }}>
+        <FormError message={error} />
+        {saved && !dirty ? <Text style={[type.footnote, { color: c.positive, textAlign: 'center' }]}>Saved. Goals and what you can spend are updated.</Text> : null}
+        {dirty ? <Button label="Save plan" accent={a.accent} loading={busy} onPress={save} /> : null}
+        {dirty ? <Button label="Undo changes" variant="plain" accent={a.accent} onPress={() => setDraft(original)} /> : null}
+      </View>
     </Screen>
+  );
+}
+
+function PlanRow({ label, value, sign, detail, onPress }: { label: string; value: number; sign: '+' | '−'; detail?: string; onPress?: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54, opacity: pressed ? 0.6 : 1 })}>
+      <View style={{ flex: 1 }}>
+        <Text style={[type.body, { color: c.text }]}>{label}</Text>
+        {detail ? <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{detail}</Text> : null}
+      </View>
+      <Text style={[type.body, { color: sign === '+' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{value ? `${sign}${money(value)}` : '—'}</Text>
+      {onPress ? <Icon name="chevron.right" size={11} color={c.textSubtle} /> : <View style={{ width: 11 }} />}
+    </Pressable>
+  );
+}
+
+/** − amount + : tap to step by $25, or tap the amount to type one. */
+export function Stepper({ value, onChange, disabled, label }: { value: number; onChange: (minor: number) => void; disabled?: boolean; label: string }) {
+  const c = useColors();
+  const a = useAccent();
+  const [text, setText] = useState<string | null>(null);
+  const btn = (icon: string, delta: number, name: string) => (
+    <Pressable onPress={() => onChange(value + delta)} disabled={disabled || (delta < 0 && value <= 0)} accessibilityRole="button" accessibilityLabel={`${name} ${label}`}
+      style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.6 : 1 })}>
+      <Text style={{ fontFamily: font.bold, fontSize: 18, color: a.accent, lineHeight: 20 }}>{icon}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      {btn('−', -STEP, 'Less for')}
+      <TextInput value={text ?? String(Math.round(value / 100))} editable={!disabled} keyboardType="number-pad" accessibilityLabel={`Monthly amount for ${label}`}
+        onFocus={() => setText(String(Math.round(value / 100)))} onChangeText={setText}
+        onBlur={() => { const n = toMinor(text ?? ''); if (n !== null) onChange(n); setText(null); }}
+        style={{ width: 64, textAlign: 'center', fontFamily: font.bold, fontSize: 15, color: c.text, paddingVertical: 6, borderRadius: 10, backgroundColor: c.surface2, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
+      {btn('+', STEP, 'More for')}
+    </View>
+  );
+}
+
+/** With no pay known the plan has nothing to start from: add it right here. */
+function PayForm() {
+  const c = useColors();
+  const a = useAccent();
+  const { refresh } = useSummary();
+  const [pay, setPay] = useState('');
+  const [often, setOften] = useState('biweekly');
+  const [next, setNext] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    setBusy(true); setError(null);
+    try {
+      if (!PREVIEW) {
+        const start = next ?? todayIso();
+        await api('/api/schedules', { body: { name: 'Pay', amount: String(toMinor(pay)! / 100), cadence: often, startDate: start, direction: 'inflow', ...(often === 'monthly' ? { dayOfMonth: Number(start.slice(8)) } : {}) } });
+        await refresh();
+      }
+    } catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card style={{ paddingVertical: space.lg, gap: space.md, marginTop: space.lg }}>
+      <Text style={[type.headline, { color: c.text }]}>Your pay</Text>
+      <Field label="Each payday, after tax" prefix="$" value={pay} onChangeText={setPay} keyboardType="decimal-pad" placeholder="1,800" />
+      <ChipRow>{OFTEN.map(([label, v]) => <Chip key={v} section="home" label={label} selected={often === v} onPress={() => setOften(v)} />)}</ChipRow>
+      <DatePicker label="Next payday" value={next} onChange={setNext} min={todayIso()} />
+      <FormError message={error} />
+      <Button label="Add pay" accent={a.accent} loading={busy} disabled={!toMinor(pay) || !next} onPress={save} />
+    </Card>
   );
 }

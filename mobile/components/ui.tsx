@@ -324,3 +324,42 @@ export function AddFab({ label = 'Add' }: { label?: string }) {
     </Press>
   );
 }
+
+/** A pill segmented control: the chosen option sits in a white (or lighter) pill. */
+export function SegmentedPill<T extends string>({ options, value, onChange }: { options: readonly T[]; value: T; onChange: (v: T) => void }) {
+  const c = useColors();
+  const dark = useIsDark();
+  return (
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 14, padding: 3 }}>
+      {options.map((o) => {
+        const on = o === value;
+        return (
+          <Pressable key={o} onPress={() => { void Haptics.selectionAsync(); onChange(o); }} accessibilityRole="tab" accessibilityState={{ selected: on }}
+            style={{ flex: 1, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? (dark ? c.border : c.surface) : 'transparent', shadowColor: '#000', shadowOpacity: on && !dark ? 0.06 : 0, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } }}>
+            <Text style={[type.label, { color: on ? c.text : c.textMuted }]}>{o}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The header's right side on every main screen: Ask Pock, then your profile. */
+export function HeaderActions() {
+  const c = useColors();
+  const a = c.section.home;
+  const { me } = useSession();
+  const initial = me?.name?.trim()[0]?.toUpperCase();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Pressable onPress={() => router.push('/pock')} accessibilityRole="button" accessibilityLabel="Ask Pock" hitSlop={6}
+        style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+        <Icon name="bubble.left" size={18} color={c.text} />
+      </Pressable>
+      <Pressable onPress={() => router.push('/me')} accessibilityRole="button" accessibilityLabel="Profile and settings" hitSlop={6}
+        style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.6 : 1 })}>
+        {initial ? <Text style={[type.headline, { color: a.accent }]}>{initial}</Text> : <Icon name="person.crop.circle" size={20} color={a.accent} />}
+      </Pressable>
+    </View>
+  );
+}

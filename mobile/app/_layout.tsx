@@ -65,6 +65,8 @@ export default function RootLayout() {
           <Stack.Screen name="spaces" />
           <Stack.Screen name="trip" />
           <Stack.Screen name="plan" />
+          <Stack.Screen name="me" />
+          <Stack.Screen name="calendar" />
           <Stack.Screen name="vehicle" options={{ presentation: 'modal' }} />
           <Stack.Screen name="holdings" />
           <Stack.Screen name="txn/[id]" />

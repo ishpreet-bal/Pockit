@@ -15,6 +15,8 @@ const createSchema = z.object({
   target: dollars.refine((n) => n > 0, 'Enter how much you want to save'),
   saved: dollars.optional(),
   targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  /** Put toward it each month, in dollars: part of the monthly plan. */
+  monthly: dollars.optional(),
 });
 
 const toMinor = (n: number) => BigInt(Math.round(n * 100));
@@ -36,6 +38,7 @@ export async function POST(request: Request) {
       currentMinor: toMinor(input.saved ?? 0),
       currency: ctx.workspace.baseCurrency,
       targetDate: input.targetDate ?? null,
+      monthlyContributionMinor: input.monthly ? toMinor(input.monthly) : null,
     }).returning({ id: goals.id }),
   );
   await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: 'goal.create', entity: 'goal', entityId: rows[0]!.id });

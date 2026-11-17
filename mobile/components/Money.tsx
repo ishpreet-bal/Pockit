@@ -55,7 +55,7 @@ export function Breakdown({ d, open, onClose }: { d: Summary; open: boolean; onC
       <View style={{ backgroundColor: c.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: space.xl, paddingTop: 12, paddingBottom: Math.max(insets.bottom, space.xl), maxHeight: '88%' }}>
         <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.border, alignSelf: 'center' }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.md, marginBottom: space.sm }}>
-          <Text style={{ fontFamily: font.serifBold, fontSize: 22, color: c.text, flex: 1 }} accessibilityRole="header">How {formatMoney(Math.abs(safe), { cents: false })} adds up</Text>
+          <Text style={{ fontFamily: font.serifBold, fontSize: 22, color: c.text, flex: 1 }} accessibilityRole="header">Accounts you spend from</Text>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"
             style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
             <Icon name="xmark" size={16} color={c.text} />
@@ -73,12 +73,6 @@ export function Breakdown({ d, open, onClose }: { d: Summary; open: boolean; onC
                 onValueChange={(v) => void flip(p, v)} accessibilityLabel={`Count ${p.name} as spending money`} />
             </View>
           ))}
-          {cards.map((p) => <Line key={p.id} label={`Owed on ${p.name}`} minor={-p.minor} detail={cardDetail(p, d)} />)}
-          <Line label={pay ? `Bills and saving before ${dayName(pay.date, d.today)}` : 'Bills still due this month'} minor={-bills} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 60 }}>
-            <Text style={{ fontFamily: font.bold, fontSize: 17, color: c.text }}>{safe < 0 ? 'Short by' : 'You can spend'}</Text>
-            <Text style={{ fontFamily: font.bold, fontSize: 17, color: safe < 0 ? c.negative : a.accent, fontVariant: ['tabular-nums'] }}>{formatMoney(Math.abs(safe), { cents: false })}</Text>
-          </View>
           <View style={{ backgroundColor: c.bg, borderRadius: 18, padding: 14, marginTop: space.sm }}>
             <Text style={[type.footnote, { color: error ? c.negative : c.textMuted, lineHeight: 19 }]}>
               {error ?? (invested

@@ -214,6 +214,14 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
     budgetStatus,
     insights,
     series6,
+    /** Every recurring line, manual and detected: the plan turns these into monthly amounts. */
+    series,
+    /** Money in and out this month (transfers and card payments excluded). */
+    monthTotals: periodTotals(postedThisPeriod),
+    prevMonthTotals: prevTotals,
+    /** The goals as stored (status, monthly contribution), for the plan. */
+    goalRecords: goalRows,
+    categories,
 
     /* ---- how much the app actually knows, so it can behave accordingly ---- */
     hasTransactions: allTxns.length > 0,

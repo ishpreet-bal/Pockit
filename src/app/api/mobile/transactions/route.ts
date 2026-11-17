@@ -30,10 +30,18 @@ export async function GET(request: Request) {
   const requested = params.get('month') ?? '';
   const month = MONTH.test(requested) ? requested : todayIn(ctx.user.timezone).slice(0, 7);
   const q = (params.get('q') ?? '').trim().toLowerCase();
+  // Activity: any date range, a category, an account, a sort, and whether to show what's left out of budgets.
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const from = params.get('from'); const to = params.get('to');
+  const range = from && DAY.test(from) && to && DAY.test(to) && from <= to ? { start: from, end: to } : monthRange(month);
+  const categoryFilter = params.get('category');
+  const accountFilter = params.get('account');
+  const sort = params.get('sort') ?? 'newest';
+  const withExcluded = params.get('excluded') === '1';
 
   const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
   const [txns, categories, accounts, shares] = await Promise.all([
-    repo.listTransactions({ range: monthRange(month), includeSplits: false, includeShares: false }),
+    repo.listTransactions({ range, includeSplits: false, includeShares: false }),
     repo.listCategories(),
     repo.listAccounts(),
     listShares({ userId: ctx.user.id, workspaceId: ctx.workspace.id }),
@@ -41,8 +49,11 @@ export async function GET(request: Request) {
   const byId = new Map(categories.map((c) => [c.id, c]));
   const shareOf = new Map(shares.map((s) => [s.transactionId, s]));
 
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
   const rows = txns
-    .filter((t) => t.type !== 'transfer')
+    .filter((t) => withExcluded || t.type !== 'transfer')
+    .filter((t) => !categoryFilter || t.categoryId === categoryFilter || (categoryFilter === 'none' && !t.categoryId))
+    .filter((t) => !accountFilter || t.accountId === accountFilter)
     .map((t) => {
       const cat = t.categoryId ? byId.get(t.categoryId) : undefined;
       const magnitude = Math.abs(Number(t.baseAmountMinor));
@@ -53,21 +64,31 @@ export async function GET(request: Request) {
         date: t.postedDate,
         amountMinor: incoming ? magnitude : -magnitude,
         category: cat?.name ?? null,
+        categoryId: t.categoryId,
         icon: cat?.icon ?? null,
+        account: accountById.get(t.accountId)?.name ?? null,
+        accountId: t.accountId,
+        /** Left out of spending and budgets (stored as a transfer). */
+        excluded: t.type === 'transfer',
         split: (() => {
           const s = shareOf.get(t.id);
           return s ? { label: s.label, mineMinor: s.mineMinor, owedMinor: s.owedMinor } : null;
         })(),
       };
     })
-    .filter((t) => !q || t.name.toLowerCase().includes(q) || (t.category ?? '').toLowerCase().includes(q));
+    .filter((t) => !q || t.name.toLowerCase().includes(q) || (t.category ?? '').toLowerCase().includes(q))
+    .sort((a, b) => sort === 'oldest' ? a.date.localeCompare(b.date)
+      : sort === 'largest' ? Math.abs(b.amountMinor) - Math.abs(a.amountMinor)
+      : sort === 'smallest' ? Math.abs(a.amountMinor) - Math.abs(b.amountMinor)
+      : b.date.localeCompare(a.date));
 
   return NextResponse.json({
     month,
+    range,
     transactions: rows,
     totals: {
-      outMinor: rows.filter((r) => r.amountMinor < 0).reduce((s, r) => s - r.amountMinor, 0),
-      inMinor: rows.filter((r) => r.amountMinor > 0).reduce((s, r) => s + r.amountMinor, 0),
+      outMinor: rows.filter((r) => r.amountMinor < 0 && !r.excluded).reduce((s, r) => s - r.amountMinor, 0),
+      inMinor: rows.filter((r) => r.amountMinor > 0 && !r.excluded).reduce((s, r) => s + r.amountMinor, 0),
     },
     categories: categories
       .filter((c) => c.kind === 'expense' || c.kind === 'income')

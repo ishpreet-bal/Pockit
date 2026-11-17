@@ -19,6 +19,8 @@ const patchSchema = z.object({
   businessClassification: z.enum(['personal', 'business']).optional(),
   notes: z.string().max(2000).nullable().optional(),
   isRecurring: z.boolean().optional(),
+  /** "This looks wrong": flagged for a second look; cleared once reviewed. */
+  needsReview: z.boolean().optional(),
   /** Remember this category for this merchant in future (spec: learn my choices). */
   rememberCategory: z.boolean().optional(),
 });
@@ -66,6 +68,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (input.businessClassification) values.businessClassification = input.businessClassification;
   if (input.notes !== undefined) values.notes = input.notes;
   if (input.isRecurring !== undefined) values.isRecurring = input.isRecurring;
+  if (input.needsReview !== undefined) values.needsReview = input.needsReview;
 
   const nextType = input.type ?? current.type;
   if (input.type) values.type = input.type;

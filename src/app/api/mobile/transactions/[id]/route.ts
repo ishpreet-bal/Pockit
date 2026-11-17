@@ -29,7 +29,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const [categories, accounts, share] = await Promise.all([repo.listCategories(), repo.listAccounts(), shareForTransaction(scope, id)]);
   const cat = t.categoryId ? categories.find((c) => c.id === t.categoryId) : undefined;
   const magnitude = Number(absMinor(minorFromDb(t.baseAmountMinor as unknown as string)));
-  const incoming = t.type === 'income' || t.type === 'refund';
+  const incoming = t.type === 'income' || t.type === 'refund' || (t.type === 'transfer' && Number(t.amountMinor) > 0);
 
   return NextResponse.json({
     id: t.id,
@@ -41,6 +41,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     account: accounts.find((a) => a.id === t.accountId)?.name ?? null,
     notes: t.notes,
     fromBank: Boolean(t.externalId),
+    isRecurring: t.isRecurring,
+    needsReview: t.needsReview,
+    /** Left out of spending and budgets (kept as a transfer). */
+    excluded: t.type === 'transfer',
     canSplit: t.type === 'expense',
     share,
     categories: categories

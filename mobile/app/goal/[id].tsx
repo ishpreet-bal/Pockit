@@ -1,67 +1,82 @@
-import { DatePicker } from '@/components/DatePicker';
-import { useState } from 'react';
-import { Alert, Platform, Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
-import { Card, EmptyCard, formatMoney, Screen, useAccent } from '@/components/ui';
+import { Card, EmptyCard, formatMoney, friendlyDate, Screen, SectionHeader, useAccent } from '@/components/ui';
 import { Button, Chip, ChipRow, Field, FormError, toMinor } from '@/components/form';
+import { DatePicker, todayIso } from '@/components/DatePicker';
+import { Stepper } from '../plan';
+import { monthLabel } from '../(tabs)/goals';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
-import { space, type, useColors } from '@/theme/tokens';
+import { useTint } from '@/theme/palette';
+import { font, space, type, useColors } from '@/theme/tokens';
 
-function Ring({ value, size = 150 }: { value: number; size?: number }) {
+function Ring({ value, color, size = 140 }: { value: number; color: string; size?: number }) {
   const c = useColors();
-  const a = useAccent();
-  const r = size / 2 - 10, circ = 2 * Math.PI * r;
+  const r = size / 2 - 9, circ = 2 * Math.PI * r;
   return (
     <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
-      <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.surface2} strokeWidth={12} fill="none" />
-      <Circle cx={size / 2} cy={size / 2} r={r} stroke={a.accent} strokeWidth={12} fill="none" strokeLinecap="round" strokeDasharray={`${circ * Math.min(1, value)} ${circ}`} />
+      <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.surface2} strokeWidth={11} fill="none" />
+      <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={11} fill="none" strokeLinecap="round" strokeDasharray={`${circ * Math.min(1, value)} ${circ}`} />
     </Svg>
   );
 }
 
-const byDate = (iso: string | null) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : null);
+const money = (m: number) => formatMoney(m, { cents: false });
+const longDate = (iso: string | null) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : null);
+type G = NonNullable<ReturnType<typeof useSummary>['data']>['goals'][number];
+interface Contribution { id: string; date: string; amountMinor: number; source: string; note: string | null }
 
-/** One goal: how far along, what it needs, and the two things you do with it — add money, or change it. */
+/** One goal: progress, its monthly amount, one-off money in or out, its history, and edit / pause / delete. */
 export default function Goal() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, refresh } = useSummary();
   const goal = data?.goals.find((g) => g.id === id);
   return (
     <Screen section="goals" title={goal?.name ?? 'Goal'} back>
-      {goal ? <Body goal={goal} refresh={refresh} /> : <EmptyCard title="Goal not found" body="It may have been deleted." />}
+      {goal ? <Body goal={goal} refresh={refresh} today={data!.today} /> : <EmptyCard title="Goal not found" body="It may have been deleted." />}
     </Screen>
   );
 }
 
-type G = NonNullable<ReturnType<typeof useSummary>['data']>['goals'][number];
-
-function Body({ goal, refresh }: { goal: G; refresh: () => Promise<void> }) {
+function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>; today: string }) {
   const c = useColors();
   const a = useAccent();
+  const color = useTint()(goal.name);
   const [mode, setMode] = useState<'view' | 'add' | 'edit'>('view');
+  const [out, setOut] = useState(false);
   const [amount, setAmount] = useState('');
-  const [target, setTarget] = useState(String(goal.targetMinor / 100 || ''));
+  const [monthly, setMonthly] = useState(goal.plannedMinor ?? 0);
   const [name, setName] = useState(goal.name);
-  const [savedSoFar, setSavedSoFar] = useState(String(goal.currentMinor / 100));
+  const [target, setTarget] = useState(String(goal.targetMinor / 100 || ''));
   const [by, setBy] = useState<string | null>(goal.targetDate);
+  const [history, setHistory] = useState<Contribution[] | null>(PREVIEW ? [] : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const noTarget = goal.targetMinor === 0;
-  const progress = noTarget ? 0 : goal.currentMinor / goal.targetMinor;
-  const left = Math.max(0, goal.targetMinor - goal.currentMinor);
-  const date = byDate(goal.targetDate);
+  useEffect(() => { setMonthly(goal.plannedMinor ?? 0); }, [goal.plannedMinor]);
 
-  async function patch(body: Record<string, unknown>) {
+  const loadHistory = useCallback(async () => {
+    if (PREVIEW) return;
+    try { setHistory((await api<{ contributions: Contribution[] }>(`/api/mobile/goals/${goal.id}`)).contributions); } catch { setHistory([]); }
+  }, [goal.id]);
+  useEffect(() => { void loadHistory(); }, [loadHistory, goal.currentMinor]);
+
+  const v = goal.targetMinor ? goal.currentMinor / goal.targetMinor : 0;
+  const left = Math.max(0, goal.targetMinor - goal.currentMinor);
+  const needed = goal.targetDate ? goal.monthlyMinor : null;
+  const projectedMonths = monthly > 0 && left > 0 ? Math.ceil(left / monthly) : null;
+  const projected = projectedMonths ? (() => { const d = new Date(`${today.slice(0, 7)}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + projectedMonths); return d.toISOString().slice(0, 7); })() : null;
+
+  async function patch(body: Record<string, unknown>, after?: () => void) {
     setBusy(true); setError(null);
     try {
       if (!PREVIEW) { await api(`/api/mobile/goals/${goal.id}`, { method: 'PATCH', body }); await refresh(); }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setMode('view'); setAmount('');
-    } catch (e) { setError(e instanceof Error ? e.message : 'That could not be saved.'); }
+      after?.();
+    } catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
     finally { setBusy(false); }
   }
 
@@ -70,77 +85,111 @@ function Body({ goal, refresh }: { goal: G; refresh: () => Promise<void> }) {
       if (!PREVIEW) { await api(`/api/mobile/goals/${goal.id}`, { method: 'DELETE' }); await refresh(); }
       router.back();
     };
-    if (Platform.OS === 'web') { await go(); return; }
-    Alert.alert(`Delete “${goal.name}”?`, 'The money you’ve saved isn’t touched — only the goal is removed.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => void go() },
+    if (Platform.OS === 'web') { if (globalThis.confirm?.(`Delete “${goal.name}”? The money you saved isn’t touched.`)) await go(); return; }
+    Alert.alert(`Delete “${goal.name}”?`, 'The money you’ve saved isn’t touched; only the goal is removed.', [
+      { text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => void go() },
     ]);
   }
 
   return (
-    <>
+    <View style={{ gap: space.lg }}>
       <View style={{ alignItems: 'center', marginTop: space.sm }}>
         <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-          <Ring value={progress} />
+          <Ring value={v} color={color} />
           <View style={{ position: 'absolute', alignItems: 'center' }}>
-            <Text style={[type.title2, { color: c.text }]}>{noTarget ? '—' : `${Math.round(progress * 100)}%`}</Text>
-            <Text style={[type.caption, { color: c.textMuted }]}>{goal.achieved ? 'reached 🎉' : 'saved'}</Text>
+            <Text style={{ fontFamily: font.bold, fontSize: 26, color: c.text }}>{goal.targetMinor ? `${Math.round(v * 100)}%` : '—'}</Text>
+            <Text style={[type.footnote, { color: c.textMuted }]}>{goal.achieved ? 'Reached' : goal.paused ? 'Paused' : 'saved'}</Text>
           </View>
         </View>
-        <Text style={[type.title2, { color: c.text, marginTop: space.lg }]}>{formatMoney(goal.currentMinor, { cents: false })}</Text>
-        <Text style={[type.subhead, { color: c.textMuted, marginTop: 2 }]}>
-          {noTarget ? 'No target yet' : `of ${formatMoney(goal.targetMinor, { cents: false })}${date ? ` by ${date}` : ''}`}
-        </Text>
+        <Text style={{ fontFamily: font.serifBold, fontSize: 30, color: c.text, marginTop: space.md }}>{money(goal.currentMinor)}</Text>
+        <Text style={[type.subhead, { color: c.textMuted }]}>of {money(goal.targetMinor)}{goal.targetDate ? ` by ${longDate(goal.targetDate)}` : ''}</Text>
       </View>
 
-      {!noTarget && !goal.achieved ? (
-        <View style={{ backgroundColor: a.soft, borderRadius: 14, padding: 14, marginTop: space.xl }}>
-          <Text style={[type.subhead, { color: c.text, lineHeight: 21 }]}>
-            {formatMoney(left, { cents: false })} to go
-            {goal.monthlyMinor ? ` — about ${formatMoney(goal.monthlyMinor, { cents: false })} a month${date ? ' gets you there on time' : ''}.` : '. Add a date to see how much to put aside each month.'}
-            {goal.status === 'behind' ? ' You’re a little behind; a bit extra this month would catch you up.' : ''}
-          </Text>
-        </View>
+      {/* Monthly amount: part of the plan */}
+      {!goal.achieved ? (
+        <Card style={{ paddingVertical: 16, gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flex: 1 }}>
+              <Text style={[type.headline, { color: c.text }]}>Each month</Text>
+              <Text style={[type.footnote, { color: c.textMuted }]}>
+                {goal.paused ? 'Paused: nothing set aside' : projected ? `Done around ${monthLabel(projected)}` : left ? 'Set an amount to see when it’s done' : 'Reached'}
+              </Text>
+            </View>
+            <Stepper value={monthly} onChange={setMonthly} disabled={goal.paused} label={goal.name} />
+          </View>
+          {needed && goal.targetDate && !goal.paused ? (
+            <Text style={[type.footnote, { color: monthly >= needed ? c.positive : c.warning }]}>
+              {monthly >= needed ? 'On pace for your date.' : `${money(needed)} a month reaches it by ${longDate(goal.targetDate)}.`}
+            </Text>
+          ) : null}
+          {monthly !== (goal.plannedMinor ?? 0) ? (
+            <Button label={`Save ${money(monthly)} a month`} accent={a.accent} loading={busy} onPress={() => patch({ monthly: monthly / 100 })} />
+          ) : null}
+          <Text style={[type.footnote, { color: c.textMuted }]}>Part of your monthly plan: it comes off what you can spend.</Text>
+        </Card>
       ) : null}
 
-      <View style={{ marginTop: space.xl, gap: space.md }}>
-        {mode === 'add' ? (
-          <Card style={{ paddingVertical: space.lg, gap: space.md }}>
-            <ChipRow>
-              {[25, 50, 100, 250].map((n) => <Chip section="goals" key={n} label={`+$${n}`} selected={amount === String(n)} onPress={() => setAmount(String(n))} />)}
-            </ChipRow>
-            <Field section="goals" label="Amount to add" prefix="$" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0" />
-            <FormError message={error} />
-            <Button label={toMinor(amount) ? `Add ${formatMoney(toMinor(amount)!)}` : 'Add'} accent={a.accent} loading={busy} disabled={!toMinor(amount)} onPress={() => patch({ add: toMinor(amount)! / 100 })} />
-            <Button label="Cancel" variant="plain" accent={a.accent} onPress={() => setMode('view')} />
-          </Card>
-        ) : mode === 'edit' ? (
-          <Card style={{ paddingVertical: space.lg, gap: space.md }}>
-            <Field section="goals" label="Name" value={name} onChangeText={setName} />
-            <Field section="goals" label="Target amount" prefix="$" value={target} onChangeText={setTarget} keyboardType="decimal-pad" />
-            <Field section="goals" label="Saved so far" prefix="$" value={savedSoFar} onChangeText={setSavedSoFar} keyboardType="decimal-pad" />
-            <DatePicker label="Finish by" value={by} onChange={setBy} min={new Date().toISOString().slice(0, 10)} clearable placeholder="No date" />
-            <FormError message={error} />
-            <Button label="Save changes" accent={a.accent} loading={busy} disabled={!toMinor(target) || !name.trim()} onPress={() => {
-              const body: Record<string, unknown> = { name: name.trim(), target: toMinor(target)! / 100, targetDate: by };
-              // "Saved so far" is set by recording the difference, so the history stays right.
-              const diff = (toMinor(savedSoFar) ?? 0) - goal.currentMinor;
-              if (diff !== 0) body.add = diff / 100;
-              void patch(body);
-            }} />
-            <Button label="Cancel" variant="plain" accent={a.accent} onPress={() => setMode('view')} />
-          </Card>
-        ) : (
-          <>
-            <Button label="Add money" accent={a.accent} onPress={() => setMode('add')} />
-            <Button label={noTarget ? 'Set a target' : 'Edit goal'} variant="secondary" onPress={() => setMode('edit')} />
-            <Button label="Ask Pock about this goal" variant="plain" accent={a.accent} onPress={() => router.push({ pathname: '/pock', params: { goalId: goal.id, goalName: goal.name } })} />
-            <Pressable onPress={remove} style={{ alignItems: 'center', padding: space.md }} accessibilityRole="button">
-              <Text style={[type.subhead, { color: c.negative }]}>Delete goal</Text>
+      {/* One-time money in or out */}
+      {mode === 'add' ? (
+        <Card style={{ paddingVertical: space.lg, gap: space.md }}>
+          <ChipRow>
+            <Chip section="goals" label="Put money in" selected={!out} onPress={() => setOut(false)} />
+            <Chip section="goals" label="Take money out" selected={out} onPress={() => setOut(true)} />
+          </ChipRow>
+          {!out ? <ChipRow>{[25, 50, 100, 250].map((n) => <Chip section="goals" key={n} label={`$${n}`} selected={amount === String(n)} onPress={() => setAmount(String(n))} />)}</ChipRow> : null}
+          <Field section="goals" label="Amount" prefix="$" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0" />
+          <FormError message={error} />
+          <Button label={toMinor(amount) ? `${out ? 'Take out' : 'Put in'} ${formatMoney(toMinor(amount)!)}` : out ? 'Take out' : 'Put in'} accent={a.accent} loading={busy} disabled={!toMinor(amount)}
+            onPress={() => patch({ add: ((out ? -1 : 1) * toMinor(amount)!) / 100 }, () => { setMode('view'); setAmount(''); })} />
+          <Button label="Cancel" variant="plain" accent={a.accent} onPress={() => setMode('view')} />
+        </Card>
+      ) : mode === 'edit' ? (
+        <Card style={{ paddingVertical: space.lg, gap: space.md }}>
+          <Field section="goals" label="Name" value={name} onChangeText={setName} />
+          <Field section="goals" label="Target" prefix="$" value={target} onChangeText={setTarget} keyboardType="decimal-pad" />
+          <DatePicker label="Finish by" value={by} onChange={setBy} min={todayIso()} clearable placeholder="No date" />
+          <FormError message={error} />
+          <Button label="Save changes" accent={a.accent} loading={busy} disabled={!toMinor(target) || !name.trim()}
+            onPress={() => patch({ name: name.trim(), target: toMinor(target)! / 100, targetDate: by }, () => setMode('view'))} />
+          <Button label="Cancel" variant="plain" accent={a.accent} onPress={() => setMode('view')} />
+        </Card>
+      ) : (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {[
+            { label: 'Add money', on: () => { setOut(false); setMode('add'); } },
+            { label: 'Edit', on: () => setMode('edit') },
+            { label: goal.paused ? 'Resume' : 'Pause', on: () => void patch({ paused: !goal.paused }) },
+          ].map((b, i) => (
+            <Pressable key={b.label} onPress={b.on} accessibilityRole="button"
+              style={({ pressed }) => ({ flex: 1, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? a.accent : c.surface, borderWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.8 : 1 })}>
+              <Text style={[type.headline, { color: i === 0 ? '#fff' : c.text }]}>{b.label}</Text>
             </Pressable>
-          </>
-        )}
+          ))}
+        </View>
+      )}
+
+      {/* History */}
+      <View>
+        <SectionHeader title="History" />
+        <Card>
+          {history === null ? <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 14 }]}>Loading…</Text>
+            : !history.length ? <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 14 }]}>No money in yet.</Text>
+            : history.map((h, i) => (
+              <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 50, borderBottomWidth: i < history.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[type.body, { color: c.text }]}>{h.amountMinor >= 0 ? 'Put in' : 'Taken out'}</Text>
+                  <Text style={[type.footnote, { color: c.textMuted }]}>{friendlyDate(h.date, today)}{h.note ? ` · ${h.note}` : ''}</Text>
+                </View>
+                <Text style={[type.body, { color: h.amountMinor >= 0 ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{h.amountMinor >= 0 ? '+' : '−'}{formatMoney(Math.abs(h.amountMinor))}</Text>
+              </View>
+            ))}
+        </Card>
       </View>
-    </>
+
+      <Button label="Ask Pock about this goal" variant="plain" accent={a.accent} onPress={() => router.push({ pathname: '/pock', params: { goalId: goal.id, goalName: goal.name } })} />
+      <Pressable onPress={remove} style={{ alignItems: 'center', padding: space.md }} accessibilityRole="button">
+        <Text style={[type.subhead, { color: c.negative }]}>Delete goal</Text>
+      </Pressable>
+    </View>
   );
 }

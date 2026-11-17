@@ -10,11 +10,11 @@ import { useEffect, useRef, useState } from 'react';
  */
 
 const TABS = [
-  { key: 'home', label: 'Home', hue: 'leaf', title: 'What you can spend, and your total', body: 'One big number: what’s safe to spend after your cards and bills before payday. Your total money sits right beside it, so you always see both.' },
-  { key: 'spending', label: 'Spending', hue: 'sky', title: 'Where it went, sorted for you', body: 'Your bank’s purchases arrive by themselves, sorted into categories. Fix one and every purchase from that shop follows.' },
-  { key: 'pock', label: 'Pock', hue: 'violet', title: 'Pock, who knows your numbers', body: 'Ask anything about your money in plain words. Tell Pock what you spent and it gets it ready for one tap.' },
-  { key: 'goals', label: 'Goals', hue: 'gold', title: 'Save for the things that matter', body: 'A trip, a car, a cushion. See how far along you are and what it takes each payday, and plan a road trip right beside it.' },
-  { key: 'me', label: 'Me', hue: 'coral', title: 'Everything else, one tap away', body: 'All your money with investments, splitting with friends, bills, budget and settings. Out of the way until you need it.' },
+  { key: 'home', label: 'Home', hue: 'violet', title: 'What you can spend, and why', body: 'Available to spend after cards, bills, savings and budgets, every step shown. Overview, Spending and Activity, all in one tab.' },
+  { key: 'spending', label: 'Spending', hue: 'sky', title: 'Budgets that track themselves', body: 'Each category against its budget, month by month, with your bills and subscriptions in one list.' },
+  { key: 'activity', label: 'Activity', hue: 'coral', title: 'Every purchase, findable', body: 'Search, filter by date, category or account, and fix a category, split a bill or leave something out in a tap.' },
+  { key: 'goals', label: 'Goals', hue: 'gold', title: 'Savings with a plan', body: 'Split your monthly savings across goals and see when each one is done. Change it and your spending updates too.' },
+  { key: 'together', label: 'Together', hue: 'leaf', title: 'Money you share', body: 'Split purchases, see who owes who, and share a budget with a partner or roommates.' },
 ] as const;
 
 const DWELL = 5200;

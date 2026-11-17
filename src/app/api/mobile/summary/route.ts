@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { and, eq, isNull } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
-import { accounts, bankConnections, holdings, watchlistItems } from '@/lib/db/schema';
+import { accounts, bankConnections, goalContributions, holdings, watchlistItems } from '@/lib/db/schema';
+import { allowance, monthlyPlan, perMonth, projectedFinish, type GoalLine, type RecurringLine } from '@/lib/finance/plan';
+import { gte } from 'drizzle-orm';
 import { cardsDue } from '@/lib/finance/cards';
 import { plaidConfigured } from '@/lib/bank/plaid';
 import { WorkspaceRepo } from '@/lib/data/repository';
@@ -34,7 +36,8 @@ export async function GET() {
   const repo = new WorkspaceRepo(user.id, workspace.id, workspace.baseCurrency);
   const d = await buildOverview(repo, user.timezone, user.locale);
 
-  const [held, watched, banks, shares, cardRows] = await Promise.all([
+  const monthStart = `${d.today.slice(0, 7)}-01`;
+  const [held, watched, banks, shares, cardRows, contribRows] = await Promise.all([
     withUser(user.id, (tx) => tx.select().from(holdings).where(eq(holdings.workspaceId, workspace.id))),
     withUser(user.id, (tx) => tx.select({ symbol: watchlistItems.symbol, name: watchlistItems.name }).from(watchlistItems).where(eq(watchlistItems.workspaceId, workspace.id))),
     withUser(user.id, (tx) => tx.select({ id: bankConnections.id }).from(bankConnections).where(eq(bankConnections.workspaceId, workspace.id)).limit(1)),
@@ -45,6 +48,8 @@ export async function GET() {
       statementBalanceMinor: accounts.statementBalanceMinor, minimumPaymentMinor: accounts.minimumPaymentMinor,
       lastPaymentDate: accounts.lastPaymentDate, lastStatementDate: accounts.lastStatementDate,
     }).from(accounts).where(and(eq(accounts.workspaceId, workspace.id), eq(accounts.type, 'credit_card'), eq(accounts.isActive, true), isNull(accounts.deletedAt)))),
+    withUser(user.id, (tx) => tx.select({ goalId: goalContributions.goalId, amountMinor: goalContributions.amountMinor }).from(goalContributions)
+      .where(and(eq(goalContributions.workspaceId, workspace.id), gte(goalContributions.occurredOn, monthStart)))),
   ]);
   // The amount comes from the bank's statement; a due day typed in by hand has a date but no amount.
   const cards = cardsDue(cardRows.map((r) => ({
@@ -72,6 +77,55 @@ export async function GET() {
   const baseTotal = totals.find((t) => t.currency === workspace.baseCurrency);
 
   const budget = d.budgetStatus;
+
+  /* ---- the monthly plan and the allowance built on it (src/lib/finance/plan.ts) ---- */
+  const contributed = new Map<string, number>();
+  for (const r of contribRows) contributed.set(r.goalId, (contributed.get(r.goalId) ?? 0) + Number(r.amountMinor));
+  const goalLines: GoalLine[] = d.goalRecords
+    .filter((g) => g.status === 'active' || g.status === 'paused')
+    .map((g) => ({
+      id: g.id, name: g.name, paused: g.status === 'paused',
+      monthlyMinor: g.monthlyContributionMinor === null ? 0 : Number(g.monthlyContributionMinor),
+      contributedThisMonthMinor: contributed.get(g.id) ?? 0,
+    }));
+  // A saving transfer shows up twice (out of chequing, into the TFSA): one line per name and kind.
+  const seen = new Map<string, (typeof d.series)[number]>();
+  for (const x of d.series.filter((y) => y.type !== 'transfer')) {
+    const key = `${x.name.toLowerCase()}|${x.kind}|${x.type}`;
+    const prev = seen.get(key);
+    if (!prev || x.intervalDays > prev.intervalDays) seen.set(key, x);
+  }
+  const recurring: RecurringLine[] = [...seen.values()]
+    .map((x) => ({
+      name: x.name, categoryId: x.categoryId, amountMinor: Math.abs(Number(x.amountMinor)), intervalDays: x.intervalDays,
+      kind: x.kind === 'income' ? 'income' : x.type === 'debt_payment' ? 'debt' : x.type === 'investment' ? 'saving' : 'bill',
+    }));
+  // Bills per category (and its parent), so a budget holding the rent isn't counted on top of the rent.
+  const parentOf = new Map(d.categories.map((cat) => [cat.id, cat.parentId]));
+  const covered = new Map<string, number>();
+  for (const r of recurring.filter((x) => x.kind === 'bill' && x.categoryId)) {
+    const m = perMonth(r.amountMinor, r.intervalDays);
+    for (const id of [r.categoryId!, parentOf.get(r.categoryId!) ?? null]) if (id) covered.set(id, (covered.get(id) ?? 0) + m);
+  }
+  const budgetLines = (budget?.lines ?? []).filter((l) => l.categoryId).map((l) => ({ categoryId: l.categoryId!, name: l.label, planMinor: Number(l.targetMinor), spentMinor: Number(l.spentMinor), coveredMinor: covered.get(l.categoryId!) ?? 0 }));
+  const plan = monthlyPlan({ recurring, budgets: budgetLines, goals: goalLines });
+  const spendingMoney = d.position.cashParts.filter((p) => p.role === 'spending').reduce((t, p) => t + Number(p.minor), 0);
+  const allow = allowance({
+    bankMinor: spendingMoney, cardsMinor: Number(d.position.cardsOwedMinor),
+    billsBeforePaydayMinor: Number(d.position.nextPayday ? d.position.dueBeforePaydayMinor : d.position.committedMinor),
+    goals: goalLines, budgets: budgetLines, payday: d.position.nextPayday ?? null,
+  });
+  // The next five weeks, day by day: pay, bills and the goal money set aside each month.
+  const calendarEnd = new Date(new Date(`${d.today}T12:00:00Z`).getTime() + 35 * 86_400_000).toISOString().slice(0, 10);
+  const calendar = [
+    ...d.position.soonCommitments.filter((c) => c.date <= calendarEnd).map((c) => ({ date: c.date, name: c.name, amountMinor: Number(c.amountMinor), kind: c.kind })),
+    // One line for the goal money still to set aside this month, not one per goal.
+    ...(allow.savingsLeftMinor > 0 ? [{
+      date: d.today, amountMinor: allow.savingsLeftMinor, kind: 'goal' as const,
+      name: (() => { const n = goalLines.filter((g) => !g.paused && g.monthlyMinor > g.contributedThisMonthMinor).length; return n === 1 ? goalLines.find((g) => !g.paused && g.monthlyMinor > g.contributedThisMonthMinor)!.name : `${n} goals`; })(),
+    }] : []),
+  ].sort((x, y) => x.date.localeCompare(y.date));
+
   const byCategory = new Map(budget?.lines.filter((l) => l.categoryId).map((l) => [l.categoryId!, n(l.targetMinor)]) ?? []);
 
   return NextResponse.json({
@@ -84,6 +138,19 @@ export async function GET() {
     space: { name: workspace.name, shared: workspace.kind === 'household' },
     /** Split expenses still waiting on money. Not counted as cash until it arrives. */
     owed: { minor: owing.reduce((s, x) => s + x.owedMinor, 0), count: owing.length },
+
+    /** The monthly plan: income − bills − debt − budgets − savings = free. Edited on the Plan screen. */
+    plan: { ...plan, goals: plan.goals },
+    /** Right now, line by line. An estimate from real balances, never shown as bank money. */
+    allowance: { ...allow, payday: d.position.nextPayday ?? null },
+    /** Money in and out this month and last. */
+    month: {
+      incomeMinor: n(d.monthTotals.income), spentMinor: n(d.monthTotals.expenses), savedMinor: [...contributed.values()].reduce((t, x) => t + x, 0),
+      prevIncomeMinor: n(d.prevMonthTotals.income), prevSpentMinor: n(d.prevMonthTotals.expenses),
+    },
+    calendar,
+    insights: d.insights.map((i) => ({ key: i.dedupeKey, headline: i.headline, detail: i.detail, severity: i.severity })),
+    history: d.series6.map((m) => ({ month: m.month, incomeMinor: n(m.income), spentMinor: n(m.expenses) })),
 
     home: {
       safeToSpendMinor: n(d.available.amountMinor),
@@ -111,7 +178,7 @@ export async function GET() {
       categories: d.topCategories.slice(0, 4).map((c) => ({
         id: c.id, name: c.name, icon: c.icon, amountMinor: n(c.amountMinor), budgetMinor: byCategory.get(c.id) ?? null,
       })),
-      recent: d.recent.slice(0, 3).map((t) => ({
+      recent: d.recent.slice(0, 6).map((t) => ({
         // Signed for display: money in is positive, money out negative.
         id: t.id, name: t.description, date: t.date, amountMinor: t.type === 'income' ? Math.abs(n(t.amountMinor)!) : -Math.abs(n(t.amountMinor)!), icon: t.categoryIcon, category: t.categoryName,
       })),
@@ -124,6 +191,11 @@ export async function GET() {
       targetMinor: n(goal.targetMinor),
       targetDate: goal.targetDate,
       monthlyMinor: n(goal.monthlyContributionMinor ?? math.requiredMonthlyMinor),
+      /** What's actually planned each month (null: nothing set yet). */
+      plannedMinor: goal.monthlyContributionMinor === null ? null : n(goal.monthlyContributionMinor),
+      paused: d.goalRecords.find((r) => r.id === goal.id)?.status === 'paused',
+      contributedThisMonthMinor: contributed.get(goal.id) ?? 0,
+      projected: projectedFinish(d.today, Number(goal.targetMinor - goal.currentMinor), Number(goal.monthlyContributionMinor ?? 0n)),
       // A goal picked in setup has no amount yet; that is "not started", not "done".
       achieved: goal.targetMinor > 0n && math.isAchieved,
       // Plain status: ahead/on pace, behind by more than a month, or no date to judge by.
