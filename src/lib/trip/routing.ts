@@ -10,8 +10,17 @@ import 'server-only';
  * have no uptime promise, so production should set the key.
  */
 
-export interface Place { name: string; address: string; lat: number; lon: number }
-export interface Route { distanceKm: number; durationMin: number; points: [number, number][]; source: 'google' | 'osm' }
+export interface Place { name: string; address: string; lat: number; lon: number; country?: string | null; region?: string | null; city?: string | null }
+export interface Avoid { tolls?: boolean; highways?: boolean }
+export interface Route {
+  distanceKm: number; durationMin: number; points: [number, number][]; source: 'google' | 'osm';
+  /** Whether the route uses toll roads / highways (null when the map service can't say). */
+  tolls: boolean | null; highways: boolean | null;
+  /** Estimated tolls, when Google knows them for this road. */
+  tollCost: { amount: number; currency: string } | null;
+  /** Set when an avoid option couldn't be honoured, e.g. no toll-free road exists. */
+  note: string | null;
+}
 
 const KEY = () => process.env.GOOGLE_MAPS_API_KEY?.trim() || null;
 const UA = { 'user-agent': 'Pockit/1.0 (personal finance app)' };
@@ -22,15 +31,22 @@ export async function searchPlaces(q: string, near?: { lat: number; lon: number 
     const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',
       signal: AbortSignal.timeout(10_000),
-      headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location' },
+      headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location,places.addressComponents' },
       body: JSON.stringify({
         textQuery: q, pageSize: 6,
         ...(near ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lon }, radius: 50_000 } } } : {}),
       }),
     });
     if (!res.ok) throw new Error(`places ${res.status}`);
-    const j = (await res.json()) as { places?: { displayName?: { text: string }; formattedAddress?: string; location: { latitude: number; longitude: number } }[] };
-    return (j.places ?? []).map((p) => ({ name: p.displayName?.text ?? p.formattedAddress ?? q, address: p.formattedAddress ?? '', lat: p.location.latitude, lon: p.location.longitude }));
+    type Part = { longText?: string; shortText?: string; types?: string[] };
+    const j = (await res.json()) as { places?: { displayName?: { text: string }; formattedAddress?: string; location: { latitude: number; longitude: number }; addressComponents?: Part[] }[] };
+    const part = (parts: Part[] | undefined, t: string) => parts?.find((x) => x.types?.includes(t));
+    return (j.places ?? []).map((p) => ({
+      name: p.displayName?.text ?? p.formattedAddress ?? q, address: p.formattedAddress ?? '', lat: p.location.latitude, lon: p.location.longitude,
+      country: part(p.addressComponents, 'country')?.shortText?.toUpperCase() ?? null,
+      region: part(p.addressComponents, 'administrative_area_level_1')?.longText ?? null,
+      city: part(p.addressComponents, 'locality')?.longText ?? null,
+    }));
   }
   const url = new URL('https://photon.komoot.io/api/');
   url.searchParams.set('q', q); url.searchParams.set('limit', '6');
@@ -42,7 +58,7 @@ export async function searchPlaces(q: string, near?: { lat: number; lon: number 
     const p = f.properties;
     const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || q;
     const address = [p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.street, p.city, p.state, p.country].filter((x) => x && x !== name).join(', ');
-    return { name, address, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+    return { name, address, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], country: p.countrycode?.toUpperCase() ?? null, region: p.state ?? null, city: p.city ?? (p.type === 'city' ? p.name : null) ?? null };
   });
 }
 
@@ -54,37 +70,89 @@ export async function reverse(lat: number, lon: number): Promise<Place> {
     const j = (await res.json()) as { features: { properties: Record<string, string | undefined> }[] };
     const p = j.features[0]?.properties;
     if (!p) return fallback;
-    return { name: 'Current location', address: [p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.name, p.city].filter(Boolean).join(', '), lat, lon };
+    return { name: 'Current location', address: [p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.name, p.city].filter(Boolean).join(', '), lat, lon, country: p.countrycode?.toUpperCase() ?? null, region: p.state ?? null, city: p.city ?? null };
   } catch { return fallback; }
 }
 
-export async function drivingRoute(from: { lat: number; lon: number }, to: { lat: number; lon: number }): Promise<Route> {
+export async function drivingRoute(from: { lat: number; lon: number }, to: { lat: number; lon: number }, avoid: Avoid = {}): Promise<Route> {
   const key = KEY();
   if (key) {
     const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
       method: 'POST',
       signal: AbortSignal.timeout(10_000),
-      headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.staticDuration,routes.polyline.encodedPolyline' },
+      headers: {
+        'content-type': 'application/json', 'X-Goog-Api-Key': key,
+        'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.staticDuration,routes.polyline.encodedPolyline,routes.travelAdvisory.tollInfo',
+      },
       body: JSON.stringify({
         origin: { location: { latLng: { latitude: from.lat, longitude: from.lon } } },
         destination: { location: { latLng: { latitude: to.lat, longitude: to.lon } } },
         travelMode: 'DRIVE',
+        routeModifiers: { avoidTolls: Boolean(avoid.tolls), avoidHighways: Boolean(avoid.highways) },
+        extraComputations: ['TOLLS'],
       }),
     });
     if (!res.ok) throw new Error(`routes ${res.status}`);
-    const j = (await res.json()) as { routes?: { distanceMeters: number; duration: string; staticDuration?: string; polyline: { encodedPolyline: string } }[] };
-    const r = j.routes?.[0];
-    if (!r) throw new Error('no route');
-    // Free-flow time judges city vs highway better than a traffic-jammed one.
-    const secs = parseInt(r.staticDuration ?? r.duration, 10);
-    return { distanceKm: r.distanceMeters / 1000, durationMin: secs / 60, points: decodePolyline(r.polyline.encodedPolyline), source: 'google' };
+    const j = (await res.json()) as GoogleRoutes;
+    return fromGoogle(j, avoid);
   }
-  const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=simplified&geometries=polyline`, { headers: UA, signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error(`osrm ${res.status}`);
-  const j = (await res.json()) as { code: string; routes: { distance: number; duration: number; geometry: string }[] };
+  // OpenStreetMap: the car profile can leave out toll roads or motorways (one at a time on the public server).
+  const base = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=simplified&geometries=polyline&steps=true`;
+  const wanted = [avoid.tolls ? 'toll' : null, avoid.highways ? 'motorway' : null].filter(Boolean) as string[];
+  const tries = wanted.length === 2 ? [wanted, ['motorway'], ['toll']] : [wanted];
+  let note: string | null = null;
+  for (const [i, ex] of tries.entries()) {
+    const res = await fetch(ex.length ? `${base}&exclude=${ex.join(',')}` : base, { headers: UA, signal: AbortSignal.timeout(10_000), next: { revalidate: 3600 } });
+    const j = (await res.json().catch(() => null)) as OsrmResponse | null;
+    if (res.ok && j?.code === 'Ok' && j.routes?.[0]) {
+      if (i > 0) note = `This map service can’t leave out tolls and highways together, so this route only avoids ${ex[0] === 'toll' ? 'tolls' : 'highways'}.`;
+      return { ...fromOsrm(j), note };
+    }
+    if (i === tries.length - 1) {
+      if (ex.length && j?.code === 'NoRoute') throw new Error('no route avoiding');
+      throw new Error(`osrm ${res.status} ${j?.code ?? ''}`);
+    }
+  }
+  throw new Error('no route');
+}
+
+/* ---------- response shapes, and turning them into a Route (exported for tests) ---------- */
+
+export interface GoogleRoutes {
+  routes?: {
+    distanceMeters: number; duration: string; staticDuration?: string; polyline: { encodedPolyline: string };
+    travelAdvisory?: { tollInfo?: { estimatedPrice?: { currencyCode: string; units?: string; nanos?: number }[] } };
+  }[];
+}
+export function fromGoogle(j: GoogleRoutes, avoid: Avoid = {}): Route {
   const r = j.routes?.[0];
-  if (j.code !== 'Ok' || !r) throw new Error('no route');
-  return { distanceKm: r.distance / 1000, durationMin: r.duration / 60, points: decodePolyline(r.geometry), source: 'osm' };
+  if (!r) throw new Error('no route');
+  // Free-flow time judges city vs highway better than a traffic-jammed one.
+  const secs = parseInt(r.staticDuration ?? r.duration, 10);
+  // tollInfo is present only when the route has tolls; an empty price list means "tolls, price unknown".
+  const toll = r.travelAdvisory?.tollInfo;
+  const price = toll?.estimatedPrice?.[0];
+  const amount = price ? Number(price.units ?? 0) + (price.nanos ?? 0) / 1e9 : null;
+  return {
+    distanceKm: r.distanceMeters / 1000, durationMin: secs / 60, points: decodePolyline(r.polyline.encodedPolyline), source: 'google',
+    tolls: Boolean(toll), highways: avoid.highways ? false : null,
+    tollCost: price && amount !== null && amount > 0 ? { amount, currency: price.currencyCode } : null,
+    note: null,
+  };
+}
+
+export interface OsrmResponse {
+  code: string;
+  routes?: { distance: number; duration: number; geometry: string; legs?: { steps?: { intersections?: { classes?: string[] }[] }[] }[] }[];
+}
+export function fromOsrm(j: OsrmResponse): Route {
+  const r = j.routes?.[0];
+  if (!r) throw new Error('no route');
+  const classes = new Set((r.legs ?? []).flatMap((l) => l.steps ?? []).flatMap((s) => s.intersections ?? []).flatMap((x) => x.classes ?? []));
+  return {
+    distanceKm: r.distance / 1000, durationMin: r.duration / 60, points: decodePolyline(r.geometry), source: 'osm',
+    tolls: classes.has('toll'), highways: classes.has('motorway'), tollCost: null, note: null,
+  };
 }
 
 /** Google's encoded polyline format (precision 5), used by both Google and OSRM. */

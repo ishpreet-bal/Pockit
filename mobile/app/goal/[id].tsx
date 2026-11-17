@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon } from '@/components/Icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle } from 'react-native-svg';
+import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Card, EmptyCard, formatMoney, friendlyDate, Screen, SectionHeader, useAccent } from '@/components/ui';
 import { Button, Chip, ChipRow, Field, FormError, toMinor } from '@/components/form';
@@ -14,13 +16,18 @@ import { useSummary } from '@/lib/summary';
 import { useTint } from '@/theme/palette';
 import { font, space, type, useColors } from '@/theme/tokens';
 
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
 function Ring({ value, color, size = 140 }: { value: number; color: string; size?: number }) {
   const c = useColors();
   const r = size / 2 - 9, circ = 2 * Math.PI * r;
+  const grow = useSharedValue(0);
+  useEffect(() => { grow.value = withTiming(Math.min(1, value), { duration: 900, easing: Easing.out(Easing.cubic) }); }, [value]);
+  const fill = useAnimatedProps(() => ({ strokeDasharray: `${circ * grow.value} ${circ}` }));
   return (
     <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
       <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.surface2} strokeWidth={11} fill="none" />
-      <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={11} fill="none" strokeLinecap="round" strokeDasharray={`${circ * Math.min(1, value)} ${circ}`} />
+      <AnimatedCircle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={11} fill="none" strokeLinecap="round" animatedProps={fill} />
     </Svg>
   );
 }
@@ -48,6 +55,8 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
   const color = useTint()(goal.name);
   const [mode, setMode] = useState<'view' | 'add' | 'edit'>('view');
   const [out, setOut] = useState(false);
+  const [had, setHad] = useState(false);
+  const [entry, setEntry] = useState<Contribution | null>(null);
   const [amount, setAmount] = useState('');
   const [monthly, setMonthly] = useState(goal.plannedMinor ?? 0);
   const [name, setName] = useState(goal.name);
@@ -66,7 +75,7 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
 
   const v = goal.targetMinor ? goal.currentMinor / goal.targetMinor : 0;
   const left = Math.max(0, goal.targetMinor - goal.currentMinor);
-  const needed = goal.targetDate ? goal.monthlyMinor : null;
+  const needed = goal.targetDate ? goal.neededMinor ?? null : null;
   const projectedMonths = monthly > 0 && left > 0 ? Math.ceil(left / monthly) : null;
   const projected = projectedMonths ? (() => { const d = new Date(`${today.slice(0, 7)}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + projectedMonths); return d.toISOString().slice(0, 7); })() : null;
 
@@ -108,8 +117,8 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
       {/* Monthly amount: part of the plan */}
       {!goal.achieved ? (
         <Card style={{ paddingVertical: 16, gap: 10 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 140 }}>
               <Text style={[type.headline, { color: c.text }]}>Each month</Text>
               <Text style={[type.footnote, { color: c.textMuted }]}>
                 {goal.paused ? 'Paused: nothing set aside' : projected ? `Done around ${monthLabel(projected)}` : left ? 'Set an amount to see when it’s done' : 'Reached'}
@@ -119,7 +128,7 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
           </View>
           {needed && goal.targetDate && !goal.paused ? (
             <Text style={[type.footnote, { color: monthly >= needed ? c.positive : c.warning }]}>
-              {monthly >= needed ? 'On pace for your date.' : `${money(needed)} a month reaches it by ${longDate(goal.targetDate)}.`}
+              {monthly >= needed ? 'On pace for your date.' : `About ${money(needed)} a month would reach it by ${longDate(goal.targetDate)}.`}
             </Text>
           ) : null}
           {monthly !== (goal.plannedMinor ?? 0) ? (
@@ -138,9 +147,17 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
           </ChipRow>
           {!out ? <ChipRow>{[25, 50, 100, 250].map((n) => <Chip section="goals" key={n} label={`$${n}`} selected={amount === String(n)} onPress={() => setAmount(String(n))} />)}</ChipRow> : null}
           <Field section="goals" label="Amount" prefix="$" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0" />
+          {!out ? (
+            <Pressable onPress={() => setHad(!had)} accessibilityRole="checkbox" accessibilityState={{ checked: had }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: had ? a.accent : c.border, backgroundColor: had ? a.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                {had ? <Text style={{ color: '#fff', fontFamily: font.bold, fontSize: 13 }}>✓</Text> : null}
+              </View>
+              <Text style={[type.footnote, { color: c.text, flex: 1 }]}>Money I already had (not this month’s saving)</Text>
+            </Pressable>
+          ) : null}
           <FormError message={error} />
           <Button label={toMinor(amount) ? `${out ? 'Take out' : 'Put in'} ${formatMoney(toMinor(amount)!)}` : out ? 'Take out' : 'Put in'} accent={a.accent} loading={busy} disabled={!toMinor(amount)}
-            onPress={() => patch({ add: ((out ? -1 : 1) * toMinor(amount)!) / 100 }, () => { setMode('view'); setAmount(''); })} />
+            onPress={() => patch({ add: ((out ? -1 : 1) * toMinor(amount)!) / 100, ...(had && !out ? { alreadyHad: true } : {}) }, () => { setMode('view'); setAmount(''); setHad(false); })} />
           <Button label="Cancel" variant="plain" accent={a.accent} onPress={() => setMode('view')} />
         </Card>
       ) : mode === 'edit' ? (
@@ -156,13 +173,13 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
       ) : (
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {[
-            { label: 'Add money', on: () => { setOut(false); setMode('add'); } },
+            { label: 'Add', on: () => { setOut(false); setMode('add'); } },
             { label: 'Edit', on: () => setMode('edit') },
             { label: goal.paused ? 'Resume' : 'Pause', on: () => void patch({ paused: !goal.paused }) },
           ].map((b, i) => (
             <Pressable key={b.label} onPress={b.on} accessibilityRole="button"
-              style={({ pressed }) => ({ flex: 1, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? a.accent : c.surface, borderWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.8 : 1 })}>
-              <Text style={[type.headline, { color: i === 0 ? '#fff' : c.text }]}>{b.label}</Text>
+              style={({ pressed }) => ({ flex: 1, height: 48, paddingHorizontal: 8, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? a.accent : c.surface, borderWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.8 : 1 })}>
+              <Text style={[type.headline, { color: i === 0 ? '#fff' : c.text }]} numberOfLines={1} adjustsFontSizeToFit>{b.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -175,21 +192,65 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
           {history === null ? <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 14 }]}>Loading…</Text>
             : !history.length ? <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 14 }]}>No money in yet.</Text>
             : history.map((h, i) => (
-              <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 50, borderBottomWidth: i < history.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border }}>
+              <Pressable key={h.id} onPress={() => setEntry(h)} accessibilityRole="button" accessibilityHint="Change or remove this entry"
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: 54, borderBottomWidth: i < history.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[type.body, { color: c.text }]}>{h.amountMinor >= 0 ? 'Put in' : 'Taken out'}</Text>
-                  <Text style={[type.footnote, { color: c.textMuted }]}>{friendlyDate(h.date, today)}{h.note ? ` · ${h.note}` : ''}</Text>
+                  <Text style={[type.body, { color: c.text }]}>{h.source === 'opening' ? 'Already had' : h.amountMinor >= 0 ? 'Put in' : 'Taken out'}</Text>
+                  <Text style={[type.footnote, { color: c.textMuted }]}>{friendlyDate(h.date, today)}{h.note && h.note !== 'Already saved' ? ` · ${h.note}` : ''}</Text>
                 </View>
                 <Text style={[type.body, { color: h.amountMinor >= 0 ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{h.amountMinor >= 0 ? '+' : '−'}{formatMoney(Math.abs(h.amountMinor))}</Text>
-              </View>
+                <Icon name="chevron.right" size={11} color={c.textSubtle} />
+              </Pressable>
             ))}
         </Card>
       </View>
+
+      {entry ? <EntryEditor goalId={goal.id} entry={entry} onDone={async () => { setEntry(null); await refresh(); await loadHistory(); }} onCancel={() => setEntry(null)} /> : null}
 
       <Button label="Ask Pock about this goal" variant="plain" accent={a.accent} onPress={() => router.push({ pathname: '/pock', params: { goalId: goal.id, goalName: goal.name } })} />
       <Pressable onPress={remove} style={{ alignItems: 'center', padding: space.md }} accessibilityRole="button">
         <Text style={[type.subhead, { color: c.negative }]}>Delete goal</Text>
       </Pressable>
     </View>
+  );
+}
+
+/** Change one history entry: its amount, date, or that it was money you already had; or remove it. */
+function EntryEditor({ goalId, entry, onDone, onCancel }: { goalId: string; entry: Contribution; onDone: () => Promise<void>; onCancel: () => void }) {
+  const c = useColors();
+  const a = useAccent();
+  const [amount, setAmount] = useState((Math.abs(entry.amountMinor) / 100).toFixed(2));
+  const [date, setDate] = useState<string | null>(entry.date);
+  const [had, setHad] = useState(entry.source === 'opening');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sign = entry.amountMinor < 0 ? -1 : 1;
+  async function run(fn: () => Promise<unknown>) {
+    setBusy(true); setError(null);
+    try { if (!PREVIEW) await fn(); await onDone(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onCancel}>
+      <Pressable onPress={onCancel} style={{ flex: 1, backgroundColor: 'rgba(10,12,20,0.32)' }} accessibilityLabel="Close" />
+      <View style={{ backgroundColor: c.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: space.xl, gap: space.md }}>
+        <Text style={[type.title3, { color: c.text }]}>Change this entry</Text>
+        <Field section="goals" label={sign < 0 ? 'Taken out' : 'Amount'} prefix="$" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+        <DatePicker label="Date" value={date} onChange={setDate} max={todayIso()} />
+        {sign > 0 ? (
+          <Pressable onPress={() => setHad(!had)} accessibilityRole="checkbox" accessibilityState={{ checked: had }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: had ? a.accent : c.border, backgroundColor: had ? a.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+              {had ? <Text style={{ color: '#fff', fontFamily: font.bold, fontSize: 13 }}>✓</Text> : null}
+            </View>
+            <Text style={[type.footnote, { color: c.text, flex: 1 }]}>Money I already had (not this month’s saving)</Text>
+          </Pressable>
+        ) : null}
+        <FormError message={error} />
+        <Button label="Save" accent={a.accent} loading={busy} disabled={!toMinor(amount) || !date}
+          onPress={() => void run(() => api(`/api/mobile/goals/${goalId}/contributions/${entry.id}`, { method: 'PATCH', body: { amount: (sign * toMinor(amount)!) / 100, date, alreadyHad: had } }))} />
+        <Button label="Remove from history" variant="plain" accent={c.negative} onPress={() => void run(() => api(`/api/mobile/goals/${goalId}/contributions/${entry.id}`, { method: 'DELETE' }))} />
+      </View>
+    </Modal>
   );
 }

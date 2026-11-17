@@ -343,6 +343,15 @@ export class WorkspaceRepo {
     }));
   }
 
+  /** Names the person said aren't recurring: kept as cancelled, not-wanted, non-manual series rows. */
+  async listDismissedRecurring(): Promise<string[]> {
+    const rows = await this.run((tx) => tx.select({ name: recurringSeries.name }).from(recurringSeries).where(and(
+      eq(recurringSeries.workspaceId, this.workspaceId), eq(recurringSeries.isManual, false),
+      eq(recurringSeries.status, 'cancelled'), eq(recurringSeries.isWanted, false),
+    )));
+    return rows.map((r) => r.name);
+  }
+
   async listRecurringSeries() {
     return this.run((tx) =>
       tx.select().from(recurringSeries)

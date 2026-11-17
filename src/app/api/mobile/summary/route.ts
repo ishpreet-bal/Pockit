@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
 import { accounts, bankConnections, goalContributions, holdings, watchlistItems } from '@/lib/db/schema';
-import { allowance, monthlyPlan, perMonth, projectedFinish, type GoalLine, type RecurringLine } from '@/lib/finance/plan';
+import { allowance, lineMonthly, monthlyPlan, projectedFinish, type GoalLine, type RecurringLine } from '@/lib/finance/plan';
 import { gte } from 'drizzle-orm';
 import { cardsDue } from '@/lib/finance/cards';
 import { plaidConfigured } from '@/lib/bank/plaid';
@@ -49,7 +49,8 @@ export async function GET() {
       lastPaymentDate: accounts.lastPaymentDate, lastStatementDate: accounts.lastStatementDate,
     }).from(accounts).where(and(eq(accounts.workspaceId, workspace.id), eq(accounts.type, 'credit_card'), eq(accounts.isActive, true), isNull(accounts.deletedAt)))),
     withUser(user.id, (tx) => tx.select({ goalId: goalContributions.goalId, amountMinor: goalContributions.amountMinor }).from(goalContributions)
-      .where(and(eq(goalContributions.workspaceId, workspace.id), gte(goalContributions.occurredOn, monthStart)))),
+      // Money you already had (a starting balance) isn't this month's saving.
+      .where(and(eq(goalContributions.workspaceId, workspace.id), gte(goalContributions.occurredOn, monthStart), ne(goalContributions.source, 'opening')))),
   ]);
   // The amount comes from the bank's statement; a due day typed in by hand has a date but no amount.
   const cards = cardsDue(cardRows.map((r) => ({
@@ -97,14 +98,14 @@ export async function GET() {
   }
   const recurring: RecurringLine[] = [...seen.values()]
     .map((x) => ({
-      name: x.name, categoryId: x.categoryId, amountMinor: Math.abs(Number(x.amountMinor)), intervalDays: x.intervalDays,
+      name: x.name, categoryId: x.categoryId, amountMinor: Math.abs(Number(x.amountMinor)), intervalDays: x.intervalDays, cadence: x.cadence,
       kind: x.kind === 'income' ? 'income' : x.type === 'debt_payment' ? 'debt' : x.type === 'investment' ? 'saving' : 'bill',
     }));
   // Bills per category (and its parent), so a budget holding the rent isn't counted on top of the rent.
   const parentOf = new Map(d.categories.map((cat) => [cat.id, cat.parentId]));
   const covered = new Map<string, number>();
   for (const r of recurring.filter((x) => x.kind === 'bill' && x.categoryId)) {
-    const m = perMonth(r.amountMinor, r.intervalDays);
+    const m = lineMonthly(r);
     for (const id of [r.categoryId!, parentOf.get(r.categoryId!) ?? null]) if (id) covered.set(id, (covered.get(id) ?? 0) + m);
   }
   const budgetLines = (budget?.lines ?? []).filter((l) => l.categoryId).map((l) => ({ categoryId: l.categoryId!, name: l.label, planMinor: Number(l.targetMinor), spentMinor: Number(l.spentMinor), coveredMinor: covered.get(l.categoryId!) ?? 0 }));
@@ -145,7 +146,8 @@ export async function GET() {
     allowance: { ...allow, payday: d.position.nextPayday ?? null },
     /** Money in and out this month and last. */
     month: {
-      incomeMinor: n(d.monthTotals.income), spentMinor: n(d.monthTotals.expenses), savedMinor: [...contributed.values()].reduce((t, x) => t + x, 0),
+      incomeMinor: n(d.monthTotals.income), spentMinor: n(d.monthTotals.expenses), // Put into goals plus money moved to savings and investments (a TFSA transfer).
+      savedMinor: [...contributed.values()].reduce((t, x) => t + x, 0) + Number(d.monthTotals.investments),
       prevIncomeMinor: n(d.prevMonthTotals.income), prevSpentMinor: n(d.prevMonthTotals.expenses),
     },
     calendar,
@@ -199,7 +201,15 @@ export async function GET() {
       // A goal picked in setup has no amount yet; that is "not started", not "done".
       achieved: goal.targetMinor > 0n && math.isAchieved,
       // Plain status: ahead/on pace, behind by more than a month, or no date to judge by.
-      status: goal.targetMinor === 0n ? 'open' : math.isAchieved ? 'done' : math.scheduleVarianceMonths === null ? 'open' : math.scheduleVarianceMonths < -1 ? 'behind' : 'on_track',
+      // One rule everywhere: behind when the monthly amount finishes after the date you picked.
+      neededMinor: math.requiredMonthlyMinor === null ? null : n(math.requiredMonthlyMinor),
+      status: (() => {
+        if (goal.targetMinor === 0n) return 'open';
+        if (math.isAchieved) return 'done';
+        if (!goal.targetDate) return 'open';
+        const finish = projectedFinish(d.today, Number(goal.targetMinor - goal.currentMinor), Number(goal.monthlyContributionMinor ?? 0n));
+        return !finish || finish > goal.targetDate.slice(0, 7) ? 'behind' : 'on_track';
+      })(),
     })),
 
     invest: {

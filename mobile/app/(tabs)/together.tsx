@@ -7,7 +7,8 @@ import { Press } from '@/components/Press';
 import { GuestBanner } from '@/components/GuestBanner';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
-import { listSpaces, type Space } from '@/lib/spaces';
+import { listSpaces, switchSpace, type Space } from '@/lib/spaces';
+import { useSummary } from '@/lib/summary';
 import { TourTarget } from '@/lib/tour';
 import { soft, useToolTint } from '@/theme/palette';
 import { font, radius, space, type, useColors, useIsDark } from '@/theme/tokens';
@@ -36,6 +37,7 @@ export default function Together() {
   const a = c.section.spending;
   const tool = useToolTint();
   const dark = useIsDark();
+  const { refresh: refreshSummary } = useSummary();
   const [friends, setFriends] = useState<Friends | null>(PREVIEW ? PREVIEW_FRIENDS : null);
   const [spaces, setSpaces] = useState<Space[] | null>(PREVIEW ? PREVIEW_SPACES : null);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +56,13 @@ export default function Together() {
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const shared = (spaces ?? []).filter((s) => s.kind === 'household');
+  // Shared goals and budgets live in a shared space: switch into it, then open the screen.
+  const inShared = async (path: '/new-goal' | '/budget') => {
+    const sp = shared[0];
+    if (!sp) { router.push('/spaces'); return; }
+    if (!PREVIEW) { await switchSpace(sp.id); await refreshSummary(); }
+    router.push(path);
+  };
   const net = friends ? friends.owesYouMinor - friends.youOweMinor : 0;
 
   return (
@@ -73,20 +82,26 @@ export default function Together() {
             </Press>
           </TourTarget>
 
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {[
+          <View style={{ gap: 10 }}>
+            {pairs([
               { icon: 'list.bullet', label: 'Split a purchase', color: tool('purchases'), go: () => router.navigate({ pathname: '/', params: { view: 'activity' } }) },
               { icon: 'arrow.uturn.left', label: 'I owe someone', color: tool('add'), go: () => router.push({ pathname: '/friends', params: { add: '1' } }) },
+              { icon: 'target', label: 'Shared goal', color: tool('budget'), go: () => void inShared('/new-goal') },
+              { icon: 'chart.bar', label: 'Shared budget', color: tool('bills'), go: () => void inShared('/budget') },
               { icon: 'person.2', label: 'Invite someone', color: tool('friends'), go: () => router.push('/spaces') },
-              { icon: 'checkmark', label: 'Record a payback', color: tool('bills'), go: () => router.push('/owed') },
-            ].map((x) => (
-              <Press key={x.label} onPress={x.go} accessibilityRole="button" depth={0.97}
-                style={{ width: '48.5%', flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 18, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
-                <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: soft(x.color, dark) }}>
-                  <Icon name={x.icon} size={18} color={x.color} />
-                </View>
-                <Text style={[type.label, { color: c.text, flex: 1 }]} numberOfLines={2}>{x.label}</Text>
-              </Press>
+              { icon: 'checkmark', label: 'Paid back', color: tool('trip'), go: () => router.push('/owed') },
+            ]).map((row, r) => (
+              <View key={r} style={{ flexDirection: 'row', gap: 10 }}>
+                {row.map((x) => (
+                  <Press key={x.label} onPress={x.go} accessibilityRole="button" depth={0.97}
+                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, minHeight: 60, borderRadius: 18, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
+                    <View style={{ width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: soft(x.color, dark) }}>
+                      <Icon name={x.icon} size={17} color={x.color} />
+                    </View>
+                    <Text style={[type.label, { color: c.text, flex: 1 }]} numberOfLines={2}>{x.label}</Text>
+                  </Press>
+                ))}
+              </View>
             ))}
           </View>
 
@@ -180,4 +195,11 @@ function Faces({ names }: { names: string[] }) {
       ))}
     </View>
   );
+}
+
+/** Two to a row, so the buttons stay side by side on any width. */
+function pairs<T>(xs: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += 2) out.push(xs.slice(i, i + 2));
+  return out;
 }

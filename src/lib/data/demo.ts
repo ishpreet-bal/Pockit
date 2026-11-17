@@ -2,7 +2,7 @@ import 'server-only';
 import { eq, and } from 'drizzle-orm';
 import { withUser } from '@/lib/db/client';
 import {
-  accounts, categories, transactions, goals, budgets, budgetAllocations, workspaces, assets as assetsTable, liabilities as liabilitiesTable, holdings, debts, costShares, iouDebts,
+  accounts, categories, transactions, goals, budgets, budgetAllocations, workspaces, assets as assetsTable, liabilities as liabilitiesTable, holdings, debts, costShares, iouDebts, goalContributions,
 } from '@/lib/db/schema';
 import { ACCOUNT_NORMAL_BALANCE } from './bootstrap';
 import { addDays, addMonths, startOfMonth, endOfMonth } from '@/lib/finance/period';
@@ -210,11 +210,15 @@ export async function seedDemoData(userId: string, workspaceId: string, today: I
     await tx.insert(iouDebts).values({ workspaceId, person: 'Priya', description: 'Concert tickets', amountMinor: 4_500n, transactionId: concert!.id, createdBy: userId });
 
     /* ----- goals ----- */
-    await tx.insert(goals).values([
+    const sampleGoals = await tx.insert(goals).values([
       { workspaceId, name: 'Emergency fund', kind: 'emergency_fund', targetMinor: 1_500_000n, currentMinor: 1_240_000n, currency, targetDate: addMonths(today, 6), priority: 1, accountId: sav, monthlyContributionMinor: 30_000n },
       { workspaceId, name: 'Japan trip', kind: 'vacation', targetMinor: 700_000n, currentMinor: 185_000n, currency, targetDate: addMonths(today, 11), priority: 2, monthlyContributionMinor: 15_000n },
       { workspaceId, name: 'New car', kind: 'car', targetMinor: 2_500_000n, currentMinor: 320_000n, currency, targetDate: addMonths(today, 24), priority: 3, monthlyContributionMinor: 10_000n },
-    ]);
+    ]).returning({ id: goals.id, currentMinor: goals.currentMinor });
+    // What each goal already had, so its history adds up to its total.
+    await tx.insert(goalContributions).values(sampleGoals.map((g) => ({
+      workspaceId, goalId: g.id, occurredOn: addMonths(today, -2), amountMinor: g.currentMinor, source: 'opening', note: 'Already saved',
+    })));
 
     /* ----- budget, prefilled from the demo's own averages ----- */
     const budgetRows = await tx.insert(budgets).values({

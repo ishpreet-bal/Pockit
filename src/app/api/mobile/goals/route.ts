@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
+import { isRealDate } from '@/lib/http/ids';
 import { z } from 'zod';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
-import { goals } from '@/lib/db/schema';
+import { goalContributions, goals } from '@/lib/db/schema';
 import { audit } from '@/lib/auth/session';
 import { inferKind } from '@/lib/finance/goal-kinds';
 
@@ -14,7 +15,7 @@ const createSchema = z.object({
   name: z.string().trim().min(1, 'Give the goal a name').max(80),
   target: dollars.refine((n) => n > 0, 'Enter how much you want to save'),
   saved: dollars.optional(),
-  targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  targetDate: z.string().refine(isRealDate, 'Pick a real date.').nullable().optional(),
   /** Put toward it each month, in dollars: part of the monthly plan. */
   monthly: dollars.optional(),
 });
@@ -29,8 +30,8 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' }, { status: 400 });
   const input = parsed.data;
 
-  const rows = await withUser(ctx.user.id, (tx) =>
-    tx.insert(goals).values({
+  const rows = await withUser(ctx.user.id, async (tx) => {
+    const made = await tx.insert(goals).values({
       workspaceId: ctx.workspace.id,
       name: input.name,
       kind: inferKind(input.name, null) as typeof goals.$inferInsert.kind,
@@ -39,8 +40,13 @@ export async function POST(request: Request) {
       currency: ctx.workspace.baseCurrency,
       targetDate: input.targetDate ?? null,
       monthlyContributionMinor: input.monthly ? toMinor(input.monthly) : null,
-    }).returning({ id: goals.id }),
-  );
+    }).returning({ id: goals.id });
+    // What's already saved shows in the history as a starting balance, not as this month's saving.
+    if (input.saved) {
+      await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: made[0]!.id, occurredOn: new Date().toISOString().slice(0, 10), amountMinor: toMinor(input.saved), source: 'opening', note: 'Already saved' });
+    }
+    return made;
+  });
   await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: 'goal.create', entity: 'goal', entityId: rows[0]!.id });
   return NextResponse.json({ ok: true, id: rows[0]!.id }, { status: 201 });
 }

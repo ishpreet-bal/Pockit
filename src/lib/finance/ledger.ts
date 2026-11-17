@@ -70,8 +70,11 @@ export function incomeAmount(txn: Pick<LedgerTxn, 'type' | 'baseAmountMinor' | '
   return payback <= 0n ? total : payback >= total ? 0n : total - payback;
 }
 
-export function investmentAmount(txn: Pick<LedgerTxn, 'type' | 'baseAmountMinor'>): bigint {
-  return txn.type === 'investment' ? absMinor(txn.baseAmountMinor) : 0n;
+export function investmentAmount(txn: Pick<LedgerTxn, 'type' | 'baseAmountMinor'> & { transferGroupId?: string | null }): bigint {
+  if (txn.type !== 'investment') return 0n;
+  // A transfer you track both ends of (out of chequing, into the TFSA) counts once: the money leaving.
+  if (txn.transferGroupId && txn.baseAmountMinor > 0n) return 0n;
+  return absMinor(txn.baseAmountMinor);
 }
 
 /**

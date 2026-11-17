@@ -77,4 +77,49 @@ const metro = list.transactions.find((t) => t.name === 'Metro');
 assert.equal((await api(`/api/transactions/${metro.id}`, { method: 'DELETE' })).status, 200);
 check('a purchase you added can be deleted', (await api(`/api/mobile/transactions?${range}`)).transactions.length === 1);
 
+// Goal history: money you already had doesn't count as this month's saving; entries can be fixed or removed.
+const goalOf = async (id) => (await api('/api/mobile/summary')).goals.find((g) => g.id === id);
+const savedBefore = (await api('/api/mobile/summary')).month.savedMinor;
+await api(`/api/mobile/goals/${e}`, { method: 'PATCH', body: { add: 4500, alreadyHad: true } });
+s = await api('/api/mobile/summary');
+check('money you already had raises the goal but not this month’s saving', (await goalOf(e)).currentMinor === 460_000 && s.month.savedMinor === savedBefore);
+let entries = (await api(`/api/mobile/goals/${e}`)).contributions;
+const opening = entries.find((c) => c.source === 'opening');
+check('it is marked as money you already had', opening && opening.amountMinor === 450_000);
+assert.equal((await api(`/api/mobile/goals/${e}/contributions/${opening.id}`, { method: 'PATCH', body: { amount: 4000 } })).status, 200);
+check('editing an entry moves the goal total by the difference', (await goalOf(e)).currentMinor === 410_000);
+check('a date that doesn’t exist is refused', (await api(`/api/mobile/goals/${e}/contributions/${opening.id}`, { method: 'PATCH', body: { date: '2026-02-31' } })).status === 400);
+assert.equal((await api(`/api/mobile/goals/${e}/contributions/${opening.id}`, { method: 'DELETE' })).status, 200);
+check('removing an entry takes it off the goal', (await goalOf(e)).currentMinor === 10_000 && (await api(`/api/mobile/goals/${e}`)).contributions.length === 1);
+check('a malformed id is “not found”, not a crash', (await api(`/api/mobile/goals/${e}/contributions/not-a-uuid`, { method: 'DELETE' })).status === 404);
+
+// Recurring: say something isn't, and undo it.
+assert.equal((await api('/api/mobile/recurring', { body: { action: 'not-recurring', name: 'Tim Hortons' } })).status, 200);
+check('“not recurring” is remembered by name', (await api('/api/mobile/recurring')).notRecurring.some((x) => (x.name ?? x) === 'Tim Hortons'));
+await api('/api/mobile/recurring', { body: { action: 'restore', name: 'Tim Hortons' } });
+check('and can be undone', !(await api('/api/mobile/recurring')).notRecurring.some((x) => (x.name ?? x) === 'Tim Hortons'));
+const weekday = await api('/api/schedules', { body: { name: 'Breakfast (weekdays)', amount: '25', cadence: 'weekly', startDate: day(1), direction: 'outflow' } });
+check('a weekday habit can be added as a weekly amount', weekday.status < 300);
+const breakfast = (await api('/api/mobile/summary')).plan.bills.find((b) => /breakfast/i.test(b.name));
+check('a weekly $25 counts as $108.33 a month, not 4 weeks', breakfast && breakfast.monthlyMinor === 10_833);
+
+// Split one purchase across categories.
+const one = (await api('/api/transactions', { body: { amount: '120.00', description: 'Costco', accountId: acct, categoryId: groceries.id, postedDate: day(0), type: 'expense' } }));
+const costco = one.id ?? one.transaction?.id ?? (await api(`/api/mobile/transactions?q=costco`)).transactions[0].id;
+check('parts that don’t add up are refused', (await api(`/api/mobile/transactions/${costco}/categories`, { method: 'PUT', body: { lines: [{ categoryId: groceries.id, amount: 90 }, { categoryId: dining.id, amount: 20 }] } })).status === 400);
+assert.equal((await api(`/api/mobile/transactions/${costco}/categories`, { method: 'PUT', body: { lines: [{ categoryId: groceries.id, amount: 90 }, { categoryId: dining.id, amount: 30 }] } })).status, 200);
+const parts = (await api(`/api/mobile/transactions/${costco}`)).parts;
+check('a purchase can be split across categories', parts?.length === 2 && parts.reduce((t, x) => t + Math.abs(x.amountMinor), 0) === 12_000);
+
+// Someone else can't see or change any of it.
+const mine = token;
+token = (await api('/api/mobile/auth/sign-up', { body: { firstName: 'Other', email: `other-${Date.now()}@example.com`, password: 'correcthorse1' } })).token;
+const theirCats = (await api('/api/mobile/transactions')).categories;
+check('another account can’t read my goal history', (await api(`/api/mobile/goals/${e}`)).contributions?.length !== 1);
+check('another account can’t remove my goal entries', (await api(`/api/mobile/goals/${e}/contributions/${entries[0].id}`, { method: 'DELETE' })).status === 404);
+check('another account can’t split my purchase', (await api(`/api/mobile/transactions/${costco}/categories`, { method: 'PUT', body: { lines: [{ categoryId: theirCats[0].id, amount: 60 }, { categoryId: theirCats[1].id, amount: 60 }] } })).status === 404);
+token = mine;
+check('…and my split is unchanged', (await api(`/api/mobile/transactions/${costco}`)).parts?.length === 2);
+check('my categories can’t be used by someone else', (await api(`/api/mobile/transactions/${costco}/categories`, { method: 'PUT', body: { lines: [{ categoryId: theirCats[0].id, amount: 60 }, { categoryId: groceries.id, amount: 60 }] } })).status === 400);
+
 console.log(`\n${n} plan checks passed.`);

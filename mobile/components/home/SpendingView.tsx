@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Card, EmptyCard, formatMoney, useAccent } from '@/components/ui';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { Bar, Card, EmptyCard, formatMoney, useAccent } from '@/components/ui';
 import { CategoryIcon, Donut } from '@/components/CategoryIcon';
 import { Habits } from '@/components/Outlook';
 import { api } from '@/lib/api';
@@ -52,7 +53,7 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
       <Card style={{ paddingVertical: 20 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
           <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-            <Donut parts={parts} size={128} stroke={18} />
+            <Donut parts={parts} size={128} stroke={18} bg={c.surface} />
             <View style={{ position: 'absolute', alignItems: 'center' }}>
               <Text style={[type.footnote, { fontSize: 11, color: c.textMuted }]}>Spent</Text>
               <Text style={{ fontFamily: font.bold, fontSize: 18, color: c.text }}>{money(spent)}</Text>
@@ -76,6 +77,7 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
       </Card>
 
       {/* Budgets: planned against actual */}
+      <Animated.View entering={FadeInDown.delay(120).duration(380)}>
       <TourTarget id="spendTools">
         <Card style={{ paddingTop: 18, paddingBottom: 8 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -99,15 +101,14 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
                     </Text>
                   </View>
                   {plan > 0 ? (
-                    <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, marginTop: 10, marginLeft: 46 }}>
-                      <View style={{ width: `${Math.min(100, v * 100)}%`, height: 6, borderRadius: 3, backgroundColor: over ? c.negative : v > 0.85 ? c.warning : a.accent }} />
-                    </View>
+                    <View style={{ marginTop: 10, marginLeft: 46 }}><Bar value={v} color={over ? c.negative : v > 0.85 ? c.warning : a.accent} /></View>
                   ) : null}
                 </Pressable>
               );
             })}
         </Card>
       </TourTarget>
+      </Animated.View>
 
       {/* Month by month */}
       {history.length > 1 ? (
@@ -119,7 +120,7 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
               return (
                 <View key={h.month} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
                   <Text style={[type.footnote, { fontSize: 10, color: c.textMuted }]} numberOfLines={1}>{h.spentMinor >= 100_000 ? `${Math.round(h.spentMinor / 100_000)}k` : Math.round(h.spentMinor / 100)}</Text>
-                  <View style={{ width: '100%', height: Math.max(4, (h.spentMinor / maxMonth) * 80), borderRadius: 6, backgroundColor: now ? a.accent : c.surface2 }} />
+                  <Animated.View entering={FadeInDown.delay(200 + i * 60).duration(420)} style={{ width: '100%', height: Math.max(4, (h.spentMinor / maxMonth) * 80), borderRadius: 6, backgroundColor: now ? a.accent : c.surface2 }} />
                   <Text style={[type.footnote, { fontSize: 11, color: now ? c.text : c.textMuted, fontFamily: now ? font.bold : font.regular }]}>{MON[Number(h.month.slice(5, 7)) - 1]}</Text>
                 </View>
               );

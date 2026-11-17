@@ -12,8 +12,16 @@ export interface Vehicle {
   vehicleClass: string;
   custom?: boolean;
 }
-export interface Place { name: string; address: string; lat: number; lon: number }
-export interface Route { distanceKm: number; durationMin: number; points: [number, number][]; source: 'google' | 'osm' | 'demo' }
+export interface Place { name: string; address: string; lat: number; lon: number; country?: string | null; region?: string | null; city?: string | null }
+export interface Route {
+  distanceKm: number; durationMin: number; points: [number, number][]; source: 'google' | 'osm' | 'demo';
+  tolls?: boolean | null; highways?: boolean | null; tollCost?: { amount: number; currency: string } | null; note?: string | null;
+}
+export interface Avoid { tolls: boolean; highways: boolean }
+export interface LocalPrice {
+  perLitre: number; currency: string; fuel: string; area: string; period: string;
+  frequency: 'monthly' | 'weekly'; source: string; sourceUrl: string;
+}
 
 const memory = new Map<string, string>();
 async function read(key: string) {
@@ -92,13 +100,32 @@ export async function nameHere(lat: number, lon: number): Promise<Place> {
   return (await api<{ place: Place }>(`/api/mobile/places?lat=${lat}&lon=${lon}`)).place;
 }
 
-export async function route(from: Place, to: Place): Promise<Route> {
+export async function route(from: Place, to: Place, avoid: Avoid = { tolls: false, highways: false }): Promise<Route> {
   if (PREVIEW) {
     // A straight-ish line is fine for the demo; distance from the real Toronto–Ottawa drive scaled by crow-flies.
-    const km = haversine(from, to) * 1.25;
-    return { distanceKm: km, durationMin: km / 85 * 60, points: [[from.lat, from.lon], [to.lat, to.lon]], source: 'demo' };
+    // Leaving out highways makes it longer and slower, the way it would be.
+    const km = haversine(from, to) * (avoid.highways ? 1.4 : 1.25);
+    return { distanceKm: km, durationMin: km / (avoid.highways ? 60 : 85) * 60, points: [[from.lat, from.lon], [to.lat, to.lon]], source: 'demo', tolls: false, highways: !avoid.highways, tollCost: null, note: null };
   }
-  return (await api<{ route: Route }>(`/api/mobile/route?from=${from.lat},${from.lon}&to=${to.lat},${to.lon}`)).route;
+  const q = new URLSearchParams({ from: `${from.lat},${from.lon}`, to: `${to.lat},${to.lon}` });
+  if (avoid.tolls) q.set('tolls', 'avoid');
+  if (avoid.highways) q.set('highways', 'avoid');
+  return (await api<{ route: Route }>(`/api/mobile/route?${q.toString()}`)).route;
+}
+
+/** The latest official average pump price near a place (or a typed city). Null where none is published. */
+export async function localPrice(where: { place?: Place; city?: string }, fuel: 'regular' | 'midgrade' | 'premium' | 'diesel'): Promise<{ price: LocalPrice | null; place: string | null }> {
+  if (PREVIEW) {
+    return { price: { perLitre: fuel === 'premium' ? 1.79 : fuel === 'diesel' ? 1.66 : 1.52, currency: 'CAD', fuel, area: 'Toronto', period: '2026-09-01', frequency: 'monthly', source: 'Statistics Canada', sourceUrl: 'https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000101' }, place: where.city ?? null };
+  }
+  const q = new URLSearchParams({ fuel });
+  if (where.city) q.set('city', where.city);
+  else if (where.place) {
+    q.set('lat', String(where.place.lat)); q.set('lon', String(where.place.lon));
+    if (where.place.country) q.set('country', where.place.country);
+    if (where.place.region) q.set('region', where.place.region);
+  }
+  return api(`/api/mobile/fuel-price?${q.toString()}`);
 }
 
 function haversine(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {

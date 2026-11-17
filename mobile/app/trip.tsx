@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { estimateCommute, estimateTrip, typicalTank, type Days } from '@/lib/fuel';
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
-import { defaultPrice, loadSettings, nameHere, route as getRoute, saveSettings, searchPlaces, type Place, type Route, type Vehicle } from '@/lib/trip';
+import { defaultPrice, loadSettings, localPrice, nameHere, route as getRoute, saveSettings, searchPlaces, type Avoid, type LocalPrice, type Place, type Route, type Vehicle } from '@/lib/trip';
 import { font, radius, space, type, useColors } from '@/theme/tokens';
 import type { TxnPage } from './transactions';
 
@@ -49,6 +49,13 @@ export default function Trip() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [budget, setBudget] = useState<{ planMinor: number; spentMinor: number } | null>(null);
+  const [avoid, setAvoid] = useState<Avoid>({ tolls: false, highways: false });
+  // Where the price comes from: the start of the trip, or a city they type.
+  const [priceCity, setPriceCity] = useState('');
+  const [priceCityApplied, setPriceCityApplied] = useState('');
+  const [official, setOfficial] = useState<{ price: LocalPrice | null; place: string | null } | null>(null);
+  const [priceLoading, setPriceLoading] = useState(false);
+  const [priceError, setPriceError] = useState<string | null>(null);
 
   // The car is chosen on its own screen; pick it up whenever we come back.
   useFocusEffect(useCallback(() => {
@@ -67,19 +74,34 @@ export default function Trip() {
     setRoute(null); setSaved(null);
     if (!from || !to) { setRouting(false); return; }
     setRouting(true); setError(null);
-    getRoute(from, to).then((r) => { if (active) setRoute(r); }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Couldn’t find a route.'); }).finally(() => { if (active) setRouting(false); });
+    getRoute(from, to, avoid).then((r) => { if (active) setRoute(r); }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Couldn’t find a route.'); }).finally(() => { if (active) setRouting(false); });
     return () => { active = false; };
-  }, [from, to, routeRetry]);
+  }, [from, to, routeRetry, avoid]);
+
+  // The latest official pump price near the start (or the typed city), for this car's fuel.
+  const fuelKind = vehicle && !vehicle.electric ? (vehicle.fuel === 'electric' ? 'regular' : vehicle.fuel) : null;
+  useEffect(() => {
+    let active = true;
+    setPriceError(null);
+    if (!fuelKind || (!from && !priceCityApplied)) { setOfficial(null); return; }
+    setPriceLoading(true);
+    localPrice(priceCityApplied ? { city: priceCityApplied } : { place: from! }, fuelKind)
+      .then((r) => { if (active) setOfficial(r); })
+      .catch((e) => { if (active) { setOfficial(null); setPriceError(e instanceof Error ? e.message : 'Couldn’t look up the price.'); } })
+      .finally(() => { if (active) setPriceLoading(false); });
+    return () => { active = false; };
+  }, [from?.lat, from?.lon, priceCityApplied, fuelKind]);
+  const officialHere = official?.price && official.price.currency === currency ? official.price : null;
 
   const electric = Boolean(vehicle?.electric);
-  const priceN = num(price) ?? defaultPrice(vehicle);
+  const priceN = num(price) ?? officialHere?.perLitre ?? defaultPrice(vehicle);
   const tankN = electric ? null : num(tank) ?? typicalTank(vehicle?.vehicleClass);
   const ownN = num(own);
   const unit = electric ? 'kWh' : 'L';
   const inputError = price.trim() && num(price) === null ? 'Enter a valid price of zero or more.'
     : tank.trim() && !electric && (!num(tank) || num(tank)! > 2000) ? 'Enter a tank size greater than zero, up to 2,000 L.'
     : own.trim() && (!ownN || ownN > 1000) ? 'Enter consumption greater than zero, up to 1,000 per 100 km.'
-    : currency !== 'CAD' && !price.trim() ? `Enter your local price in ${currency} to see an estimate.` : null;
+    : currency !== 'CAD' && !price.trim() && !officialHere ? `Enter your local price in ${currency} to see an estimate.` : null;
 
   const result = useMemo(() => {
     if (!route || !vehicle || inputError) return null;
@@ -162,6 +184,22 @@ export default function Trip() {
         <PlaceField label={mode === 'Commute' ? 'Work' : 'To'} value={to} onChange={setTo} near={from} />
       </View>
       {from && to ? <View style={{ marginTop: space.md }}><TripMap from={from} to={to} route={route} color={a.accent} /></View> : null}
+      {from && to ? (
+        <View style={{ marginTop: space.md }}>
+          <ChipRow>
+            <Chip section="spending" label="Avoid tolls" selected={avoid.tolls} onPress={() => setAvoid((v) => ({ ...v, tolls: !v.tolls }))} />
+            <Chip section="spending" label="Avoid highways" selected={avoid.highways} onPress={() => setAvoid((v) => ({ ...v, highways: !v.highways }))} />
+          </ChipRow>
+          {route && !routing ? (
+            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>
+              {Math.round(route.distanceKm).toLocaleString()} km · {hours(route.durationMin)}
+              {route.tolls === true ? (route.tollCost ? ` · about ${money(Math.round(route.tollCost.amount * 100), { currency: route.tollCost.currency })} in tolls` : ' · uses toll roads') : route.tolls === false ? ' · no tolls' : ''}
+              {route.highways === false ? ' · no highways' : ''}
+              {route.note ? `\n${route.note}` : ''}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {routing ? <ActivityIndicator style={{ marginTop: space.md }} color={a.accent} /> : null}
       <FormError message={error} />
       {error && from && to && !route && !routing ? <Button label="Retry route" variant="plain" onPress={() => setRouteRetry((n) => n + 1)} /> : null}
@@ -192,8 +230,37 @@ export default function Trip() {
       )}
 
       <SectionHeader title="Fuel" />
+      {!electric && vehicle ? (
+        <Card style={{ paddingVertical: space.lg, marginBottom: space.sm, gap: 10 }}>
+          <Text style={[type.caption, { color: c.textMuted }]}>Pump price near {priceCityApplied ? (official?.place ?? priceCityApplied) : from ? from.name : 'you'}</Text>
+          {priceLoading ? <ActivityIndicator color={a.accent} style={{ alignSelf: 'flex-start' }} />
+            : official?.price ? (
+              <View>
+                <Text style={[type.title3, { color: c.text }]}>{money(Math.round(official.price.perLitre * 1000) / 10, { currency: official.price.currency })}/L <Text style={[type.footnote, { color: c.textMuted }]}>{official.price.currency}</Text></Text>
+                <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]}>
+                  {official.price.area} average, {official.price.frequency === 'monthly' ? monthName(official.price.period) : `week of ${dayName(official.price.period)}`} · {official.price.source}. Stations vary by 10–20¢.
+                  {official.price.currency !== currency ? ` That’s in ${official.price.currency}; enter your price in ${currency} below.` : ''}
+                </Text>
+              </View>
+            ) : (
+              <Text style={[type.footnote, { color: c.textMuted }]}>
+                {priceError ?? (from || priceCityApplied ? 'No official average is published for this place. Enter the price at the pump below and we’ll use it.' : 'Pick where you’re starting, or type a city.')}
+              </Text>
+            )}
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <TextInput value={priceCity} onChangeText={setPriceCity} placeholder="Another city" placeholderTextColor={c.textSubtle} maxLength={80}
+              returnKeyType="search" onSubmitEditing={() => setPriceCityApplied(priceCity.trim())} accessibilityLabel="City for the gas price"
+              style={{ flex: 1, height: 40, borderRadius: 12, borderWidth: 1, borderColor: c.border, paddingHorizontal: 12, color: c.text, backgroundColor: c.bg, fontFamily: font.regular }} />
+            {priceCityApplied ? (
+              <Pressable onPress={() => { setPriceCity(''); setPriceCityApplied(''); }} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: a.accent }]}>Use start</Text></Pressable>
+            ) : (
+              <Pressable onPress={() => setPriceCityApplied(priceCity.trim())} disabled={!priceCity.trim()} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: priceCity.trim() ? a.accent : c.textSubtle }]}>Check</Text></Pressable>
+            )}
+          </View>
+        </Card>
+      ) : null}
       <Card>
-        <NumberRow label={electric ? 'Electricity price' : 'Gas price'} suffix={electric ? '/kWh' : '/L'} prefix={currency} value={price} placeholder={currency === 'CAD' ? defaultPrice(vehicle).toFixed(2) : 'Enter price'}
+        <NumberRow label={electric ? 'Electricity price' : 'Gas price'} suffix={electric ? '/kWh' : '/L'} prefix={currency} value={price} placeholder={officialHere ? officialHere.perLitre.toFixed(2) : currency === 'CAD' ? defaultPrice(vehicle).toFixed(2) : 'Enter price'}
           onChange={(v) => { setPrice(v); remember({ price: v }); }} />
         {!electric ? (
           <NumberRow label="Tank size" suffix="L" value={tank} placeholder={String(typicalTank(vehicle?.vehicleClass))} onChange={(v) => { setTank(v); remember({ tank: v }); }} />
@@ -202,7 +269,7 @@ export default function Trip() {
           placeholder={vehicle ? ((vehicle.city + vehicle.highway) / 2).toFixed(1) : '—'} onChange={(v) => { setOwn(v); remember({ own: v }); }} last />
       </Card>
       <FormError message={inputError} />
-      <Text style={[type.footnote, { color: c.textMuted, marginTop: space.sm }]}>Prices in {currency}. {price.trim() ? 'Using your entered price.' : 'The starting price is an illustrative Canadian estimate, not a live local price.'} Fuel or charging only; tolls, parking and wear are extra. {vehicle?.detail.includes('Plug-in Hybrid') ? 'Plug-in hybrid ratings estimate gasoline use; charging is extra.' : ''}</Text>
+      <Text style={[type.footnote, { color: c.textMuted, marginTop: space.sm }]}>Prices in {currency}. {price.trim() ? 'Using your price.' : officialHere ? `Using the ${officialHere.area} average. Type the price you see to use that instead.` : 'The starting price is a rough Canadian figure. Type your local price for a better number.'} Fuel or charging only{route?.tollCost ? '; tolls are shown separately' : '; tolls'}, parking and wear are extra. {vehicle?.detail.includes('Plug-in Hybrid') ? 'Plug-in hybrid ratings estimate gasoline use; charging is extra.' : ''}</Text>
 
       {!vehicle && from && to ? <Text style={[type.subhead, { color: c.textMuted, marginTop: space.lg }]}>Choose your car above to see the cost.</Text> : null}
 
@@ -220,6 +287,7 @@ export default function Trip() {
                     <Stat label="Driving" value={hours(route.durationMin * (roundTrip ? 2 : 1))} />
                     <Stat label={electric ? 'Energy' : 'Fuel'} value={`${trip.amount.toFixed(1)} ${unit}`} />
                     {trip.refills !== null ? <Stat label="Fill-ups on the way" value={trip.refills === 0 ? 'None' : String(trip.refills)} /> : null}
+                    {route.tollCost ? <Stat label={roundTrip ? 'Tolls (both ways)' : 'Tolls'} value={money(Math.round(route.tollCost.amount * (roundTrip ? 2 : 1) * 100), { currency: route.tollCost.currency })} /> : null}
                   </View>
                   {trip.tanks !== null ? (
                     <Text style={[type.footnote, { color: c.textMuted, marginTop: space.md, lineHeight: 18 }]}>
@@ -272,6 +340,10 @@ export default function Trip() {
     </Screen>
   );
 }
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const monthName = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+const dayName = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1]!.slice(0, 3)} ${Number(iso.slice(8, 10))}`;
 
 function hours(min: number) {
   const rounded = Math.round(min);

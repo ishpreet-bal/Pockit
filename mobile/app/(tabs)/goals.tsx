@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Card, formatMoney, HeaderActions, Loading, PreviewBadge, Row, Screen, StaleNote, useAccent } from '@/components/ui';
+import { Bar, Card, formatMoney, HeaderActions, Loading, PreviewBadge, Row, Screen, StaleNote, useAccent } from '@/components/ui';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { Icon } from '@/components/Icon';
 import { TourTarget } from '@/lib/tour';
@@ -125,9 +125,7 @@ function GoalCard({ g, color }: { g: Summary['goals'][number]; color: string }) 
         </View>
         <Text style={{ fontFamily: font.bold, fontSize: 15, color: c.text }}>{Math.round(v * 100)}%</Text>
       </View>
-      <View style={{ height: 8, borderRadius: 4, backgroundColor: c.surface2, marginTop: 14 }}>
-        <View style={{ width: `${v * 100}%`, height: 8, borderRadius: 4, backgroundColor: color }} />
-      </View>
+      <View style={{ marginTop: 14 }}><Bar value={v} color={color} height={8} /></View>
       <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>{money(g.currentMinor)} of {money(g.targetMinor)}</Text>
     </Pressable>
   );

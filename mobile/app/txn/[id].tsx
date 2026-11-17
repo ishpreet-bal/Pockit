@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { DatePicker } from '@/components/DatePicker';
+import { PickerSheet } from '@/components/PickerSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Card, formatMoney, friendlyDate, Loading, Row, Screen, SectionHeader } from '@/components/ui';
@@ -24,6 +25,7 @@ interface Detail {
   category: { id: string; name: string } | null; account: string | null; notes: string | null;
   fromBank: boolean; canSplit: boolean; share: Share | null;
   isRecurring?: boolean; needsReview?: boolean; excluded?: boolean;
+  parts?: { categoryId: string | null; category: string | null; amountMinor: number }[];
   categories: { id: string; name: string }[];
 }
 
@@ -157,9 +159,11 @@ export default function Transaction() {
         </>
       ) : null}
 
+      {d.categories.length && (d.type === 'expense' || d.type === 'income') ? <CategorySplit d={d} onSaved={load} /> : null}
+
       {d.canSplit ? (
         <>
-          <SectionHeader title="Split" />
+          <SectionHeader title="Split with people" />
           <Card>
             <SplitEditor totalMinor={d.amountMinor} on={on} onToggle={(v) => { setOn(v); setSaved(null); }} value={choice} onChange={(v) => { setChoice(v); setSaved(null); }} accent={accent} />
           </Card>
@@ -213,6 +217,37 @@ function Manage({ d, onChange }: { d: Detail; onChange: (patch: Partial<Detail>)
   const [notes, setNotes] = useState(d.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  /** "This repeats": a bill from now on, every time a purchase by this name comes in. */
+  async function startRecurring(cadence: string) {
+    const days = cadence === 'weekly' ? 7 : cadence === 'biweekly' ? 14 : 0;
+    const next = new Date(`${d.date}T12:00:00Z`);
+    if (days) next.setUTCDate(next.getUTCDate() + days); else if (cadence === 'annual') next.setUTCFullYear(next.getUTCFullYear() + 1); else next.setUTCMonth(next.getUTCMonth() + 1);
+    const start = next.toISOString().slice(0, 10);
+    await patch({ isRecurring: true }, { isRecurring: true });
+    if (PREVIEW) return;
+    try {
+      await api('/api/mobile/recurring', { body: { action: 'restore', name: d.name } });
+      await api('/api/schedules', { body: {
+        name: d.name, amount: String(Math.abs(d.amountMinor) / 100), cadence, startDate: start, direction: d.amountMinor > 0 ? 'inflow' : 'outflow',
+        ...(d.category ? { categoryId: d.category.id } : {}), ...(cadence === 'monthly' ? { dayOfMonth: Number(start.slice(8)) } : {}),
+      } });
+      await refresh();
+      setNote(`${d.name} is now a bill: next one ${start}. Change it in Bills & recurring.`);
+    } catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
+  }
+  /** "Not a bill": anything by this name stays out of recurring from now on. */
+  async function stopRecurring() {
+    await patch({ isRecurring: false }, { isRecurring: false });
+    if (PREVIEW) return;
+    try {
+      await api('/api/mobile/recurring', { body: { action: 'not-recurring', name: d.name } });
+      await refresh();
+      setNote(`${d.name} won’t be counted as a bill. If you set it up yourself, remove it in Bills & recurring.`);
+    } catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
+  }
 
   async function patch(body: Record<string, unknown>, local: Partial<Detail>) {
     setError(null);
@@ -261,7 +296,7 @@ function Manage({ d, onChange }: { d: Detail; onChange: (patch: Partial<Detail>)
 
       <SectionHeader title="Options" />
       <Card>
-        {toggle('Repeats', 'A bill or subscription that comes back', Boolean(d.isRecurring), (v) => void patch({ isRecurring: v }, { isRecurring: v }))}
+        {toggle('Repeats', d.isRecurring ? 'Counted as a bill in your plan' : 'A bill or subscription that comes back', Boolean(d.isRecurring), (v) => { if (v) setAsking(true); else void stopRecurring(); })}
         {toggle('Leave out of budgets', 'Not counted as spending or income', Boolean(d.excluded), (v) => void patch({ type: v ? 'transfer' : d.amountMinor > 0 ? 'income' : 'expense' }, { excluded: v }))}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 12 }}>
           <View style={{ flex: 1 }}>
@@ -274,7 +309,92 @@ function Manage({ d, onChange }: { d: Detail; onChange: (patch: Partial<Detail>)
           </Pressable>
         </View>
       </Card>
+      {note ? <Text style={[type.footnote, { color: c.positive, marginTop: space.sm, lineHeight: 18 }]}>{note}</Text> : null}
       <FormError message={error} />
+      <PickerSheet open={asking} title="How often?" value={null} onClose={() => setAsking(false)} onPick={(v) => void startRecurring(v)}
+        options={[{ value: 'monthly', label: 'Monthly' }, { value: 'biweekly', label: 'Every 2 weeks' }, { value: 'weekly', label: 'Weekly' }, { value: 'annual', label: 'Yearly' }]} />
+    </>
+  );
+}
+
+/**
+ * One purchase across several categories ($120 at Costco: $90 Groceries, $30
+ * Household). The parts must add up to the total; what's left shows as you type.
+ */
+function CategorySplit({ d, onSaved }: { d: Detail; onSaved: () => Promise<void> }) {
+  const c = useColors();
+  const a = c.section.home;
+  const { refresh } = useSummary();
+  const total = Math.abs(d.amountMinor);
+  const start = d.parts?.length ? d.parts.map((p) => ({ categoryId: p.categoryId, amount: (p.amountMinor / 100).toFixed(2) }))
+    : [{ categoryId: d.category?.id ?? null, amount: (total / 100).toFixed(2) }, { categoryId: null as string | null, amount: '' }];
+  const [open, setOpen] = useState(false);
+  const [lines, setLines] = useState(start);
+  const [picking, setPicking] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sum = lines.reduce((t, l) => t + (Math.round(Number(l.amount || 0) * 100) || 0), 0);
+  const left = total - sum;
+  const name = (id: string | null) => d.categories.find((x) => x.id === id)?.name ?? 'Pick a category';
+
+  async function save() {
+    setBusy(true); setError(null);
+    try {
+      if (!PREVIEW) {
+        await api(`/api/mobile/transactions/${d.id}/categories`, { method: 'PUT', body: { lines: lines.filter((l) => Number(l.amount) > 0).map((l) => ({ categoryId: l.categoryId, amount: Number(l.amount) })) } });
+        await Promise.all([onSaved(), refresh()]);
+      }
+      setOpen(false);
+    } catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
+    finally { setBusy(false); }
+  }
+  async function undo() {
+    setBusy(true);
+    try { if (!PREVIEW) { await api(`/api/mobile/transactions/${d.id}/categories`, { method: 'DELETE' }); await Promise.all([onSaved(), refresh()]); } setLines(start); }
+    finally { setBusy(false); }
+  }
+
+  if (!open) {
+    return d.parts?.length ? (
+      <>
+        <SectionHeader title="Split by category" action="Change" onAction={() => setOpen(true)} />
+        <Card>
+          {d.parts.map((p, i) => <Row key={i} icon="" title={p.category ?? 'Uncategorised'} value={formatMoney(p.amountMinor)} last={i === d.parts!.length - 1} />)}
+        </Card>
+        <Pressable onPress={() => void undo()} style={{ marginTop: 8 }} accessibilityRole="button"><Text style={[type.footnote, { color: a.accent }]}>Back to one category</Text></Pressable>
+      </>
+    ) : (
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" style={{ marginTop: space.md }}>
+        <Text style={[type.label, { color: a.accent }]}>Split across categories</Text>
+      </Pressable>
+    );
+  }
+  return (
+    <>
+      <SectionHeader title="Split by category" />
+      <Card style={{ paddingVertical: space.md, gap: 10 }}>
+        {lines.map((l, i) => (
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable onPress={() => setPicking(i)} accessibilityRole="button" style={{ flex: 1, height: 44, borderRadius: 12, borderWidth: 1, borderColor: c.border, justifyContent: 'center', paddingHorizontal: 12 }}>
+              <Text style={[type.body, { color: l.categoryId ? c.text : c.textSubtle }]} numberOfLines={1}>{name(l.categoryId)}</Text>
+            </Pressable>
+            <View style={{ width: 110 }}><Field label="" prefix="$" value={l.amount} onChangeText={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: v } : x)))} keyboardType="decimal-pad" placeholder="0.00" /></View>
+            {lines.length > 2 ? <Pressable onPress={() => setLines(lines.filter((_, j) => j !== i))} hitSlop={8} accessibilityLabel="Remove this part"><Text style={[type.body, { color: c.textMuted }]}>✕</Text></Pressable> : null}
+          </View>
+        ))}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Pressable onPress={() => setLines([...lines, { categoryId: null, amount: left > 0 ? (left / 100).toFixed(2) : '' }])} accessibilityRole="button" disabled={lines.length >= 10}>
+            <Text style={[type.label, { color: a.accent }]}>+ Add a part</Text>
+          </Pressable>
+          <Text style={[type.footnote, { color: left === 0 ? c.positive : c.negative }]}>{left === 0 ? 'Adds up' : left > 0 ? `${formatMoney(left)} left` : `${formatMoney(-left)} too much`}</Text>
+        </View>
+        <FormError message={error} />
+        <Button label="Save split" accent={a.accent} loading={busy} disabled={left !== 0 || lines.some((l) => !l.categoryId || !(Number(l.amount) > 0))} onPress={save} />
+        <Button label="Cancel" variant="plain" accent={a.accent} onPress={() => { setOpen(false); setLines(start); }} />
+      </Card>
+      <PickerSheet open={picking !== null} title="Category" value={picking !== null ? lines[picking]?.categoryId ?? null : null} onClose={() => setPicking(null)}
+        onPick={(v) => setLines(lines.map((x, j) => (j === picking ? { ...x, categoryId: v } : x)))}
+        options={d.categories.map((x) => ({ value: x.id, label: x.name }))} />
     </>
   );
 }

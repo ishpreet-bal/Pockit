@@ -3,7 +3,8 @@ import { sumMinor, absMinor } from '@/lib/money';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { spendingByCategory, rollUpCategories, monthlySeries, periodTotals, countsAsSpending, spendingAmount } from '@/lib/finance/ledger';
 import { todayIn, startOfMonth, endOfMonth, addMonths, previousPeriod } from '@/lib/finance/period';
-import { detectRecurring } from '@/lib/finance/recurring';
+import { detectRecurring, mergeRecurring } from '@/lib/finance/recurring';
+import { normalizeMerchant } from '@/lib/finance/duplicates';
 import { manualScheduleToSeries } from '@/lib/finance/schedule';
 import { computePosition, explainAvailable, explainLeftThisPeriod, isScheduled } from '@/lib/finance/position';
 import { computeGoalMath, type GoalInput } from '@/lib/finance/goals';
@@ -43,13 +44,14 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
   const period: DateRange = { start: startOfMonth(today), end: endOfMonth(today) };
   const historyStart = startOfMonth(addMonths(today, -5));
 
-  const [accounts, categories, allTxns, goalRows, budgetBundle, manual] = await Promise.all([
+  const [accounts, categories, allTxns, goalRows, budgetBundle, manual, dismissed] = await Promise.all([
     repo.listAccounts(),
     repo.listCategories(),
     repo.listTransactions(),
     repo.listGoals(),
     repo.getActiveBudget(),
     repo.listManualSchedules(),
+    repo.listDismissedRecurring(),
   ]);
 
   // Manual schedules and detected ones are merged into a single list, so no downstream
@@ -58,10 +60,10 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
     allTxns, today, undefined, new Map(accounts.map((a) => [a.id, a.normalBalance])),
     new Map(categories.map((c) => [c.id, c.slug])),
   );
-  const series = [
-    ...manual.filter((m) => m.isActive).map((m) => manualScheduleToSeries(m, today)),
-    ...detected,
-  ];
+  // Yours win over detected ones with the same name; ones you said aren't recurring stay out.
+  const series = mergeRecurring(
+    manual.filter((m) => m.isActive).map((m) => manualScheduleToSeries(m, today)), detected, dismissed, normalizeMerchant,
+  );
 
   const position = computePosition({
     txns: allTxns, accounts, categories, series, today,

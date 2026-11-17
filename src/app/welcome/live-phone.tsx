@@ -39,7 +39,7 @@ export function LivePhone() {
         </div>
       </div>
       <figcaption className="flex items-center gap-4 text-sm text-[var(--text-subtle)]">
-        <span>The real app. Tap around.</span>
+        <span>Live demo with sample data</span>
         <button type="button" onClick={() => setKey((k) => k + 1)} className="font-semibold text-[var(--accent)] hover:underline">Start over</button>
         <a href="/app" target="_blank" rel="noopener" className="font-semibold text-[var(--accent)] hover:underline">Full screen</a>
       </figcaption>

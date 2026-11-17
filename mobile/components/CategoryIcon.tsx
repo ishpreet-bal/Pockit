@@ -1,5 +1,9 @@
 import { Text, View } from 'react-native';
+import { useEffect } from 'react';
 import Svg, { Circle } from 'react-native-svg';
+import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 import { Icon } from './Icon';
 import { useTint } from '@/theme/palette';
 import { font, useColors } from '@/theme/tokens';
@@ -73,13 +77,16 @@ export function CategoryRing({ name, used, size = 84 }: { name: string; used: nu
   const r = (size - stroke) / 2;
   const len = 2 * Math.PI * r;
   const v = Math.max(0, Math.min(1, used));
+  const grow = useSharedValue(0);
+  useEffect(() => { grow.value = withTiming(v, { duration: 800, easing: Easing.out(Easing.cubic) }); }, [v]);
+  const ring = useAnimatedProps(() => ({ strokeDasharray: `${len * grow.value} ${len}` }));
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={{ position: 'absolute' }}>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.bg} strokeWidth={stroke} fill="none" />
         {v > 0 ? (
-          <Circle cx={size / 2} cy={size / 2} r={r} stroke={used > 1 ? c.negative : color} strokeWidth={stroke} fill="none"
-            strokeDasharray={`${len * v} ${len}`} strokeLinecap="round" transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+          <AnimatedCircle cx={size / 2} cy={size / 2} r={r} stroke={used > 1 ? c.negative : color} strokeWidth={stroke} fill="none"
+            animatedProps={ring} strokeLinecap="round" transform={`rotate(-90 ${size / 2} ${size / 2})`} />
         ) : null}
       </Svg>
       <CategoryIcon name={name} size={size - stroke * 2 - 10} />
@@ -88,10 +95,15 @@ export function CategoryRing({ name, used, size = 84 }: { name: string; used: nu
 }
 
 /** A donut of a few parts (largest first), with a gap between each. */
-export function Donut({ parts, size = 132, stroke = 22 }: { parts: { key: string; value: number; color: string }[]; size?: number; stroke?: number }) {
+export function Donut({ parts, size = 132, stroke = 22, bg }: { parts: { key: string; value: number; color: string }[]; size?: number; stroke?: number; bg?: string }) {
   const c = useColors();
   const r = (size - stroke) / 2;
   const len = 2 * Math.PI * r;
+  // A cover the colour of the card unwinds clockwise, so the ring fills in on arrival.
+  const reveal = useSharedValue(0);
+  const key = parts.map((p) => `${p.key}:${p.value}`).join('|');
+  useEffect(() => { reveal.value = 0; reveal.value = withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }); }, [key]);
+  const cover = useAnimatedProps(() => ({ strokeDashoffset: -len * reveal.value }));
   const total = parts.reduce((t, p) => t + Math.max(0, p.value), 0);
   let offset = 0;
   const gap = parts.length > 1 ? 3 : 0;
@@ -107,6 +119,8 @@ export function Donut({ parts, size = 132, stroke = 22 }: { parts: { key: string
         offset += seg;
         return el;
       }) : null}
+      <AnimatedCircle cx={size / 2} cy={size / 2} r={r} stroke={bg ?? c.surface} strokeWidth={stroke + 2} fill="none"
+        strokeDasharray={`${len} ${len}`} animatedProps={cover} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
     </Svg>
   );
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isRealDate } from '@/lib/http/ids';
 import { requireAuthApi } from '@/lib/auth/api';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { listShares } from '@/lib/data/cost-shares';
@@ -31,9 +32,11 @@ export async function GET(request: Request) {
   const month = MONTH.test(requested) ? requested : todayIn(ctx.user.timezone).slice(0, 7);
   const q = (params.get('q') ?? '').trim().toLowerCase();
   // Activity: any date range, a category, an account, a sort, and whether to show what's left out of budgets.
-  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  // A custom range is real dates, in order, and at most about three years, so one request stays light.
   const from = params.get('from'); const to = params.get('to');
-  const range = from && DAY.test(from) && to && DAY.test(to) && from <= to ? { start: from, end: to } : monthRange(month);
+  const okRange = from && to && isRealDate(from) && isRealDate(to) && from <= to
+    && Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`) <= 3 * 366 * 86_400_000;
+  const range = okRange ? { start: from, end: to } : monthRange(month);
   const categoryFilter = params.get('category');
   const accountFilter = params.get('account');
   const sort = params.get('sort') ?? 'newest';

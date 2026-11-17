@@ -61,7 +61,7 @@ export interface Summary {
   goals: {
     id: string; name: string; currentMinor: number; targetMinor: number; targetDate: string | null;
     monthlyMinor: number | null; achieved: boolean; status: 'done' | 'open' | 'behind' | 'on_track';
-    plannedMinor?: number | null; paused?: boolean; contributedThisMonthMinor?: number; projected?: string | null;
+    plannedMinor?: number | null; paused?: boolean; contributedThisMonthMinor?: number; projected?: string | null; neededMinor?: number | null;
   }[];
   invest: {
     totalValueMinor: number;

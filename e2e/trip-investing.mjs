@@ -135,6 +135,7 @@ try {
     await request.fulfill({ json: { places: [place(query === 'origin' ? 'Origin' : query === 'slow' ? 'Old destination' : 'Destination', query === 'origin' ? 43 : 44)] } });
   });
   await page.route('**/api/mobile/route?*', (request) => request.fulfill({ json: { route: { distanceKm: 100, durationMin: 60, points: [[43, -79.4], [44, -79.4]], source: 'osm' } } }));
+  await page.route('**/api/mobile/fuel-price?*', (request) => request.fulfill({ json: { price: { perLitre: 1.52, currency: 'CAD', fuel: 'regular', area: 'Toronto', period: '2026-09-01', frequency: 'monthly', source: 'Statistics Canada', sourceUrl: 'https://www150.statcan.gc.ca/' }, place: null } }));
   await page.getByText('Search for a place', { exact: true }).first().click();
   await page.getByRole('textbox', { name: 'From place' }).fill('origin');
   await page.getByText('Origin', { exact: true }).click();
@@ -148,6 +149,12 @@ try {
   check('clearing a place search discards the old response', await page.getByText('Old destination', { exact: true }).count() === 0);
   await destination.fill('destination');
   await page.getByText('Destination', { exact: true }).click();
+  await page.getByText(/Toronto average, September 2026 · Statistics Canada/).first().waitFor();
+  check('the official local pump price is shown with its source and month', true);
+  const avoided = page.waitForRequest((r) => r.url().includes('/api/mobile/route?') && new URL(r.url()).searchParams.get('tolls') === 'avoid');
+  await page.getByText('Avoid tolls', { exact: true }).click();
+  await avoided;
+  check('avoiding tolls asks for a toll-free route', true);
   await page.getByRole('textbox', { name: 'Gas price', exact: true }).fill('2');
   await page.getByText('CAD 15.00', { exact: true }).first().waitFor();
   check('manual consumption produces the expected trip cost', true);

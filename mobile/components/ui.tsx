@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import { radius, space, type, useColors, useIsDark, type Section } from '@/theme/tokens';
 import { soft } from '@/theme/palette';
 import { Icon } from './Icon';
+import { PockMark } from './Pock';
 import { useSession } from '@/lib/session';
 
 const SectionContext = createContext<Section>('home');
@@ -39,36 +40,54 @@ export function Screen({
   const scroll = useMemo<ScreenScroll>(() => ({
     scrollBy: (dy) => ref.current?.scrollTo({ y: Math.max(0, offset.current + dy), animated: true }),
   }), []);
+  const [scrolled, setScrolled] = useState(false);
   return (
     <SectionContext.Provider value={section}>
      <ScrollContext.Provider value={scroll}>
-      <ScrollView
-        ref={ref}
-        onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }}
-        scrollEventThrottle={32}
-        style={{ flex: 1, backgroundColor: c.bg }}
-        contentContainerStyle={{ paddingTop: insets.top + space.md, paddingBottom: 120, paddingHorizontal: space.xl }}
-        contentInsetAdjustmentBehavior="never"
-        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.section[section].accent} /> : undefined}
-      >
-        <View style={s.titleRow}>
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        {/* The header stays put while the page scrolls under it: back and actions are always one tap away. */}
+        <View style={[s.titleRow, { paddingTop: insets.top + space.md, paddingHorizontal: space.xl, paddingBottom: space.md, marginBottom: 0, backgroundColor: c.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: scrolled ? c.border : 'transparent', zIndex: 2 }]}>
           {back ? (
-            <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={{ flexDirection: 'row', alignItems: 'center', marginRight: space.md }}>
-              <Icon name="chevron.left" size={15} color={c.section[section].accent} />
+            <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back"
+              style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginRight: space.md, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+              <Icon name="chevron.left" size={16} color={c.text} />
             </Pressable>
           ) : null}
           <View style={{ flex: 1 }}>
             <Text style={[small ? type.headline : type.title2, { color: c.text }, small && { fontSize: 17 }]} accessibilityRole="header" numberOfLines={1}>{title}</Text>
-            {eyebrow ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]}>{eyebrow}</Text> : null}
+            {eyebrow ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]} numberOfLines={1}>{eyebrow}</Text> : null}
           </View>
           {right}
         </View>
-        {/* Every page eases in, so moving around feels like one continuous app. */}
-        <Animated.View entering={FadeInDown.duration(320)}>{children}</Animated.View>
-      </ScrollView>
-      {floating}
+        <ScrollView
+          ref={ref}
+          onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; const past = offset.current > 4; if (past !== scrolled) setScrolled(past); }}
+          scrollEventThrottle={32}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingTop: space.sm, paddingBottom: 120, paddingHorizontal: space.xl }}
+          contentInsetAdjustmentBehavior="never"
+          refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.section[section].accent} /> : undefined}
+        >
+          {/* Every page eases in, so moving around feels like one continuous app. */}
+          <Animated.View entering={FadeInDown.duration(320)}>{children}</Animated.View>
+        </ScrollView>
+        {floating}
+      </View>
      </ScrollContext.Provider>
     </SectionContext.Provider>
+  );
+}
+
+/** A progress bar that grows into place. */
+export function Bar({ value, color, height = 6, track }: { value: number; color: string; height?: number; track?: string }) {
+  const c = useColors();
+  const w = useSharedValue(0);
+  useEffect(() => { w.value = withTiming(Math.max(0, Math.min(1, value)), { duration: 650, easing: Easing.out(Easing.cubic) }); }, [value]);
+  const style = useAnimatedStyle(() => ({ width: `${w.value * 100}%` }));
+  return (
+    <View style={{ height, borderRadius: height / 2, backgroundColor: track ?? c.surface2, overflow: 'hidden' }}>
+      <Animated.View style={[{ height, borderRadius: height / 2, backgroundColor: color }, style]} />
+    </View>
   );
 }
 
@@ -354,7 +373,7 @@ export function HeaderActions() {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <Pressable onPress={() => router.push('/pock')} accessibilityRole="button" accessibilityLabel="Ask Pock" hitSlop={6}
         style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
-        <Icon name="bubble.left" size={18} color={c.text} />
+        <PockMark size={20} color={a.accent} />
       </Pressable>
       <Pressable onPress={() => router.push('/me')} accessibilityRole="button" accessibilityLabel="Profile and settings" hitSlop={6}
         style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.6 : 1 })}>

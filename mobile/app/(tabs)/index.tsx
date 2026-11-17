@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AddFab, HeaderActions, Loading, PreviewBadge, Screen, SegmentedPill, StaleNote } from '@/components/ui';
 import { GuestBanner, SampleDataBanner } from '@/components/GuestBanner';
@@ -65,10 +66,14 @@ export default function Home() {
       <TourTarget id="views" style={{ marginTop: space.sm, marginBottom: space.lg }}>
         <SegmentedPill options={VIEWS} value={view} onChange={(v) => { setView(v); if (v !== 'Activity') setCategory(null); }} />
       </TourTarget>
-      {!data ? <Loading error={error} />
-        : view === 'Overview' ? <Overview d={data} onSeeActivity={() => setView('Activity')} />
-        : view === 'Spending' ? <SpendingView d={data} onCategory={(id, name) => { setCategory({ id, name }); setView('Activity'); }} />
-        : <Activity initialCategory={category} />}
+      {!data ? <Loading error={error} /> : (
+        // Each view eases in when you switch to it.
+        <Animated.View key={view} entering={FadeIn.duration(260)}>
+          {view === 'Overview' ? <Overview d={data} onSeeActivity={() => setView('Activity')} />
+            : view === 'Spending' ? <SpendingView d={data} onCategory={(id, name) => { setCategory({ id, name }); setView('Activity'); }} />
+            : <Activity initialCategory={category} />}
+        </Animated.View>
+      )}
       <View style={{ height: space.xl }} />
     </Screen>
   );

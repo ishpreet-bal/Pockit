@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAuthApi } from '@/lib/auth/api';
+import { checkRateLimit } from '@/lib/auth/rate-limit';
 import { reverse, searchPlaces } from '@/lib/trip/routing';
 
 export const dynamic = 'force-dynamic';
@@ -8,6 +9,8 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
+  // Map lookups cost money per call: a generous cap per person stops a runaway loop or abuse.
+  if (!(await checkRateLimit(`places:${ctx.user.id}`, 120, 60 * 60)).allowed) return NextResponse.json({ error: 'Lots of searches in a short time. Try again in a few minutes.' }, { status: 429 });
   const p = new URL(request.url).searchParams;
   const q = p.get('q')?.trim().slice(0, 120);
   const lat = Number(p.get('lat')), lon = Number(p.get('lon'));

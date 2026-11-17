@@ -26,16 +26,16 @@ const body = async (page = p) => (await page.textContent('body')) ?? '';
 const EMAIL = `onboarding-${Date.now()}@example.com`;
 
 console.log('\nThe first screen');
-await p.goto(`${B}/`, { waitUntil: 'networkidle' });
+await p.goto(`${B}/`, { waitUntil: 'load' });
 ok('a stranger meets a welcome, not a password field', /\/welcome/.test(p.url()), p.url());
 const welcome = await body();
-ok('it welcomes', /Know what you\s*can spend/.test(welcome));
+ok('it says what Pockit does', /Know what you can spend this month/.test(welcome));
 ok('with one clear way in', /Get started/.test(welcome) && /already have an account/i.test(welcome));
-ok('and none of the application', !/Transactions/.test(welcome) && !/Budget/.test(welcome) && !/Investing/.test(welcome));
+ok('and none of the signed-in application', !/Sign out/.test(welcome) && !/Investing/.test(welcome));
 
 console.log('\nSigning up is a conversation');
 await p.click('a:has-text("Get started")');
-await p.waitForTimeout(900);
+await p.waitForSelector('#firstName', { timeout: 30_000 });
 ok('the first question is the easiest one', /what should we call you/i.test(await body()));
 ok('and it is the only field on screen', (await p.locator('input:visible').count()) === 1);
 

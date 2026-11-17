@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
+import { isUuid } from '@/lib/http/ids';
 import { and, eq, isNull } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
-import { transactions } from '@/lib/db/schema';
+import { transactions, transactionSplits } from '@/lib/db/schema';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { shareForTransaction } from '@/lib/data/cost-shares';
 import { minorFromDb, absMinor } from '@/lib/money';
@@ -17,6 +18,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const scope = { userId: ctx.user.id, workspaceId: ctx.workspace.id };
 
   const rows = await withUser(ctx.user.id, (tx) => tx.select().from(transactions)
@@ -26,7 +28,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!t) return NextResponse.json({ error: 'That transaction could not be found.' }, { status: 404 });
 
   const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
-  const [categories, accounts, share] = await Promise.all([repo.listCategories(), repo.listAccounts(), shareForTransaction(scope, id)]);
+  const [categories, accounts, share, parts] = await Promise.all([
+    repo.listCategories(), repo.listAccounts(), shareForTransaction(scope, id),
+    withUser(ctx.user.id, (tx) => tx.select({ categoryId: transactionSplits.categoryId, amountMinor: transactionSplits.amountMinor }).from(transactionSplits)
+      .where(and(eq(transactionSplits.transactionId, id), eq(transactionSplits.workspaceId, ctx.workspace.id))).orderBy(transactionSplits.sortOrder)),
+  ]);
   const cat = t.categoryId ? categories.find((c) => c.id === t.categoryId) : undefined;
   const magnitude = Number(absMinor(minorFromDb(t.baseAmountMinor as unknown as string)));
   const incoming = t.type === 'income' || t.type === 'refund' || (t.type === 'transfer' && Number(t.amountMinor) > 0);
@@ -43,6 +49,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     fromBank: Boolean(t.externalId),
     isRecurring: t.isRecurring,
     needsReview: t.needsReview,
+    /** Split across categories: each part's category and amount (positive). */
+    parts: parts.map((p) => ({ categoryId: p.categoryId, category: categories.find((c) => c.id === p.categoryId)?.name ?? null, amountMinor: Math.abs(Number(p.amountMinor)) })),
     /** Left out of spending and budgets (kept as a transfer). */
     excluded: t.type === 'transfer',
     canSplit: t.type === 'expense',

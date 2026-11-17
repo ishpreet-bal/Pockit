@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isRealDate, isUuid } from '@/lib/http/ids';
 import { z } from 'zod';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
@@ -13,9 +14,11 @@ const patchSchema = z.object({
   add: z.number().min(-100_000_000).max(100_000_000).refine((n) => n !== 0).optional(),
   name: z.string().trim().min(1).max(80).optional(),
   target: z.number().positive().max(100_000_000).optional(),
-  targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  targetDate: z.string().refine(isRealDate, 'Pick a real date.').nullable().optional(),
   /** What goes to this goal each month, in dollars (null clears it). Part of the monthly plan. */
   monthly: z.number().nonnegative().max(10_000_000).nullable().optional(),
+  /** With add: money you already had, so it isn't counted as this month's saving. */
+  alreadyHad: z.boolean().optional(),
   /** Pause a goal (it takes nothing from the plan) or start it again. */
   paused: z.boolean().optional(),
 });
@@ -34,6 +37,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'That could not be saved.' }, { status: 400 });
   const input = parsed.data;
@@ -45,7 +49,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     if (input.add !== undefined) {
       const amount = toMinor(input.add);
-      await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: id, occurredOn: today(), amountMinor: amount, source: 'manual' });
+      await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: id, occurredOn: today(), amountMinor: amount, source: input.alreadyHad ? 'opening' : 'manual' });
       await tx.update(goals).set({ currentMinor: sql`greatest(0, ${goals.currentMinor} + ${amount})`, updatedAt: new Date() }).where(where);
     }
     if (input.monthly !== undefined || input.paused !== undefined) {
@@ -81,6 +85,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const rows = await withUser(ctx.user.id, (tx) => tx.select({ id: goalContributions.id, date: goalContributions.occurredOn, amountMinor: goalContributions.amountMinor, source: goalContributions.source, note: goalContributions.note })
     .from(goalContributions).where(and(eq(goalContributions.goalId, id), eq(goalContributions.workspaceId, ctx.workspace.id)))
     .orderBy(desc(goalContributions.occurredOn), desc(goalContributions.createdAt)).limit(100));
@@ -91,6 +96,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const removed = await withUser(ctx.user.id, (tx) =>
     tx.delete(goals).where(and(eq(goals.id, id), eq(goals.workspaceId, ctx.workspace.id))).returning({ id: goals.id }),
   );

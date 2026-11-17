@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View, Platform } from 'react-na
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Button, Chip, ChipRow, Field, FormError, toMinor } from '@/components/form';
-import { Card, formatMoney, Loading, Screen, SectionHeader, useAccent } from '@/components/ui';
+import { Card, formatMoney, Loading, Screen, SectionHeader, SegmentedPill, useAccent } from '@/components/ui';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { DatePicker, todayIso } from '@/components/DatePicker';
 import { Icon } from '@/components/Icon';
@@ -67,6 +67,9 @@ function PlanBody({ d }: { d: Summary }) {
   const debt = plan?.debtMinor ?? 0;
   const budgets = plan?.budgetsMinor ?? 0;
   const free = income - bills - debt - budgets - savings;
+  const [which, setWhich] = useState<'This month' | 'Next month'>('This month');
+  const nextCards = cardsNextMonth(d);
+  const shown = which === 'Next month' ? free - nextCards : free;
   // What "available now" would become: more saving this month takes more off.
   const savingsLeftNow = goals.reduce((t, g) => t + (paused.has(g.id) ? 0 : Math.max(0, (draft[g.id] ?? 0) - Math.max(0, g.contributedThisMonthMinor ?? 0))), 0);
   const availableNow = al ? al.availableMinor + al.savingsLeftMinor - savingsLeftNow : d.home.safeToSpendMinor;
@@ -125,19 +128,19 @@ function PlanBody({ d }: { d: Summary }) {
                   </Text>
                   <Icon name="chevron.right" size={11} color={c.textSubtle} />
                 </Pressable>
-                {open === l.key ? <Text style={[type.footnote, { color: c.textMuted, paddingLeft: 18, paddingBottom: 10, lineHeight: 18 }]}>{EXPLAIN[l.key]}</Text> : null}
+                {open === l.key ? <LineDetail k={l.key} d={d} draft={draft} paused={paused} onAccounts={() => setAccountsOpen(true)} /> : null}
               </View>
             );
           })}
         </View>
-        <Pressable onPress={() => setAccountsOpen(true)} accessibilityRole="button" style={{ marginTop: 10 }}>
-          <Text style={{ fontFamily: font.semibold, fontSize: 14, color: a.accent }}>Choose which accounts count ›</Text>
-        </Pressable>
+        <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>Tap a line to see what’s in it and change it.</Text>
       </Card>
       <Breakdown d={d} open={accountsOpen} onClose={() => setAccountsOpen(false)} />
 
       {/* ---------- Each month ---------- */}
-      <SectionHeader title="Each month" />
+      <View style={{ marginTop: space.xl, marginBottom: space.sm }}>
+        <SegmentedPill options={['This month', 'Next month'] as const} value={which} onChange={setWhich} />
+      </View>
       <Card style={{ paddingVertical: 18 }}>
         {income > 0 ? (
           <>
@@ -159,10 +162,12 @@ function PlanBody({ d }: { d: Summary }) {
         {debt ? <PlanRow label="Debt payments" value={debt} sign="−" onPress={() => router.push('/bills')} /> : null}
         <PlanRow label="Budgets" value={budgets} sign="−" onPress={() => router.push('/budget')} detail={budgets ? 'Groceries, eating out and the rest' : 'Set amounts per category'} />
         <PlanRow label="Savings & goals" value={savings} sign="−" detail={`${goals.filter((g) => !paused.has(g.id) && (draft[g.id] ?? 0) > 0).length} goals`} />
+        {which === 'Next month' && nextCards ? <PlanRow label="Card purchases due next month" value={nextCards} sign="−" onPress={() => router.push('/bills')} detail="Bought since your last statement" /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, marginTop: 4, borderTopWidth: 1, borderTopColor: c.border }}>
-          <Text style={[type.bodyStrong, { color: c.text }]}>Free each month</Text>
-          <Text style={[type.bodyStrong, { color: free < 0 ? c.negative : c.positive, fontVariant: ['tabular-nums'] }]}>{free < 0 ? '−' : ''}{money(Math.abs(free))}</Text>
+          <Text style={[type.bodyStrong, { color: c.text }]}>{which === 'Next month' ? 'Free next month' : 'Free each month'}</Text>
+          <Text style={[type.bodyStrong, { color: shown < 0 ? c.negative : c.positive, fontVariant: ['tabular-nums'] }]}>{shown < 0 ? '−' : ''}{money(Math.abs(shown))}</Text>
         </View>
+        {which === 'Next month' ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 6, lineHeight: 18 }]}>Your plan for next month, less what you’ve already put on your cards that’s due then. Budget next month from this number.</Text> : null}
         {free < 0 && income ? <Text style={[type.footnote, { color: c.negative, marginTop: 6 }]}>The plan uses more than comes in. Lower a savings amount or a budget.</Text> : null}
       </Card>
 
@@ -276,5 +281,71 @@ function PayForm() {
       <FormError message={error} />
       <Button label="Add pay" accent={a.accent} loading={busy} disabled={!toMinor(pay) || !next} onPress={save} />
     </Card>
+  );
+}
+
+/** What's on the cards beyond this statement: bought since, and due on next month's bill. */
+function cardsNextMonth(d: Summary): number {
+  const parts = (d.home.parts ?? []).filter((p) => p.role === 'card');
+  return parts.reduce((t, p) => {
+    const due = d.home.cards?.find((x) => x.id === p.id);
+    const statement = due && !due.paid ? due.statementMinor ?? 0 : 0;
+    return t + Math.max(0, p.minor - statement);
+  }, 0);
+}
+
+/**
+ * What's in one line of the calculation, and where to change it. Money in your
+ * accounts → which accounts count; cards → each card's statement and what's on
+ * next month's bill; bills → the bills screen; savings → each goal; budgets → the
+ * budget.
+ */
+function LineDetail({ k, d, draft, paused, onAccounts }: { k: string; d: Summary; draft: Record<string, number>; paused: Set<string>; onAccounts: () => void }) {
+  const c = useColors();
+  const a = useAccent();
+  const link = (label: string, go: () => void) => (
+    <Pressable onPress={go} accessibilityRole="button" hitSlop={6} style={{ alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 12, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: a.soft }}>
+      <Text style={[type.label, { color: a.accent }]}>{label}</Text>
+    </Pressable>
+  );
+  const sub = (label: string, minor: number, key: string) => (
+    <View key={key} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
+      <Text style={[type.footnote, { color: c.textMuted, flex: 1 }]} numberOfLines={1}>{label}</Text>
+      <Text style={[type.footnote, { color: c.text, fontVariant: ['tabular-nums'] }]}>{money(minor)}</Text>
+    </View>
+  );
+  const parts = d.home.parts ?? [];
+  return (
+    <View style={{ paddingLeft: 18, paddingBottom: 12 }}>
+      <Text style={[type.footnote, { color: c.textMuted, lineHeight: 18 }]}>{EXPLAIN[k]}</Text>
+      {k === 'bank' ? <>{parts.filter((p) => p.role === 'spending').map((p) => sub(p.name, p.minor, p.id))}{link('Choose accounts', onAccounts)}</> : null}
+      {k === 'cards' ? (
+        <>
+          {parts.filter((p) => p.role === 'card').map((p) => {
+            const due = d.home.cards?.find((x) => x.id === p.id);
+            const statement = due && !due.paid ? due.statementMinor : null;
+            return (
+              <View key={p.id} style={{ paddingVertical: 4 }}>
+                {sub(p.name, p.minor, `${p.id}-t`)}
+                {statement !== null && statement !== undefined ? (
+                  <Text style={[type.footnote, { color: c.textMuted, fontSize: 12 }]}>
+                    {money(statement)} statement due {due!.dueDate.slice(5)} · {money(Math.max(0, p.minor - statement))} for next month
+                  </Text>
+                ) : <Text style={[type.footnote, { color: c.textMuted, fontSize: 12 }]}>Includes new purchases</Text>}
+              </View>
+            );
+          })}
+          {link('Card due dates', () => router.push('/accounts'))}
+        </>
+      ) : null}
+      {k === 'bills' ? <>{d.home.upcoming.filter((u) => !d.allowance?.payday || u.date < d.allowance.payday).slice(0, 6).map((u, i) => sub(`${u.name} · ${u.date.slice(5)}`, u.amountMinor, `${u.name}${i}`))}{link('Bills & due dates', () => router.push('/bills'))}</> : null}
+      {k === 'savings' ? (
+        <>
+          {d.goals.filter((g) => !g.achieved && !paused.has(g.id) && (draft[g.id] ?? 0) > 0).map((g) => sub(g.name, Math.max(0, (draft[g.id] ?? 0) - Math.max(0, g.contributedThisMonthMinor ?? 0)), g.id))}
+          <Text style={[type.footnote, { color: c.textMuted, marginTop: 4 }]}>Change the amounts under “Split your savings” below.</Text>
+        </>
+      ) : null}
+      {k === 'planned' ? link('Change budgets', () => router.push('/budget')) : null}
+    </View>
   );
 }

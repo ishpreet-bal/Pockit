@@ -4,22 +4,15 @@ import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth/session';
 import { PockMark } from '@/components/brand/pock-mark';
 import { LivePhone } from './live-phone';
-import { CountUp, Reveal, Sequence, Tilt } from './motion';
-import { MeetPock } from './meet-pock';
 import { TabTour } from './tab-tour';
 
 export const metadata: Metadata = {
-  title: 'Pockit: know what you can spend',
-  description: 'Pockit counts your bills, your pay and your plans, and gives you one honest number: what you can spend today. Free to start, no account needed to look around.',
+  title: 'Pockit: budgeting app',
+  description: 'Pockit is a budgeting app that tracks your bills, subscriptions, goals and shared expenses, and shows what you have left to spend this month.',
 };
 export const dynamic = 'force-dynamic';
 
-/**
- * The website for anyone not signed in. Its centrepiece is the real app running in
- * a phone (the same build as the iPhone app, from /app), so what people see here is
- * what they get. Everything else answers the questions a careful person asks before
- * trusting an app with their money.
- */
+/** The website for anyone not signed in: what Pockit does, the real app to try, and the details people check before signing up. */
 export default async function WelcomePage() {
   let user: Awaited<ReturnType<typeof getSessionUser>>;
   try {
@@ -36,44 +29,37 @@ export default async function WelcomePage() {
     <div className="min-h-[100svh] overflow-x-hidden">
       <Nav guest={guest} />
       <Hero guest={guest} />
-      <OneNumber />
-      <MeetPockSection />
-      <Tour />
+      <Screens />
       <Features />
-      <HowItWorks />
-      <Safety />
+      <Security />
       <Faq />
-      <FinalCall />
       <Footer />
     </div>
   );
 }
 
 const wrap = 'mx-auto w-full max-w-6xl px-4 sm:px-6';
-const primary = 'pk-press inline-flex h-12 items-center justify-center rounded-[14px] bg-[var(--accent-fill)] px-6 text-base font-semibold text-[var(--accent-fill-fg)] transition-opacity hover:opacity-90';
-const secondary = 'pk-press inline-flex h-12 items-center justify-center rounded-[14px] border border-[var(--border-strong)] bg-[var(--surface)] px-6 text-base font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]';
-const eyebrow = 'text-xs font-semibold uppercase tracking-[0.14em] text-[var(--accent)]';
-const h2 = 'pk-display text-[2rem] leading-[1.1] tracking-[-0.02em] sm:text-[2.6rem]';
+const primary = 'pk-press inline-flex h-11 items-center justify-center rounded-[12px] bg-[var(--accent-fill)] px-5 text-[15px] font-semibold text-[var(--accent-fill-fg)] transition-opacity hover:opacity-90';
+const secondary = 'pk-press inline-flex h-11 items-center justify-center rounded-[12px] border border-[var(--border-strong)] bg-[var(--surface)] px-5 text-[15px] font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]';
+const h2 = 'text-[1.75rem] font-bold leading-tight tracking-[-0.02em] sm:text-[2rem]';
 
 function Nav({ guest }: { guest: boolean }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_90%,transparent)] backdrop-blur">
       <div className={`${wrap} flex h-16 items-center gap-6`}>
         <Link href="/welcome" className="flex items-center gap-2" aria-label="Pockit home">
           <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)]"><PockMark className="h-5 w-5" /></span>
-          <span className="font-[family-name:var(--font-display)] text-xl">Pockit</span>
+          <span className="text-lg font-bold">Pockit</span>
         </Link>
         <nav className="ml-auto hidden items-center gap-6 text-sm text-[var(--text-muted)] md:flex">
-          <a href="#pock" className="hover:text-[var(--text)]">Meet Pock</a>
-          <a href="#tour" className="hover:text-[var(--text)]">The app</a>
+          <a href="#app" className="hover:text-[var(--text)]">App</a>
           <a href="#features" className="hover:text-[var(--text)]">Features</a>
-          <a href="#how" className="hover:text-[var(--text)]">How it works</a>
-          <a href="#safety" className="hover:text-[var(--text)]">Your data</a>
-          <a href="#faq" className="hover:text-[var(--text)]">Questions</a>
+          <a href="#security" className="hover:text-[var(--text)]">Security</a>
+          <a href="#faq" className="hover:text-[var(--text)]">FAQ</a>
         </nav>
         <div className="ml-auto flex items-center gap-3 md:ml-0">
           {guest ? (
-            <Link href="/overview" className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent-fill)] px-4 text-sm font-semibold text-[var(--accent-fill-fg)] hover:opacity-90">Back to looking around</Link>
+            <Link href="/overview" className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent-fill)] px-4 text-sm font-semibold text-[var(--accent-fill-fg)] hover:opacity-90">Back to the demo</Link>
           ) : (
             <>
               <Link href="/sign-in" className="text-sm font-semibold text-[var(--text)] hover:text-[var(--accent)]">Sign in</Link>
@@ -88,226 +74,126 @@ function Nav({ guest }: { guest: boolean }) {
 
 function Hero({ guest }: { guest: boolean }) {
   return (
-    <section className={`${wrap} grid items-center gap-12 pb-16 pt-12 md:grid-cols-[1.1fr_1fr] md:pt-20`}>
-      <div className="pk-assemble flex flex-col">
-        <p className={eyebrow}>For you, your family, and your friends</p>
-        <h1 className="mt-4 font-[family-name:var(--font-display)] text-[2.9rem] leading-[1.02] tracking-[-0.03em] sm:text-[4rem]">
-          Know what you<br />can spend.
+    <section className={`${wrap} grid items-center gap-12 pb-16 pt-12 md:grid-cols-[1.1fr_1fr] md:pt-16`}>
+      <div className="flex flex-col">
+        <h1 className="text-[2.5rem] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[3.25rem]">
+          Know what you can spend this month.
         </h1>
-        <p className="mt-5 max-w-xl text-lg leading-relaxed text-[var(--text-muted)]">
-          Pockit counts your bills, your pay and your plans, and gives you one honest number every morning: what’s
-          actually yours to spend today. Your bank fills it in. You stay in charge.
+        <p className="mt-5 max-w-lg text-lg text-[var(--text-muted)]">
+          Pockit tracks your bills, card payments, savings goals and budgets, and shows what&rsquo;s left to spend.
         </p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <Link href="/sign-up" className={primary}>Get started, free</Link>
-          <Link href={guest ? '/overview' : '/demo'} className={secondary}>{guest ? 'Back to looking around' : 'Look around first'}</Link>
+          <Link href="/sign-up" className={primary}>Get started</Link>
+          <Link href={guest ? '/overview' : '/demo'} className={secondary}>{guest ? 'Back to the demo' : 'Try the demo'}</Link>
         </div>
-        <p className="mt-4 text-sm text-[var(--text-subtle)]">No account needed to look around. Read-only bank access. Delete everything any time.</p>
-        <Link href="/sign-in" className="mt-6 w-fit text-sm font-semibold text-[var(--accent)] hover:underline">I already have an account →</Link>
+        <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[var(--text-muted)]">
+          <li>Free to use</li>
+          <li>iPhone and web</li>
+          <li>Banks in Canada and the US</li>
+        </ul>
+        <Link href="/sign-in" className="mt-6 w-fit text-sm font-semibold text-[var(--accent)] hover:underline">I already have an account</Link>
       </div>
-      <div className="flex justify-center md:justify-end">
-        <Tilt><div><div className="pk-float"><LivePhone /></div></div></Tilt>
-      </div>
-    </section>
-  );
-}
-
-function OneNumber() {
-  const rows: [string, string, string][] = [
-    ['Today', 'You are here', '$2,198'],
-    ['Thu', 'Toronto Hydro', '−104.97'],
-    ['Sat', 'Netflix', '−16.49'],
-    ['Mon', 'Payday', '+2,315.00'],
-  ];
-  return (
-    <section className="border-y border-[var(--border)] bg-[var(--surface)]">
-      <div className={`${wrap} grid items-center gap-12 py-20 md:grid-cols-2`}>
-        <Reveal>
-          <p className={eyebrow}>The one number</p>
-          <h2 className={`mt-3 ${h2}`}>Not your balance. What’s left after what’s coming.</h2>
-          <p className="mt-5 text-lg leading-relaxed text-[var(--text-muted)]">
-            A balance says $2,840. It doesn’t say rent is Thursday or that the Visa is $642. Pockit takes your everyday
-            money, subtracts what you owe on cards and the bills due before payday, and tells you what’s safe, per day,
-            until money comes in.
-          </p>
-        </Reveal>
-        <Reveal delay={120} className="rounded-[24px] border border-[var(--border)] bg-[var(--bg)] p-6 shadow-[var(--shadow-md)] sm:p-8">
-          <p className="font-[family-name:var(--font-display)] text-5xl text-[var(--accent)]"><CountUp to={1796} /></p>
-          <p className="mt-1 text-[var(--text-muted)]">safe to spend · 6 days to payday · $299/day</p>
-          <Sequence className="mt-6 space-y-4">
-            {rows.map(([when, what, amount], i) => (
-              <li key={what} className="flex items-center gap-4">
-                <span className="w-12 text-sm text-[var(--text-subtle)]">{when}</span>
-                <span className={`pk-dot h-3 w-3 shrink-0 rounded-full ${i === 0 ? 'bg-[var(--accent)]' : 'border-2 border-[var(--accent)]'}`} />
-                <span className="flex-1">{what}</span>
-                <span className={`tabular-nums ${amount.startsWith('+') ? 'text-[var(--positive)]' : amount.startsWith('−') ? 'text-[var(--negative)]' : ''}`}>{amount}</span>
-              </li>
-            ))}
-          </Sequence>
-        </Reveal>
+      <div className="flex flex-col items-center md:items-end">
+        <LivePhone />
       </div>
     </section>
   );
 }
 
-function MeetPockSection() {
+function Screens() {
   return (
-    <section id="pock" className={`${wrap} scroll-mt-20 pt-20`}>
-      <Reveal className="text-center">
-        <p className={eyebrow}>Meet Pock</p>
-        <h2 className={`mx-auto mt-3 max-w-2xl ${h2}`}>Tell it what happened. It takes care of the rest.</h2>
-        <p className="mx-auto mt-4 max-w-xl text-lg leading-relaxed text-[var(--text-muted)]">
-          Pock knows your bills, your budget and your goals. Say what you spent or what you want, and it gets it ready for one tap. It never changes anything without you.
-        </p>
-      </Reveal>
-      <Reveal delay={120} className="mx-auto mt-10 max-w-5xl"><MeetPock /></Reveal>
+    <section id="app" className="scroll-mt-20 border-y border-[var(--border)] bg-[var(--surface)]">
+      <div className={`${wrap} py-16`}>
+        <h2 className={h2}>The app</h2>
+        <p className="mt-2 text-[var(--text-muted)]">Home (with Overview, Spending and Activity), Goals and Together.</p>
+        <div className="mt-10"><TabTour /></div>
+      </div>
     </section>
   );
 }
 
-function Tour() {
-  return (
-    <section id="tour" className={`${wrap} scroll-mt-20 py-20`}>
-      <Reveal>
-        <p className={eyebrow}>The app</p>
-        <h2 className={`mt-3 max-w-2xl ${h2}`}>Five tabs. Everything a household needs.</h2>
-      </Reveal>
-      <Reveal delay={120} className="mt-10"><TabTour /></Reveal>
-    </section>
-  );
-}
-
-// Four columns: two wide, four narrow, two wide, so every row is full.
-const FEATURES: { title: string; body: string; big?: boolean; hue: 'coral' | 'sky' | 'leaf' | 'violet' | 'gold' }[] = [
-  { title: 'Your bank, read-only', body: 'Connect through Plaid and your accounts, balances and transactions arrive on their own, sorted into categories. Pockit can see, never move, your money.', big: true, hue: 'sky' },
-  { title: 'Split with friends', body: 'Dinner for four on your card? Only your part counts. Pockit keeps who owes who, both ways, and knows an e-Transfer back isn’t income.', big: true, hue: 'violet' },
-  { title: 'Bills, cards and payday', body: 'A countdown to payday with every bill on the way, and a reminder before each credit card is due.', hue: 'coral' },
-  { title: 'A budget that writes itself', body: 'Answer a few questions when you sign up and your first budget is ready.', hue: 'leaf' },
-  { title: 'Goals', body: 'Emergency fund, a trip, a car. See how far along you are and what it takes per payday.', hue: 'gold' },
-  { title: 'Ask Pock', body: 'Questions about your own numbers, answered plainly. Tell it what you spent and it gets it ready for one tap.', hue: 'violet' },
-  { title: 'Budget together', body: 'A shared space for a partner or roommates for the money you share, while your own money stays your own.', big: true, hue: 'coral' },
-  { title: 'Plan a trip', body: 'Pick your real car, from every model sold since 1984, and see what the gas will cost before you leave the driveway.', big: true, hue: 'sky' },
+const FEATURES: [string, string][] = [
+  ['Available to spend', 'Your balance minus card payments, upcoming bills, savings and unspent budgets. Tap any line to see what\u2019s in it.'],
+  ['Bills and subscriptions', 'Found from your bank or added yourself, with due dates for the next 30 days and credit card due dates.'],
+  ['Budgets', 'A monthly amount per category, with this month\u2019s spending against it.'],
+  ['Savings goals', 'Set a monthly amount for each goal and see when you\u2019ll reach it.'],
+  ['Next month', 'Card purchases that land on next month\u2019s statement are planned for next month.'],
+  ['Split expenses', 'Split a purchase with friends and keep track of who owes who.'],
+  ['Shared budgets', 'A separate space for money you share with a partner or roommates.'],
+  ['Trip costs', 'Gas cost for a drive or commute, using your car, the route and local fuel prices.'],
+  ['Pock', 'Ask questions about your own money, or tell it what you spent. Nothing changes until you confirm.'],
 ];
 
 function Features() {
   return (
-    <section id="features" className={`${wrap} scroll-mt-20 py-20`}>
-      <Reveal>
-        <p className={eyebrow}>What’s inside</p>
-        <h2 className={`mt-3 max-w-2xl ${h2}`}>Everything a household’s money needs. Nothing it doesn’t.</h2>
-      </Reveal>
-      <Reveal className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {FEATURES.map((f) => (
-          <article key={f.title} data-stagger className={`pk-lift pk-hue-${f.hue} rounded-[20px] border border-[var(--border)] bg-[var(--surface)] p-6 ${f.big ? 'lg:col-span-2' : ''}`}>
-            <span className="pk-nod grid h-9 w-9 place-items-center rounded-[10px]" style={{ background: 'var(--hue-soft)', color: 'var(--hue)' }}><PockMark className="h-5 w-5" /></span>
-            <h3 className="mt-4 text-lg font-semibold">{f.title}</h3>
-            <p className="mt-2 leading-relaxed text-[var(--text-muted)]">{f.body}</p>
-          </article>
+    <section id="features" className={`${wrap} scroll-mt-20 py-16`}>
+      <h2 className={h2}>Features</h2>
+      <div className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+        {FEATURES.map(([title, body]) => (
+          <div key={title}>
+            <h3 className="font-semibold">{title}</h3>
+            <p className="mt-1 text-[15px] text-[var(--text-muted)]">{body}</p>
+          </div>
         ))}
-      </Reveal>
-    </section>
-  );
-}
-
-function HowItWorks() {
-  const steps: [string, string][] = [
-    ['Answer a few questions', 'What brings you here, who you’re budgeting for, when you’re paid and what your bills are. About two minutes.'],
-    ['Connect your bank, or don’t', 'Sign in to your bank on its own secure page through Plaid. Prefer typing things in? That works too.'],
-    ['Check one number', 'Open Pockit and see what you can spend today. Pock tells you when something needs a look.'],
-  ];
-  return (
-    <section id="how" className="scroll-mt-20 border-y border-[var(--border)] bg-[var(--surface)]">
-      <div className={`${wrap} py-20`}>
-        <Reveal>
-          <p className={eyebrow}>How it works</p>
-          <h2 className={`mt-3 ${h2}`}>Set up over a coffee.</h2>
-        </Reveal>
-        <Reveal as="ol" className="mt-10 grid gap-6 md:grid-cols-3">
-          {steps.map(([title, body], i) => (
-            <li key={title} data-stagger className="pk-lift rounded-[20px] border border-[var(--border)] bg-[var(--bg)] p-6">
-              <span className="font-[family-name:var(--font-display)] text-4xl text-[var(--accent)]">{i + 1}</span>
-              <h3 className="mt-3 text-lg font-semibold">{title}</h3>
-              <p className="mt-2 leading-relaxed text-[var(--text-muted)]">{body}</p>
-            </li>
-          ))}
-        </Reveal>
       </div>
     </section>
   );
 }
 
-function Safety() {
+function Security() {
   const points: [string, string][] = [
-    ['Your bank password never reaches us', 'You sign in on your bank’s page through Plaid. Pockit gets read-only access and can’t move money.'],
-    ['Locked down at the database', 'Every person’s records are walled off by the database itself, not just by our code. Bank access is encrypted and tied to your account.'],
-    ['AI only with your yes', 'Pock names the AI company and asks before anything is sent. Say no and it never is.'],
-    ['Leave whenever you like', 'Delete your account from Settings and everything goes, bank connections included.'],
-    ['We don’t sell your data', 'Not to advertisers, not to anyone. The privacy policy lists every company that touches your data and why.'],
+    ['Read-only bank access', 'Banks connect through Plaid. Pockit can read balances and transactions but can\u2019t move money, and never sees your bank password.'],
+    ['Data kept separate', 'Each account\u2019s data is isolated in the database itself, and bank access tokens are encrypted.'],
+    ['AI is opt-in', 'Pock and receipt scanning are off until you turn them on. Settings shows which AI provider is used.'],
+    ['Delete any time', 'Deleting your account removes your data and disconnects your banks.'],
+    ['No selling data', 'We don\u2019t sell or share your data with advertisers.'],
   ];
   return (
-    <section id="safety" className={`${wrap} scroll-mt-20 py-20`}>
-      <Reveal>
-        <p className={eyebrow}>Your data</p>
-        <h2 className={`mt-3 max-w-2xl ${h2}`}>Built like it’s our own money in there.</h2>
-      </Reveal>
-      <Reveal as="ul" className="mt-10 grid gap-x-10 gap-y-8 md:grid-cols-2">
-        {points.map(([title, body]) => (
-          <li key={title} data-stagger className="flex gap-4">
-            <span className="mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--positive-soft)] text-sm font-bold text-[var(--positive)]">✓</span>
-            <div>
-              <h3 className="font-semibold">{title}</h3>
-              <p className="mt-1 leading-relaxed text-[var(--text-muted)]">{body}</p>
+    <section id="security" className="scroll-mt-20 border-y border-[var(--border)] bg-[var(--surface)]">
+      <div className={`${wrap} py-16`}>
+        <h2 className={h2}>Security and privacy</h2>
+        <dl className="mt-8 grid gap-x-10 gap-y-6 md:grid-cols-2">
+          {points.map(([title, body]) => (
+            <div key={title}>
+              <dt className="font-semibold">{title}</dt>
+              <dd className="mt-1 text-[15px] text-[var(--text-muted)]">{body}</dd>
             </div>
-          </li>
-        ))}
-      </Reveal>
-      <Link href="/privacy" className="mt-8 inline-block text-sm font-semibold text-[var(--accent)] hover:underline">Read the privacy policy →</Link>
+          ))}
+        </dl>
+        <Link href="/privacy" className="mt-8 inline-block text-sm font-semibold text-[var(--accent)] hover:underline">Privacy policy</Link>
+      </div>
     </section>
   );
 }
 
 function Faq() {
   const qs: [string, string][] = [
-    ['Is it free?', 'Yes, to start and for everyday budgeting. You can look around without an account at all.'],
-    ['Do I have to connect my bank?', 'No. You can add purchases yourself, scan receipts, or import a statement. Connecting a bank just saves the typing.'],
-    ['Which banks work?', 'Most banks and credit unions in Canada and the US, through Plaid.'],
-    ['Can my partner or roommates use it with me?', 'Yes. Make a shared space for the money you share, and keep your own space for the rest.'],
-    ['What if a friend owes me money?', 'Split the purchase and Pockit counts only your part, then keeps track of who still owes you, and what you owe others.'],
-    ['Does Pockit give financial advice?', 'No. It shows you your own numbers clearly and helps you learn. Big decisions are yours.'],
+    ['How much does it cost?', 'Pockit is free to use. You can try the demo without an account.'],
+    ['Do I have to connect my bank?', 'No. You can add transactions yourself, scan receipts or import a statement.'],
+    ['Which banks are supported?', 'Most banks and credit unions in Canada and the US, through Plaid.'],
+    ['How is \u201cavailable to spend\u201d worked out?', 'Money in your spending accounts, minus what you owe on credit cards, bills due before payday, savings you still plan to set aside this month, and the unspent part of your budgets.'],
+    ['Can I use it with a partner or roommates?', 'Yes. Create a shared space for shared money. Your personal space stays private.'],
+    ['Is this financial advice?', 'No. Pockit shows your own numbers. Decisions are yours.'],
   ];
   return (
-    <section id="faq" className="scroll-mt-20 border-t border-[var(--border)] bg-[var(--surface)]">
-      <div className={`${wrap} grid gap-10 py-20 md:grid-cols-[1fr_1.6fr]`}>
-        <Reveal>
-          <p className={eyebrow}>Questions</p>
-          <h2 className={`mt-3 ${h2}`}>The fair ones.</h2>
-        </Reveal>
-        <Reveal delay={100} className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
-          {qs.map(([q, a]) => (
-            <details key={q} className="group py-5">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-semibold">
-                {q}
-                <span className="text-[var(--accent)] transition-transform group-open:rotate-45">+</span>
-              </summary>
-              <p className="mt-3 leading-relaxed text-[var(--text-muted)]">{a}</p>
-            </details>
-          ))}
-        </Reveal>
+    <section id="faq" className={`${wrap} scroll-mt-20 py-16`}>
+      <h2 className={h2}>FAQ</h2>
+      <div className="mt-6 max-w-3xl divide-y divide-[var(--border)] border-y border-[var(--border)]">
+        {qs.map(([q, a]) => (
+          <details key={q} className="group py-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold">
+              {q}
+              <span className="text-[var(--text-muted)] transition-transform group-open:rotate-45" aria-hidden>+</span>
+            </summary>
+            <p className="mt-2 text-[15px] text-[var(--text-muted)]">{a}</p>
+          </details>
+        ))}
+      </div>
+      <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+        <Link href="/sign-up" className={primary}>Get started</Link>
+        <Link href="/demo" className={secondary}>Try the demo</Link>
       </div>
     </section>
-  );
-}
-
-function FinalCall() {
-  return (
-    <Reveal as="section" className={`${wrap} py-24 text-center`}>
-      <span className="mx-auto grid h-16 w-16 place-items-center rounded-[18px] bg-[var(--accent-soft)] text-[var(--accent)]"><PockMark className="h-9 w-9" /></span>
-      <h2 className={`mx-auto mt-6 max-w-xl ${h2}`}>Know where you stand by tomorrow morning.</h2>
-      <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-        <Link href="/sign-up" className={primary}>Get started, free</Link>
-        <Link href="/demo" className={secondary}>Look around first</Link>
-      </div>
-    </Reveal>
   );
 }
 
@@ -315,7 +201,7 @@ function Footer() {
   return (
     <footer className="border-t border-[var(--border)]">
       <div className={`${wrap} flex flex-col gap-4 py-8 text-sm text-[var(--text-subtle)] sm:flex-row sm:items-center`}>
-        <span className="flex items-center gap-2"><PockMark className="h-4 w-4 text-[var(--accent)]" /> Pockit · made in Canada</span>
+        <span className="flex items-center gap-2"><PockMark className="h-4 w-4 text-[var(--accent)]" /> Pockit · Canada</span>
         <nav className="flex gap-5 sm:ml-auto">
           <Link href="/privacy" className="hover:text-[var(--text)]">Privacy</Link>
           <Link href="/terms" className="hover:text-[var(--text)]">Terms</Link>

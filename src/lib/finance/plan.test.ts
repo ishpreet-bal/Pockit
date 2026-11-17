@@ -72,6 +72,17 @@ describe('bills inside a budgeted category are not counted twice', () => {
   });
 });
 
+describe('a monthly bill is exactly one a month', () => {
+  it('$100 sent monthly with 35-day gaps is still $100, not $87', async () => {
+    const { lineMonthly } = await import('./plan');
+    expect(lineMonthly({ amountMinor: 100_00, intervalDays: 35, cadence: 'monthly' })).toBe(100_00);
+    expect(lineMonthly({ amountMinor: 100_00, intervalDays: 61, cadence: 'monthly' })).toBe(50_00); // every 2 months
+    expect(lineMonthly({ amountMinor: 25_00, intervalDays: 7, cadence: 'weekly' })).toBe(108_33);
+    expect(lineMonthly({ amountMinor: 120_00, intervalDays: 365, cadence: 'annual' })).toBe(10_00);
+    expect(lineMonthly({ amountMinor: 100_00, intervalDays: 10, cadence: 'custom' })).toBe(304_38);
+  });
+});
+
 describe('projected finish', () => {
   it('counts whole months at the monthly amount', () => {
     expect(projectedFinish('2026-11-17', 1_000_00, 300_00)).toBe('2027-03');

@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Card, formatMoney, friendlyDate, Shortcuts, useAccent } from '@/components/ui';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { Bar, Card, formatMoney, friendlyDate, Shortcuts, useAccent } from '@/components/ui';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { Icon } from '@/components/Icon';
 import { TourTarget } from '@/lib/tour';
@@ -50,10 +51,10 @@ export function Overview({ d, onSeeActivity }: { d: Summary; onSeeActivity: () =
       {!d.home.nextIncome && !PREVIEW ? <PlanPrompt /> : null}
       {d.bank?.available && !d.bank.connected && !PREVIEW && !guest ? <ConnectBankCard /> : !d.hasBalance && !PREVIEW ? <BalanceCard /> : null}
 
-      <ThisMonth d={d} />
-      <TourTarget id="upcoming"><ComingUp d={d} /></TourTarget>
-      <Recent d={d} onSeeAll={onSeeActivity} />
-      <Insights d={d} />
+      <Animated.View entering={FadeInDown.delay(80).duration(380)}><ThisMonth d={d} /></Animated.View>
+      <Animated.View entering={FadeInDown.delay(160).duration(380)}><TourTarget id="upcoming"><ComingUp d={d} /></TourTarget></Animated.View>
+      <Animated.View entering={FadeInDown.delay(240).duration(380)}><Recent d={d} onSeeAll={onSeeActivity} /></Animated.View>
+      <Animated.View entering={FadeInDown.delay(320).duration(380)}><Insights d={d} /></Animated.View>
     </View>
   );
 }
@@ -133,11 +134,7 @@ function ThisMonth({ d }: { d: Summary }) {
   if (!m) return null;
   const target = d.plan?.savingsMinor ?? 0;
   const max = Math.max(1, m.incomeMinor, m.spentMinor);
-  const bar = (minor: number, color: string) => (
-    <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, marginTop: 8 }}>
-      <View style={{ width: `${Math.min(100, (minor / max) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: color }} />
-    </View>
-  );
+  const bar = (minor: number, color: string) => <View style={{ marginTop: 8 }}><Bar value={minor / max} color={color} /></View>;
   const spentDelta = m.prevSpentMinor ? m.spentMinor - m.prevSpentMinor : null;
   return (
     <Card style={{ paddingVertical: 18 }}>
@@ -159,12 +156,12 @@ function ThisMonth({ d }: { d: Summary }) {
       ) : null}
       <Pressable onPress={() => router.navigate('/goals')} accessibilityRole="button" style={{ marginTop: 14, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={[type.footnote, { color: c.textMuted }]}>Saved toward goals</Text>
-          <Text style={[type.footnote, { color: c.text, fontFamily: font.semibold }]}>{money(m.savedMinor)}{target ? ` of ${money(target)}` : ''}</Text>
+          <Text style={[type.footnote, { color: c.textMuted }]}>Saving this month</Text>
+          <Text style={[type.footnote, { color: c.text, fontFamily: font.semibold }]}>
+            {!target ? `${money(m.savedMinor)} put in` : m.savedMinor >= target ? `${money(target)} planned · done ✓` : `${money(m.savedMinor)} put in · ${money(target - m.savedMinor)} to go`}
+          </Text>
         </View>
-        <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, marginTop: 8 }}>
-          <View style={{ width: `${target ? Math.min(100, (m.savedMinor / target) * 100) : 0}%`, height: 6, borderRadius: 3, backgroundColor: a.accent }} />
-        </View>
+        <View style={{ marginTop: 8 }}><Bar value={target ? m.savedMinor / target : 0} color={a.accent} /></View>
         {!target ? <Text style={[type.footnote, { color: a.accent, marginTop: 8, fontFamily: font.semibold }]}>Set a monthly savings amount ›</Text> : null}
       </Pressable>
     </Card>

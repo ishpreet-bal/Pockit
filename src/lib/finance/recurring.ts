@@ -439,3 +439,19 @@ export function meanBig(values: readonly bigint[]): bigint {
   if (values.length === 0) return 0n;
   return sumMinor(values) / BigInt(values.length);
 }
+
+/**
+ * One list of recurring lines from what the person told us and what we noticed:
+ *  - a manual schedule wins over a detected series with the same name (Spotify set
+ *    up by hand and Spotify found in the bank count once, not twice);
+ *  - names the person said aren't recurring ("Tim Hortons is not a bill") are left
+ *    out of detection, every time it would otherwise come back.
+ * Names compare loosely (case, punctuation, store numbers), via normalizeMerchant.
+ */
+export function mergeRecurring<M extends { name: string }>(
+  manual: readonly M[], detected: readonly DetectedSeries[], dismissed: readonly string[], key: (name: string) => string,
+): (M | DetectedSeries)[] {
+  const taken = new Set(manual.map((m) => key(m.name)));
+  const no = new Set(dismissed.map(key));
+  return [...manual, ...detected.filter((d) => !taken.has(key(d.name)) && !no.has(key(d.name)) && !no.has(key(d.merchantName)))];
+}

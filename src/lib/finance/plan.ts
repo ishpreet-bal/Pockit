@@ -23,6 +23,8 @@ export interface RecurringLine {
   amountMinor: number;
   /** Days between occurrences (7 weekly, 14 biweekly, ~30.4 monthly…). */
   intervalDays: number;
+  /** The named cadence when there is one: a monthly bill is exactly one a month, whatever the gaps were. */
+  cadence?: string;
   kind: 'income' | 'bill' | 'debt' | 'saving';
 }
 
@@ -51,6 +53,27 @@ export function perMonth(amountMinor: number, intervalDays: number): number {
   return Math.round(Math.abs(amountMinor) * (DAYS_PER_MONTH / intervalDays));
 }
 
+const PER_MONTH: Record<string, { perMonth: number; days: number }> = {
+  weekly: { perMonth: 52 / 12, days: 7 },
+  biweekly: { perMonth: 26 / 12, days: 14 },
+  semimonthly: { perMonth: 2, days: 15.2 },
+  monthly: { perMonth: 1, days: DAYS_PER_MONTH },
+  quarterly: { perMonth: 1 / 3, days: DAYS_PER_MONTH * 3 },
+  annual: { perMonth: 1 / 12, days: 365.25 },
+};
+
+/**
+ * A recurring amount as a monthly figure. A named cadence wins: $100 sent every
+ * month is $100 a month even when the gaps between payments were 28 or 35 days
+ * (which, divided out by the gap, used to show $87). "Every 2 months" still halves.
+ */
+export function lineMonthly(r: Pick<RecurringLine, 'amountMinor' | 'intervalDays' | 'cadence'>): number {
+  const c = r.cadence ? PER_MONTH[r.cadence] : undefined;
+  if (!c) return perMonth(r.amountMinor, r.intervalDays);
+  const every = r.intervalDays > 0 ? Math.max(1, Math.round(r.intervalDays / c.days)) : 1;
+  return Math.round((Math.abs(r.amountMinor) * c.perMonth) / every);
+}
+
 export interface MonthlyPlan {
   incomeMinor: number;
   billsMinor: number;
@@ -66,8 +89,8 @@ export interface MonthlyPlan {
 }
 
 export function monthlyPlan(input: { recurring: RecurringLine[]; budgets: BudgetLine[]; goals: GoalLine[] }): MonthlyPlan {
-  const income = input.recurring.filter((r) => r.kind === 'income').map((r) => ({ name: r.name, monthlyMinor: perMonth(r.amountMinor, r.intervalDays) }));
-  const bills = input.recurring.filter((r) => r.kind !== 'income').map((r) => ({ name: r.name, monthlyMinor: perMonth(r.amountMinor, r.intervalDays), kind: r.kind as 'bill' | 'debt' | 'saving' }));
+  const income = input.recurring.filter((r) => r.kind === 'income').map((r) => ({ name: r.name, monthlyMinor: lineMonthly(r) }));
+  const bills = input.recurring.filter((r) => r.kind !== 'income').map((r) => ({ name: r.name, monthlyMinor: lineMonthly(r), kind: r.kind as 'bill' | 'debt' | 'saving' }));
   const goals = input.goals.map((g) => ({ id: g.id, name: g.name, monthlyMinor: g.paused ? 0 : Math.max(0, g.monthlyMinor), paused: g.paused }));
   const sum = (xs: number[]) => xs.reduce((t, x) => t + x, 0);
   const incomeMinor = sum(income.map((i) => i.monthlyMinor));
