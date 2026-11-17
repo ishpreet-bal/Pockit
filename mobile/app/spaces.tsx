@@ -66,10 +66,6 @@ export default function Spaces() {
 
   return (
     <Screen section="more" title="Shared spaces" back>
-      <Text style={[type.body, { color: c.textMuted, lineHeight: 23 }]}>
-        Run a budget together. Everyone in a shared space sees the same bills, budget and purchases, and Pockit splits the spending evenly.
-      </Text>
-
       <SectionHeader title="Your spaces" />
       <Card>
         {data.spaces.map((s, i) => {
@@ -132,26 +128,26 @@ export default function Spaces() {
       ) : null}
 
       <SectionHeader title="Start a shared space" />
-      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+      <Card style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 6 }}>
         <TextInput value={newName} onChangeText={setNewName} placeholder="e.g. Apartment, Family" placeholderTextColor={c.textSubtle} maxLength={40} accessibilityLabel="Shared space name"
-          style={{ flex: 1, height: 46, borderBottomWidth: 1.5, borderBottomColor: c.border, fontFamily: font.regular, fontSize: 16, color: c.text }} />
+          style={{ flex: 1, height: 46, fontFamily: font.regular, fontSize: 16, color: c.text }} />
         <Pressable disabled={!newName.trim() || busy} onPress={() => void run(async () => {
           if (PREVIEW) return;
           const { id } = await createSpace(newName.trim()); setNewName('');
           await switchSpace(id); await refresh(); await load();
-        })} hitSlop={8}><Text style={[type.label, { color: newName.trim() ? c.section.home.accent : c.textSubtle }]}>Create</Text></Pressable>
-      </View>
+        })} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: newName.trim() ? c.section.home.accent : c.textSubtle }]}>Create</Text></Pressable>
+      </Card>
 
       <SectionHeader title="Join with a code" />
-      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+      <Card style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 6 }}>
         <TextInput value={code} onChangeText={(t) => setCode(t.toUpperCase())} placeholder="8-letter code" placeholderTextColor={c.textSubtle} autoCapitalize="characters" maxLength={12} accessibilityLabel="Invite code"
-          style={{ flex: 1, height: 46, borderBottomWidth: 1.5, borderBottomColor: c.border, fontFamily: font.medium, fontSize: 18, letterSpacing: 3, color: c.text }} />
+          style={{ flex: 1, height: 46, fontFamily: font.medium, fontSize: 18, letterSpacing: 3, color: c.text }} />
         <Pressable disabled={code.length < 6 || busy} onPress={() => void run(async () => {
           if (PREVIEW) return;
           const { id } = await joinSpace(code); setCode('');
           await switchSpace(id); await refresh(); await load();
-        })} hitSlop={8}><Text style={[type.label, { color: code.length >= 6 ? c.section.home.accent : c.textSubtle }]}>Join</Text></Pressable>
-      </View>
+        })} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: code.length >= 6 ? c.section.home.accent : c.textSubtle }]}>Join</Text></Pressable>
+      </Card>
       <FormError message={error} />
     </Screen>
   );

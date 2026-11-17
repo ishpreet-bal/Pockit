@@ -1,9 +1,9 @@
 import { TourTarget } from '@/lib/tour';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeInUp } from 'react-native-reanimated';
+import Animated, { FadeInUp, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { PockMark } from '@/components/Pock';
 import { Icon } from '@/components/Icon';
@@ -18,11 +18,16 @@ interface Action { id: string; kind: string; title: string; detail: string | nul
 interface Msg { role: 'user' | 'pock' | 'problem'; text: string; upgrade?: boolean; question?: string; reported?: boolean; actions?: Action[] }
 
 const STARTERS = [
-  'How much can I spend this week?',
-  'Where did most of my money go this month?',
-  'I just spent $14 at Tim Hortons',
-  'Keep my eating out under $200 a month',
+  'Can I afford to spend $200 this weekend?',
+  'How much did I spend on food this month?',
+  'What subscriptions am I paying for?',
+  'How can I save an extra $100 a month?',
+  'Why is my available spending lower this month?',
 ];
+
+// The conversation stays while the app is open, so leaving to check something and
+// coming back doesn't lose it. A new conversation starts with the pencil button.
+const kept: { messages: Msg[]; threadId?: string } = { messages: [] };
 
 /**
  * Ask Pock: a plain conversation about your own money. Answers come from the server,
@@ -38,9 +43,11 @@ export default function Pock({ embedded = false }: { embedded?: boolean }) {
   const params = useLocalSearchParams<{ goalId?: string; goalName?: string; mode?: string; q?: string }>();
   const learn = params.mode === 'learn';
   const anchor = params.goalId ? { kind: 'goal' as const, id: params.goalId, label: params.goalName } : undefined;
-  const [messages, setMessages] = useState<Msg[]>([]);
+  const [messages, setMessages] = useState<Msg[]>(learn || anchor ? [] : kept.messages);
   const [draft, setDraft] = useState('');
-  const [threadId, setThreadId] = useState<string | undefined>();
+  const [threadId, setThreadId] = useState<string | undefined>(learn || anchor ? undefined : kept.threadId);
+  useEffect(() => { if (!learn && !anchor) { kept.messages = messages; kept.threadId = threadId; } }, [messages, threadId, learn, anchor]);
+  useEffect(() => { if (messages.length) setTimeout(() => scroll.current?.scrollToEnd({ animated: false }), 60); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [thinking, setThinking] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const { me, refresh: refreshMe } = useSession();
@@ -165,7 +172,7 @@ export default function Pock({ embedded = false }: { embedded?: boolean }) {
               borderBottomRightRadius: m.role === 'user' ? 6 : 22, borderBottomLeftRadius: m.role === 'user' ? 22 : 6,
               backgroundColor: m.role === 'user' ? a.accent : m.role === 'problem' ? c.surface2 : c.surface,
             }}>
-              <Text style={[type.body, { color: m.role === 'user' ? onAccent : m.role === 'problem' ? c.textMuted : c.text, lineHeight: 22 }]}>{m.text}</Text>
+              {m.role === 'pock' ? <Rich text={m.text} color={c.text} /> : <Text style={[type.body, { color: m.role === 'user' ? onAccent : c.textMuted, lineHeight: 22 }]}>{m.text}</Text>}
               {m.role === 'pock' && !PREVIEW ? (
                 <Pressable onPress={() => void report(i)} disabled={m.reported} hitSlop={8} accessibilityRole="button" accessibilityLabel="Report this answer" style={{ marginTop: 6, alignSelf: 'flex-start' }}>
                   <Text style={[type.caption, { color: c.textSubtle }]}>{m.reported ? 'Reported. Thank you.' : 'Wrong or unhelpful? Report'}</Text>
@@ -181,9 +188,9 @@ export default function Pock({ embedded = false }: { embedded?: boolean }) {
           </Animated.View>
         ))}
         {thinking ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <ActivityIndicator color={a.accent} size="small" />
-            <Text style={[type.footnote, { color: c.textMuted }]}>Pock is looking at your numbers…</Text>
+          <View accessibilityLiveRegion="polite" accessibilityLabel="Pock is looking at your numbers" style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 22, borderBottomLeftRadius: 6, backgroundColor: c.surface }}>
+            <Dots color={a.accent} />
+            <Text style={[type.footnote, { color: c.textMuted }]}>Looking at your numbers</Text>
           </View>
         ) : null}
       </ScrollView>
@@ -259,3 +266,53 @@ function ActionCard({ action, onDo, onSkip }: { action: Action; onDo: () => void
   );
 }
 
+
+/** Three dots that rise in turn while Pock works. Still for reduced motion. */
+function Dots({ color }: { color: string }) {
+  return <View style={{ flexDirection: 'row', gap: 4 }}>{[0, 1, 2].map((i) => <Dot key={i} i={i} color={color} />)}</View>;
+}
+function Dot({ i, color }: { i: number; color: string }) {
+  const y = useSharedValue(0);
+  useEffect(() => { y.value = withDelay(i * 140, withRepeat(withSequence(withTiming(-4, { duration: 260 }), withTiming(0, { duration: 260 })), -1)); }, [i, y]);
+  const st = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  return <Animated.View style={[{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }, st]} />;
+}
+
+/**
+ * Pock's answers, lightly formatted: paragraphs, "- " or "• " lists, numbered lists
+ * and **bold**. Anything else shows as written.
+ */
+function Rich({ text, color }: { text: string; color: string }) {
+  const blocks = text.replace(/\r/g, '').split(/\n{2,}/);
+  const inline = (line: string, key: string) => {
+    const parts = line.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
+    return (
+      <Text key={key} style={[type.body, { color, lineHeight: 22 }]}>
+        {parts.map((p, i) => p.startsWith('**') && p.endsWith('**') ? <Text key={i} style={{ fontFamily: font.bold }}>{p.slice(2, -2)}</Text> : p)}
+      </Text>
+    );
+  };
+  return (
+    <View style={{ gap: 8 }}>
+      {blocks.map((b, bi) => {
+        const lines = b.split('\n').filter((l) => l.trim());
+        const isList = lines.length > 0 && lines.every((l) => /^\s*([-•*]|\d+[.)])\s+/.test(l));
+        if (!isList) return <View key={bi} style={{ gap: 2 }}>{lines.map((l, li) => inline(l.replace(/^#+\s*/, ''), `${bi}-${li}`))}</View>;
+        return (
+          <View key={bi} style={{ gap: 4 }}>
+            {lines.map((l, li) => {
+              const m = l.match(/^\s*([-•*]|\d+[.)])\s+(.*)$/)!;
+              const bullet = /\d/.test(m[1]!) ? m[1]! : '•';
+              return (
+                <View key={li} style={{ flexDirection: 'row', gap: 8 }}>
+                  <Text style={[type.body, { color, lineHeight: 22, minWidth: 14 }]}>{bullet}</Text>
+                  <View style={{ flex: 1 }}>{inline(m[2]!, `${bi}-${li}`)}</View>
+                </View>
+              );
+            })}
+          </View>
+        );
+      })}
+    </View>
+  );
+}

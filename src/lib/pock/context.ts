@@ -12,6 +12,8 @@ import { computeCashFlowBasis } from '@/lib/finance/goals';
 import { startOfMonth, addMonths } from '@/lib/finance/period';
 import type { LedgerCategory, LedgerTxn } from '@/lib/finance/types';
 import { inferKind, profileFor } from '@/lib/finance/goal-kinds';
+import { buildOverview } from '@/lib/finance/view/overview';
+import { cardsFrom, loadPlanInputs, planView } from '@/lib/finance/view/plan-view';
 
 /** The same three-month window every other feasibility statement in the app uses. */
 function threeMonths(today: string) {
@@ -31,7 +33,7 @@ function threeMonths(today: string) {
  */
 
 export type ContextSlice =
-  | 'cashflow' | 'goals' | 'spending' | 'recurring' | 'budget' | 'investments' | 'accounts';
+  | 'cashflow' | 'plan' | 'goals' | 'spending' | 'recurring' | 'budget' | 'investments' | 'accounts';
 
 /** Which slices does this question need? Cheap keyword routing, not a model call. */
 export function slicesFor(question: string, anchor?: PockAnchor | null): ContextSlice[] {
@@ -48,6 +50,8 @@ export function slicesFor(question: string, anchor?: PockAnchor | null): Context
     [/goal|saving|emergency fund|target|vacation|house|car fund|tuition/, 'goals'],
     [/spend|spent|spending|where.*money|category|most|expensive/, 'spending'],
     [/afford|available|spare|left over|cash ?flow|income|earn|salary|negative/, 'cashflow'],
+    // Anything about spending now, affording something, or next month: the same plan as Home.
+    [/afford|available|can i (spend|buy)|left to spend|this (week|weekend)|until payday|next month|why.*(lower|less|down)|save (more|an extra|another)|\$\s?\d/, 'plan'],
     [/recurring|bill|subscription|rent|repeat|monthly payment/, 'recurring'],
     [/budget|limit|over ?budget|allocat/, 'budget'],
     [/invest|stock|etf|crypto|portfolio|watchlist|holding|share/, 'investments'],
@@ -58,6 +62,7 @@ export function slicesFor(question: string, anchor?: PockAnchor | null): Context
   // Cash flow is the substrate for almost every money question, so an otherwise
   // unrouted question gets it rather than getting nothing.
   if (slices.size === 0) slices.add('cashflow');
+  if (slices.has('cashflow')) slices.add('plan');
   return [...slices];
 }
 
@@ -118,6 +123,27 @@ export async function buildUserContext(
     if (txns.length === 0) {
       lines.push('- There are NO transactions recorded, so these figures are all zero rather than small. Say that plainly rather than treating zero as a finding.');
     }
+  }
+
+  if (slices.includes('plan')) {
+    // Exactly what Home and Your plan show, line by line, so an answer never disagrees with the app.
+    const repoForPlan = new WorkspaceRepo(opts.userId, opts.workspaceId, opts.currency);
+    const d = await buildOverview(repoForPlan, opts.timezone, 'en-CA');
+    const inputs = await loadPlanInputs(opts.userId, opts.workspaceId, startOfMonth(opts.today));
+    const cards = cardsFrom(inputs.cardRows, d.today);
+    const v = planView(d, inputs.contribRows, inputs.cardRows, cards);
+    const m = (x: number) => formatMoney(BigInt(Math.round(x)), opts.currency);
+    lines.push(
+      `AVAILABLE TO SPEND RIGHT NOW (the number on the person's Home screen; an estimate${d.position.nextPayday ? `, until payday on ${d.position.nextPayday}` : ', for the rest of this month'}):`,
+      ...v.allow.lines.map((l) => `- ${l.label}: ${l.minor < 0 ? '−' : ''}${m(Math.abs(l.minor))}`),
+      'To judge "can I afford X", compare X with Available to spend, and say what it would leave.',
+      `MONTHLY PLAN: income ${m(v.plan.incomeMinor)}, bills ${m(v.plan.billsMinor)}, debt ${m(v.plan.debtMinor)}, budgets ${m(v.plan.budgetsMinor)}, savings ${m(v.plan.savingsMinor)}, free ${m(v.plan.freeMinor)}.`,
+      `NEXT MONTH (${v.nextMonth.month}, from what's scheduled): ${v.nextMonth.lines.map((l) => `${l.label} ${m(l.minor)}`).join(', ')}; free ${m(v.nextMonth.freeMinor)}.${v.nextMonth.missing.includes('payday') ? ' No payday is scheduled next month, so say the figure is incomplete.' : ''}`,
+    );
+    if (v.plan.budgetsMinor > 0) {
+      lines.push('BUDGETS this month (plan / spent): ' + v.budgetLines.map((b) => `${b.name} ${m(b.planMinor)} / ${m(b.spentMinor)}`).join('; '));
+    }
+    facts.plan = { availableMinor: v.allow.availableMinor, payday: d.position.nextPayday ?? null, freeMinor: v.plan.freeMinor, nextMonthFreeMinor: v.nextMonth.freeMinor };
   }
 
   if (slices.includes('goals')) {

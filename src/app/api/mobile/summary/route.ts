@@ -3,14 +3,14 @@ import { and, eq, isNull, ne } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
 import { accounts, bankConnections, goalContributions, holdings, transactions, watchlistItems } from '@/lib/db/schema';
-import { allowance, isCardPayment, lineMonthly, monthlyPlan, nextMonthPlan, projectedFinish, type GoalLine, type NextOccurrence, type RecurringLine } from '@/lib/finance/plan';
-import { upcomingOccurrences } from '@/lib/finance/recurring';
+import { projectedFinish } from '@/lib/finance/plan';
 import { inArray } from 'drizzle-orm';
 import { gte } from 'drizzle-orm';
 import { cardsDue } from '@/lib/finance/cards';
 import { plaidConfigured } from '@/lib/bank/plaid';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { buildOverview } from '@/lib/finance/view/overview';
+import { planView } from '@/lib/finance/view/plan-view';
 import { marketData, catalogEntry, type Quote } from '@/lib/market';
 import { totalHoldings, valueHolding } from '@/lib/investing/valuation';
 import { listShares } from '@/lib/data/cost-shares';
@@ -81,63 +81,9 @@ export async function GET() {
 
   const budget = d.budgetStatus;
 
-  /* ---- the monthly plan and the allowance built on it (src/lib/finance/plan.ts) ---- */
-  const contributed = new Map<string, number>();
-  for (const r of contribRows) contributed.set(r.goalId, (contributed.get(r.goalId) ?? 0) + Number(r.amountMinor));
-  const goalLines: GoalLine[] = d.goalRecords
-    .filter((g) => g.status === 'active' || g.status === 'paused')
-    .map((g) => ({
-      id: g.id, name: g.name, paused: g.status === 'paused',
-      monthlyMinor: g.monthlyContributionMinor === null ? 0 : Number(g.monthlyContributionMinor),
-      contributedThisMonthMinor: contributed.get(g.id) ?? 0,
-    }));
-  // A saving transfer shows up twice (out of chequing, into the TFSA): one line per name and kind.
-  const seen = new Map<string, (typeof d.series)[number]>();
-  for (const x of d.series.filter((y) => y.type !== 'transfer')) {
-    const key = `${x.name.toLowerCase()}|${x.kind}|${x.type}`;
-    const prev = seen.get(key);
-    if (!prev || x.intervalDays > prev.intervalDays) seen.set(key, x);
-  }
-  // Paying a credit card isn't new spending: the purchases on it already count.
-  const cardIds = new Set(cardRows.map((r) => r.id));
-  const notCardPayment = (x: { name: string; type: string; accountId: string | null }) => !(x.type === 'debt_payment' && (isCardPayment(x.name) || (x.accountId !== null && cardIds.has(x.accountId))));
-  const planSeries = [...seen.values()].filter(notCardPayment);
-  const recurring: RecurringLine[] = planSeries
-    .map((x) => ({
-      name: x.name, categoryId: x.categoryId, amountMinor: Math.abs(Number(x.amountMinor)), intervalDays: x.intervalDays, cadence: x.cadence,
-      kind: x.kind === 'income' ? 'income' : x.type === 'debt_payment' ? 'debt' : x.type === 'investment' ? 'saving' : 'bill',
-    }));
-  // Bills per category (and its parent), so a budget holding the rent isn't counted on top of the rent.
-  const parentOf = new Map(d.categories.map((cat) => [cat.id, cat.parentId]));
-  const covered = new Map<string, number>();
-  for (const r of recurring.filter((x) => x.kind === 'bill' && x.categoryId)) {
-    const m = lineMonthly(r);
-    for (const id of [r.categoryId!, parentOf.get(r.categoryId!) ?? null]) if (id) covered.set(id, (covered.get(id) ?? 0) + m);
-  }
-  const budgetLines = (budget?.lines ?? []).filter((l) => l.categoryId).map((l) => ({ categoryId: l.categoryId!, name: l.label, planMinor: Number(l.targetMinor), spentMinor: Number(l.spentMinor), coveredMinor: covered.get(l.categoryId!) ?? 0 }));
-  const plan = monthlyPlan({ recurring, budgets: budgetLines, goals: goalLines });
-  const spendingMoney = d.position.cashParts.filter((p) => p.role === 'spending').reduce((t, p) => t + Number(p.minor), 0);
-  const allow = allowance({
-    bankMinor: spendingMoney, cardsMinor: Number(d.position.cardsOwedMinor),
-    billsBeforePaydayMinor: Number(d.position.nextPayday ? d.position.dueBeforePaydayMinor : d.position.committedMinor),
-    goals: goalLines, budgets: budgetLines, payday: d.position.nextPayday ?? null,
-  });
-  // Next calendar month, from what's actually scheduled in it.
+  /* ---- the monthly plan, the allowance and next month: src/lib/finance/view/plan-view.ts ---- */
+  const { contributed, goalLines, plan, allow, nextMonth, cardIds } = planView(d, contribRows, cardRows, cards);
   const t0 = new Date(`${d.today.slice(0, 7)}-01T12:00:00Z`);
-  const nextStart = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
-  const nextEnd = new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() + 2, 0)).toISOString().slice(0, 10);
-  const kindOf = (x: { type: string; direction: string }): NextOccurrence['kind'] | null =>
-    // A saving transfer is one line whichever side of it was kept.
-    x.type === 'investment' ? 'saving' : x.direction === 'inflow' ? (x.type === 'income' ? 'income' : null) : x.type === 'debt_payment' ? 'debt' : x.type === 'transfer' ? null : 'bill';
-  const manualKeys = new Set(planSeries.filter((x) => x.key.startsWith('manual:')).map((x) => x.key));
-  const nextOccurrences: NextOccurrence[] = upcomingOccurrences(planSeries, nextStart, nextEnd)
-    .filter((o) => o.date >= nextStart && o.date <= nextEnd)
-    .flatMap((o) => { const k = kindOf(o); return k ? [{ name: o.name, date: o.date, amountMinor: Math.abs(Number(o.amountMinor)), kind: k, source: manualKeys.has(o.seriesKey) ? 'you' as const : 'bank' as const }] : []; });
-  const nextMonth = nextMonthPlan({
-    month: nextStart.slice(0, 7), occurrences: nextOccurrences, budgets: budgetLines, goals: goalLines,
-    cardPaymentsMinor: cards.filter((x) => x.dueDate >= nextStart && x.dueDate <= nextEnd).reduce((t, x) => t + (x.statementMinor ?? 0), 0),
-  });
-
   // Each card: what the bank says is owed, the statement, and the actual purchases since it.
   const statementFrom = new Map(cardRows.filter((r) => r.lastStatementDate).map((r) => [r.id, r.lastStatementDate!]));
   const cardTxns = cardRows.length ? await withUser(user.id, (tx) => tx.select({ accountId: transactions.accountId, date: transactions.postedDate, amountMinor: transactions.baseAmountMinor, type: transactions.type, name: transactions.description })

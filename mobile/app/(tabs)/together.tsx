@@ -1,17 +1,17 @@
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { router, useFocusEffect } from 'expo-router';
-import { Card, formatMoney, HeaderActions, Loading, Screen, SectionHeader } from '@/components/ui';
+import { Card, EmptyCard, formatMoney, HeaderActions, Loading, Screen, SectionHeader } from '@/components/ui';
 import { Press } from '@/components/Press';
 import { GuestBanner } from '@/components/GuestBanner';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
-import { listSpaces, switchSpace, type Space } from '@/lib/spaces';
+import { createSpace, inviteToSpace, joinSpace, listSpaces, switchSpace, type Space } from '@/lib/spaces';
 import { useSummary } from '@/lib/summary';
 import { TourTarget } from '@/lib/tour';
 import { soft, useToolTint } from '@/theme/palette';
-import { font, radius, space, type, useColors, useIsDark } from '@/theme/tokens';
+import { font, space, type, useColors, useIsDark } from '@/theme/tokens';
 
 interface Person { key: string; name: string; netMinor: number; owesYouMinor: number; youOweMinor: number; items: unknown[] }
 interface Friends { people: Person[]; owesYouMinor: number; youOweMinor: number }
@@ -57,9 +57,7 @@ export default function Together() {
 
   const shared = (spaces ?? []).filter((s) => s.kind === 'household');
   // Shared goals and budgets live in a shared space: switch into it, then open the screen.
-  const inShared = async (path: '/new-goal' | '/budget') => {
-    const sp = shared[0];
-    if (!sp) { router.push('/spaces'); return; }
+  const openIn = async (sp: Space, path: '/new-goal' | '/budget' | '/') => {
     if (!PREVIEW) { await switchSpace(sp.id); await refreshSummary(); }
     router.push(path);
   };
@@ -69,82 +67,55 @@ export default function Together() {
     <Screen section="spending" title="Together" onRefresh={load} refreshing={refreshing} right={<HeaderActions />}>
       <GuestBanner />
       {!friends ? <Loading error={error} /> : (
-        <View style={{ gap: space.lg }}>
+        <View style={{ gap: space.xl }}>
+          {/* Who owes who, at a glance */}
           <TourTarget id="together">
-            <Press onPress={() => router.push('/friends')} accessibilityRole="button" accessibilityLabel="Who owes who" depth={0.985}
-              style={{ backgroundColor: c.surface, borderRadius: 22, padding: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
-              <Text style={[type.eyebrow, { color: c.textMuted }]}>{net > 0 ? 'Coming back to you' : net < 0 ? 'You owe' : 'Balance with friends'}</Text>
-              <Text style={{ fontFamily: font.serifBold, fontSize: 34, color: net < 0 ? c.negative : c.text, fontVariant: ['tabular-nums'] }}>{formatMoney(Math.abs(net), { cents: false })}</Text>
-              <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.md }}>
-                <Pill label="Owed to you" value={friends.owesYouMinor} color={c.positive} />
-                <Pill label="You owe" value={friends.youOweMinor} color={friends.youOweMinor ? c.negative : c.textMuted} />
+            <Press onPress={() => router.push('/friends')} accessibilityRole="button" accessibilityLabel={`Balance with friends: ${net >= 0 ? 'coming back to you' : 'you owe'} ${formatMoney(Math.abs(net))}`} depth={0.985}
+              style={{ backgroundColor: c.surface, borderRadius: 22, padding: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
+              <Text style={[type.eyebrow, { color: c.textMuted }]}>{net > 0 ? 'Coming back to you' : net < 0 ? 'You owe overall' : 'All square'}</Text>
+              <Text style={{ fontFamily: font.serifBold, fontSize: 32, color: net < 0 ? c.negative : c.text, fontVariant: ['tabular-nums'] }}>{formatMoney(Math.abs(net), { cents: false })}</Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+                <Stat label="Owed to you" value={friends.owesYouMinor} color={c.positive} />
+                <Stat label="You owe" value={friends.youOweMinor} color={friends.youOweMinor ? c.negative : c.textMuted} />
               </View>
             </Press>
           </TourTarget>
 
-          <View style={{ gap: 10 }}>
-            {pairs([
-              { icon: 'list.bullet', label: 'Split a purchase', color: tool('purchases'), go: () => router.navigate({ pathname: '/', params: { view: 'activity' } }) },
-              { icon: 'arrow.uturn.left', label: 'I owe someone', color: tool('add'), go: () => router.push({ pathname: '/friends', params: { add: '1' } }) },
-              { icon: 'target', label: 'Shared goal', color: tool('budget'), go: () => void inShared('/new-goal') },
-              { icon: 'chart.bar', label: 'Shared budget', color: tool('bills'), go: () => void inShared('/budget') },
-              { icon: 'person.2', label: 'Invite someone', color: tool('friends'), go: () => router.push('/spaces') },
-              { icon: 'checkmark', label: 'Paid back', color: tool('trip'), go: () => router.push('/owed') },
-            ]).map((row, r) => (
-              <View key={r} style={{ flexDirection: 'row', gap: 10 }}>
-                {row.map((x) => (
-                  <Press key={x.label} onPress={x.go} accessibilityRole="button" depth={0.97}
-                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, minHeight: 60, borderRadius: 18, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
-                    <View style={{ width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: soft(x.color, dark) }}>
-                      <Icon name={x.icon} size={17} color={x.color} />
-                    </View>
-                    <Text style={[type.label, { color: c.text, flex: 1 }]} numberOfLines={2}>{x.label}</Text>
-                  </Press>
-                ))}
-              </View>
-            ))}
+          {/* Splitting with friends */}
+          <View style={{ gap: 8 }}>
+            <SectionHeader title="Split with friends" />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {[
+                { icon: 'list.bullet', label: 'Split a purchase', color: tool('purchases'), go: () => router.push('/split') },
+                { icon: 'arrow.uturn.left', label: 'I owe someone', color: tool('add'), go: () => router.push({ pathname: '/friends', params: { add: '1' } }) },
+                { icon: 'checkmark', label: 'Settle up', color: tool('trip'), go: () => router.push('/owed') },
+              ].map((x) => (
+                <Press key={x.label} onPress={x.go} accessibilityRole="button" accessibilityLabel={x.label} depth={0.97}
+                  style={{ flex: 1, alignItems: 'flex-start', gap: 10, padding: 12, minHeight: 96, borderRadius: 18, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
+                  <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: soft(x.color, dark) }}>
+                    <Icon name={x.icon} size={18} color={x.color} />
+                  </View>
+                  <Text style={[type.label, { color: c.text }]} numberOfLines={2}>{x.label}</Text>
+                </Press>
+              ))}
+            </View>
           </View>
 
-          <View style={{ gap: 6 }}>
-            <SectionHeader title="Shared spaces" action="Manage" onAction={() => router.push('/spaces')} />
-            {shared.length ? (
-              <Card>
-                {shared.map((sp, i) => (
-                  <Press key={sp.id} onPress={() => router.push('/spaces')} accessibilityRole="button" depth={0.985}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: i === shared.length - 1 ? 0 : StyleSheet.hairlineWidth, borderBottomColor: c.border }}>
-                    <Faces names={sp.members.map((m) => (m.you ? 'You' : m.name))} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{sp.name}</Text>
-                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>Shared budget, bills and goals · {sp.members.length} {sp.members.length === 1 ? 'person' : 'people'}</Text>
-                    </View>
-                    <Icon name="chevron.right" size={12} color={c.textSubtle} />
-                  </Press>
-                ))}
-              </Card>
-            ) : (
-              <Press onPress={() => router.push('/spaces')} accessibilityRole="button" depth={0.985}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 18, backgroundColor: a.soft }}>
-                <Icon name="house" size={20} color={a.accent} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[type.headline, { color: c.text }]}>Start a shared space</Text>
-                  <Text style={[type.footnote, { color: c.textMuted }]}>Budgets, bills and goals with a partner or roommates</Text>
-                </View>
-                <Icon name="chevron.right" size={12} color={c.textMuted} />
-              </Press>
-            )}
+          {/* Shared money: a space with a partner or roommates */}
+          <View style={{ gap: 8 }}>
+            <SectionHeader title="Shared money" action={shared.length ? 'Manage' : undefined} onAction={() => router.push('/spaces')} />
+            {shared.length ? shared.map((sp) => <SpaceCard key={sp.id} sp={sp} onOpen={(path) => void openIn(sp, path)} />)
+              : <StartSpace onDone={() => void load()} />}
           </View>
 
-          <View style={{ gap: 6 }}>
+          {/* People */}
+          <View style={{ gap: 8 }}>
             <SectionHeader title="People" action={friends.people.length ? 'See all' : undefined} onAction={() => router.push('/friends')} />
             {friends.people.length ? (
               <Card>
                 {friends.people.slice(0, 5).map((p, i, list) => <PersonRow key={p.key} p={p} last={i === list.length - 1} />)}
               </Card>
-            ) : (
-              <Card style={{ paddingVertical: 18 }}>
-                <Text style={[type.footnote, { color: c.textMuted }]}>No one yet. Open a purchase and tap Split.</Text>
-              </Card>
-            )}
+            ) : <EmptyCard title="No one yet" body="Split a purchase and the people you split with show up here." />}
           </View>
         </View>
       )}
@@ -152,13 +123,111 @@ export default function Together() {
   );
 }
 
-function Pill({ label, value, color }: { label: string; value: number; color: string }) {
+function Stat({ label, value, color }: { label: string; value: number; color: string }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: c.surface }}>
-      <Text style={[type.footnote, { color: c.textMuted }]}>{label}</Text>
-      <Text style={[type.footnote, { color, fontWeight: '700', fontVariant: ['tabular-nums'] }]}>{formatMoney(value, { cents: false })}</Text>
+    <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: c.bg }}>
+      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{label}</Text>
+      <Text style={[type.headline, { color, fontVariant: ['tabular-nums'] }]} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(value, { cents: false })}</Text>
     </View>
+  );
+}
+
+/** One shared space: who's in it, and its budget, goals and invite in one tap each. */
+function SpaceCard({ sp, onOpen }: { sp: Space; onOpen: (path: '/new-goal' | '/budget' | '/') => void }) {
+  const c = useColors();
+  const a = c.section.spending;
+  const [code, setCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const invite = async () => {
+    setBusy(true); setError(null);
+    try { setCode(PREVIEW ? 'GB9VNEJH' : (await inviteToSpace(sp.id)).code); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t make an invite code.'); }
+    finally { setBusy(false); }
+  };
+  const btn = (label: string, go: () => void) => (
+    <Pressable onPress={go} accessibilityRole="button" disabled={busy}
+      style={({ pressed }) => ({ flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.7 : 1 })}>
+      <Text style={[type.label, { color: a.accent }]} numberOfLines={1}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <Card style={{ paddingVertical: 16, gap: 12 }}>
+      <Pressable onPress={() => onOpen('/')} accessibilityRole="button" accessibilityHint="Opens this shared space" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Faces names={sp.members.map((m) => (m.you ? 'You' : m.name))} />
+        <View style={{ flex: 1 }}>
+          <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{sp.name}</Text>
+          <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{sp.members.map((m) => (m.you ? 'You' : m.name)).join(', ')}</Text>
+        </View>
+        <Icon name="chevron.right" size={12} color={c.textSubtle} />
+      </Pressable>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {btn('Budget', () => onOpen('/budget'))}
+        {btn('New goal', () => onOpen('/new-goal'))}
+        {btn('Invite', () => void invite())}
+      </View>
+      {code ? (
+        <View style={{ alignItems: 'center', paddingVertical: 10, borderRadius: 14, backgroundColor: c.bg }}>
+          <Text style={[type.footnote, { color: c.textMuted }]}>Invite code · works once, for 7 days</Text>
+          <Text selectable style={{ fontFamily: font.bold, fontSize: 26, letterSpacing: 5, color: c.text, marginTop: 2 }}>{code}</Text>
+          <Pressable onPress={() => void Share.share({ message: `Join "${sp.name}" on Pockit: open Together, tap Join with a code, and enter ${code}` })} hitSlop={8} accessibilityRole="button">
+            <Text style={[type.label, { color: a.accent, marginTop: 6 }]}>Share code</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {error ? <Text style={[type.footnote, { color: c.negative }]}>{error}</Text> : null}
+    </Card>
+  );
+}
+
+/** No shared space yet: start one, or join someone else's with their code. */
+function StartSpace({ onDone }: { onDone: () => void }) {
+  const c = useColors();
+  const a = c.section.spending;
+  const { refresh } = useSummary();
+  const [mode, setMode] = useState<'start' | 'join'>('start');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ok = mode === 'start' ? text.trim().length > 0 : text.trim().length >= 6;
+  const go = async () => {
+    if (!ok || busy) return;
+    setBusy(true); setError(null);
+    try {
+      if (!PREVIEW) {
+        const { id } = mode === 'start' ? await createSpace(text.trim()) : await joinSpace(text.trim().toUpperCase());
+        await switchSpace(id); await refresh();
+      }
+      setText(''); onDone();
+    } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t work. Try again.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Card style={{ paddingVertical: 16, gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft }}><Icon name="house" size={20} color={a.accent} /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={[type.headline, { color: c.text }]}>{mode === 'start' ? 'Share a budget' : 'Join a shared budget'}</Text>
+          <Text style={[type.footnote, { color: c.textMuted }]}>Bills, budget and goals with a partner or roommates</Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <TextInput value={text} onChangeText={(t) => setText(mode === 'join' ? t.toUpperCase() : t)} onSubmitEditing={() => void go()}
+          placeholder={mode === 'start' ? 'Name it, e.g. Apartment' : '8-letter code'} placeholderTextColor={c.textSubtle}
+          autoCapitalize={mode === 'join' ? 'characters' : 'words'} maxLength={mode === 'join' ? 12 : 40}
+          accessibilityLabel={mode === 'start' ? 'Shared space name' : 'Invite code'}
+          style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: c.bg, color: c.text, fontFamily: font.regular, fontSize: 16 }} />
+        <Pressable onPress={() => void go()} disabled={!ok || busy} accessibilityRole="button"
+          style={{ height: 44, flexShrink: 0, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: ok ? a.accent : c.surface2 }}>
+          <Text style={[type.label, { color: ok ? '#fff' : c.textSubtle }]}>{busy ? '…' : mode === 'start' ? 'Create' : 'Join'}</Text>
+        </Pressable>
+      </View>
+      <Pressable onPress={() => { setMode(mode === 'start' ? 'join' : 'start'); setText(''); setError(null); }} accessibilityRole="button" hitSlop={6}>
+        <Text style={[type.label, { color: a.accent }]}>{mode === 'start' ? 'Have a code? Join instead' : 'Start your own instead'}</Text>
+      </Pressable>
+      {error ? <Text style={[type.footnote, { color: c.negative }]}>{error}</Text> : null}
+    </Card>
   );
 }
 
@@ -195,11 +264,4 @@ function Faces({ names }: { names: string[] }) {
       ))}
     </View>
   );
-}
-
-/** Two to a row, so the buttons stay side by side on any width. */
-function pairs<T>(xs: T[]): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < xs.length; i += 2) out.push(xs.slice(i, i + 2));
-  return out;
 }

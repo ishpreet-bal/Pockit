@@ -50,7 +50,7 @@ const toChoice = (s: Share): SplitChoice => ({
  * purchase into your share plus what's owed back to you.
  */
 export default function Transaction() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, split: splitFirst } = useLocalSearchParams<{ id: string; split?: string }>();
   const c = useColors();
   const accent = c.section.spending;
   const { refresh } = useSummary();
@@ -68,7 +68,8 @@ export default function Transaction() {
     try {
       const next = await api<Detail>(`/api/mobile/transactions/${id}`);
       setD(next);
-      setOn(Boolean(next.share));
+      // Came here to split it: start with splitting turned on.
+      setOn(Boolean(next.share) || (splitFirst === '1' && next.canSplit));
       if (next.share) setChoice(toChoice(next.share));
       setError(null);
     } catch (e) { setError(e instanceof Error ? e.message : 'That transaction couldn’t be loaded.'); }
@@ -126,6 +127,17 @@ export default function Transaction() {
   }
 
   const incoming = d.amountMinor > 0;
+  const splitSection = d.canSplit ? (
+          <>
+            <SectionHeader title="Split with people" />
+            <Card>
+              <SplitEditor totalMinor={d.amountMinor} on={on} onToggle={(v) => { setOn(v); setSaved(null); }} value={choice} onChange={(v) => { setChoice(v); setSaved(null); }} accent={accent} />
+            </Card>
+            {saved ? <Text style={[type.footnote, { color: c.positive, marginTop: space.sm }]}>{saved}</Text> : null}
+            <FormError message={error} />
+            {dirty ? <View style={{ marginTop: space.md }}><Button label={on ? 'Save split' : 'Remove split'} accent={accent.accent} loading={busy} onPress={saveSplit} /></View> : null}
+          </>
+        ) : <FormError message={error} />;
   return (
     <Screen section="spending" title="Transaction" back>
       <Text style={[type.largeTitle, { color: incoming ? c.positive : c.text }]}>{formatMoney(d.amountMinor, { signed: incoming })}</Text>
@@ -138,6 +150,8 @@ export default function Transaction() {
           {d.share.label} · yours {formatMoney(d.share.mineMinor)}{d.share.owedMinor ? ` · ${formatMoney(d.share.owedMinor)} owed to you` : ''}
         </Text>
       ) : null}
+
+      {splitFirst === '1' ? splitSection : null}
 
       {d.categories.length ? (
         <>
@@ -161,17 +175,7 @@ export default function Transaction() {
 
       {d.categories.length && (d.type === 'expense' || d.type === 'income') ? <CategorySplit d={d} onSaved={load} /> : null}
 
-      {d.canSplit ? (
-        <>
-          <SectionHeader title="Split with people" />
-          <Card>
-            <SplitEditor totalMinor={d.amountMinor} on={on} onToggle={(v) => { setOn(v); setSaved(null); }} value={choice} onChange={(v) => { setChoice(v); setSaved(null); }} accent={accent} />
-          </Card>
-          {saved ? <Text style={[type.footnote, { color: c.positive, marginTop: space.sm }]}>{saved}</Text> : null}
-          <FormError message={error} />
-          {dirty ? <View style={{ marginTop: space.md }}><Button label={on ? 'Save split' : 'Remove split'} accent={accent.accent} loading={busy} onPress={saveSplit} /></View> : null}
-        </>
-      ) : <FormError message={error} />}
+      {splitFirst === '1' ? null : splitSection}
 
       {d.share && d.share.expectBack ? (
         <>
