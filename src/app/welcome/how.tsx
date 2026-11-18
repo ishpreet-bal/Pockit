@@ -145,8 +145,11 @@ function Layer({ p, i, children }: { p: MotionValue<number>; i: number; children
   const [s, e] = beat(i);
   const last = i === BEATS - 1;
   const first = i === 0;
-  const opacity = useTransform(p, [first ? -1 : s - 0.03, first ? -0.5 : s + 0.03, e - 0.03, e + 0.01], [first ? 1 : 0, 1, last ? 1 : 1, last ? 1 : 0]);
-  const y = useTransform(p, [first ? -1 : s - 0.03, first ? -0.5 : s + 0.03, e - 0.03, e + 0.01], [first ? 0 : 14, 0, 0, last ? 0 : -10]);
+  // One after the other, never on top of each other: the old illustration is gone
+  // (just before the boundary) before the new one starts (just after it).
+  const at = [first ? -1 : s + 0.004, first ? -0.5 : s + 0.03, last ? 2 : e - 0.03, last ? 3 : e - 0.004];
+  const opacity = useTransform(p, at, [first ? 1 : 0, 1, 1, last ? 1 : 0]);
+  const y = useTransform(p, at, [first ? 0 : 14, 0, 0, last ? 0 : -10]);
   return <motion.div aria-hidden className="absolute inset-0" style={{ opacity, y }}>{children}</motion.div>;
 }
 

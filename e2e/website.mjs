@@ -82,6 +82,14 @@ async function run(name, viewport, extra = {}) {
   await p.mouse.wheel(0, 500); await settle(p);
   const top2 = (await shown(card)).top;
   ok('the breakdown stays put while the steps scroll (sticky)', Math.abs(top1 - top2) < 3, `${top1} → ${top2}`);
+  // Resting anywhere in the walk-through, its illustrations never show on top of each other.
+  const span = await how.evaluate((el) => [scrollY + el.getBoundingClientRect().top - innerHeight, scrollY + el.getBoundingClientRect().bottom]);
+  let most = 0;
+  for (let y = span[0]; y < span[1]; y += 70) {
+    await scrollTo(p, y); await settle(p, 450);
+    most = Math.max(most, await p.evaluate(() => [...document.querySelectorAll('#how .relative.mt-5.hidden > div')].filter((d) => Number(getComputedStyle(d).opacity) > 0.05).length));
+  }
+  ok('one illustration at a time, wherever you stop', most === 1, `${most} at once`);
   await how.evaluate((el) => window.scrollTo({ top: scrollY + el.getBoundingClientRect().bottom - innerHeight * 0.5, behavior: 'instant' }));
   await settle(p);
   ok('at the end, what’s left is $5,738', (await amount()) === '$5,738', await amount());
