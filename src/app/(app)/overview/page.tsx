@@ -14,6 +14,7 @@ import { SeedDemoButton } from './seed-demo';
 import { DemoBanner } from '../demo-banner';
 import { isDemoTour } from '@/lib/data/demo-workspace';
 import { Hero } from './hero';
+import { FocusCards } from './focus-cards';
 import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/ui/cn';
 import { isAdminEmail } from '@/lib/billing/plan';
@@ -117,6 +118,8 @@ export default async function OverviewPage() {
           tone={d.available.tone === 'attention' ? 'attention' : 'ok'}
         />
       </section>
+
+      <FocusCards userId={user.id} d={d} />
 
       {d.leftThisPeriod.amountMinor < 0n ? (
         <Callout tone="attention" title="Heads up — this month is running short.">

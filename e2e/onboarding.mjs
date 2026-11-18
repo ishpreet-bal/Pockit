@@ -52,12 +52,26 @@ ok('a new account lands in setup, never the dashboard', /onboarding/.test(p.url(
 
 console.log('\nThe financial questions');
 await p.waitForTimeout(1000);
-ok('it says why before it asks', /set up your Pockit/i.test(await body()));
-ok('and offers a way out immediately', /Skip for now/.test(await body()));
+ok('it greets them by name and says why before it asks', /Let’s make Pockit yours/.test(await body()) && /sets the pace: more explaining, or less/.test(await body()));
+ok('and offers a way out immediately', /Skip setup for now/.test(await body()));
 
+await p.click('button:has-text("Let’s go")');
+await p.waitForTimeout(900);
+ok('progress is stated in words, not only dots', /1 of 6/.test(await body()));
+// What brings them here: each pick says what it changes.
+await p.getByRole('checkbox', { name: /^Saving more/ }).click();
+ok('picking “Saving more” says what it changes', await p.getByText('Your goals sit at the top of Home.').count() === 1);
 await p.click('button:has-text("Continue")');
 await p.waitForTimeout(900);
-ok('progress is stated in words, not only dots', /1 of 4/.test(await body()));
+// How money feels: Pock replies; only "weighs on me" adds the statistic, with its source.
+await p.getByRole('radio', { name: 'Honestly, it weighs on me' }).click();
+ok('Pock replies, with the statistic and its source', /Thanks for telling us/.test(await body()) && /43% of Canadians/.test(await body()) && /FP Canada, 2026 Financial Stress Index/.test(await body()));
+await p.getByRole('radio', { name: 'Fine, but I’d like more left over' }).click();
+ok('a different answer gets its own reply, without the statistic', /let’s find some room/.test(await body()) && !/43% of Canadians/.test(await body()));
+await p.click('button:has-text("Continue")');
+await p.waitForTimeout(1200);
+const afterFeel = await p.evaluate(async () => (await fetch('/api/onboarding/state')).json());
+ok('both answers are saved', JSON.stringify(afterFeel.answers.intents) === '["save"]' && afterFeel.answers.comfort === 'better_saving', JSON.stringify(afterFeel.answers));
 
 await p.fill('#income-amount', '2400');
 await p.selectOption('#income-cadence', 'biweekly');

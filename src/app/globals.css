@@ -406,3 +406,15 @@ details[open] > p { animation: pk-arrive 360ms cubic-bezier(0.16, 1, 0.3, 1) bot
   .pk-ribbon-set { flex-wrap: wrap; justify-content: center; }
   .pk-ribbon-set + .pk-ribbon-set { display: none; }
 }
+
+/* Setup's answer moments (src/app/onboarding/flow.tsx): a check that pops, a
+   line that opens, Pock hopping once, and a ring that fills. Reduced motion
+   turns all of them into simply appearing (the rules above). */
+@keyframes pk-pop { 0% { transform: scale(0.55); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes pk-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes pk-hop { 0% { transform: translateY(0); } 35% { transform: translateY(-9px); } 70% { transform: translateY(1px); } 100% { transform: translateY(0); } }
+@keyframes pk-ring { from { stroke-dashoffset: var(--pk-ring-from); } to { stroke-dashoffset: var(--pk-ring-to); } }
+.pk-pop { animation: pk-pop 320ms cubic-bezier(.3,1.5,.5,1) both; }
+.pk-open { animation: pk-open 260ms ease-out both; }
+.pk-hop { animation: pk-hop 520ms ease-out both; }
+.pk-ring { animation: pk-ring 900ms 300ms cubic-bezier(.2,.8,.2,1) both; }

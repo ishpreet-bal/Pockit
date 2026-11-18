@@ -28,7 +28,7 @@ import { cn } from '@/lib/ui/cn';
  *    not "setup complete".
  */
 
-type StepId = 'intro' | 'income' | 'source' | 'recurring' | 'spending' | 'savings' | 'goals' | 'summary';
+type StepId = 'intro' | 'why' | 'feel' | 'income' | 'source' | 'recurring' | 'spending' | 'savings' | 'goals' | 'summary';
 
 /**
  * Four questions. There were six: "what kind of work pays you" and a grid of
@@ -36,7 +36,7 @@ type StepId = 'intro' | 'income' | 'source' | 'recurring' | 'spending' | 'saving
  * downstream needed the first, and the second is measured properly once real
  * spending exists. Shorter setup is the difference between finishing and leaving.
  */
-const STEPS: StepId[] = ['intro', 'income', 'recurring', 'savings', 'goals', 'summary'];
+const STEPS: StepId[] = ['intro', 'why', 'feel', 'income', 'recurring', 'savings', 'goals', 'summary'];
 /** The intro and the summary are not questions, so they are not counted in the progress. */
 const QUESTION_STEPS: StepId[] = STEPS.filter((s) => s !== 'intro' && s !== 'summary');
 
@@ -113,6 +113,7 @@ export function OnboardingFlow({
   }
 
   const questionIndex = QUESTION_STEPS.indexOf(step);
+  const first = displayName?.trim().split(/\s+/)[0] ?? '';
   const picture = buildPicture(answers);
   const money = (minor: number) => formatMoney(BigInt(Math.round(minor)), baseCurrency);
 
@@ -128,23 +129,38 @@ export function OnboardingFlow({
             {step === 'intro' ? (
               <Step
                 heading={heading}
-                title="Let's set up your Pockit."
-                body="Four quick questions so Pockit starts from your real numbers. About a minute — skip anything you like."
+                title={first ? `Hi ${first}. Let’s make Pockit yours.` : 'Hi. Let’s make Pockit yours.'}
+                body="A few short questions, about two minutes. Here’s why we ask."
                 mascot
               >
+                <ul className="mt-4 space-y-2">
+                  {WHY_WE_ASK.map(([q, why], i) => (
+                    <li key={q} className="flex gap-3 rounded-2xl bg-[var(--surface-2)] px-4 py-3 text-sm leading-relaxed">
+                      <span aria-hidden className="w-1.5 shrink-0 rounded-full bg-[var(--accent)]" style={{ opacity: 0.35 + i * 0.2 }} />
+                      <span><strong className="font-semibold">{q}</strong> {why}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-xs leading-relaxed text-[var(--text-muted)]">Your answers stay in your account. Rough guesses are fine, nothing is judged, and you can skip anything or change it later in Settings.</p>
                 <div className="mt-5 flex flex-col gap-2">
-                  <Button
-                    variant="primary"
-                    className="w-full"
-                    onClick={() => { void save({}, 'financial_setup_started'); next(); }}
-                  >
-                    Continue
+                  <Button variant="primary" className="w-full" onClick={() => { void save({}, 'financial_setup_started'); next(); }}>
+                    Let’s go
                   </Button>
                   <Button variant="ghost" className="w-full" onClick={() => void finish()}>
-                    Skip for now
+                    Skip setup for now
                   </Button>
                 </div>
               </Step>
+            ) : null}
+
+            {step === 'why' ? (
+              <WhyStep heading={heading} initial={answers.intents ?? []}
+                onDone={async (intents) => { await save({ intents }); next(); }} onSkip={() => void skip('intents')} />
+            ) : null}
+
+            {step === 'feel' ? (
+              <FeelStep heading={heading} initial={answers.comfort ?? null}
+                onDone={async (comfort) => { await save({ comfort }); next(); }} onSkip={() => void skip('comfort')} />
             ) : null}
 
             {step === 'income' ? (
@@ -262,6 +278,131 @@ export function OnboardingFlow({
       {displayName && step === 'intro' ? (
         <p className="mt-4 text-center text-xs text-[var(--text-subtle)]">Signed in as {displayName}</p>
       ) : null}
+    </div>
+  );
+}
+
+/* ---------------- the personal opening ---------------- */
+
+const WHY_WE_ASK: [string, string][] = [
+  ['What you’d like help with', 'decides what comes first when you open Pockit.'],
+  ['How money feels right now', 'sets the pace: more explaining, or less.'],
+  ['Your pay, bills and savings', 'let Pockit work out what’s safe to spend.'],
+  ['What you’re working toward', 'become goals that set their own monthly amount.'],
+];
+
+/** Each pick says what it changes; each of these is something the app really does with the answer. */
+const INTENT_CHOICES = [
+  { value: 'save', title: 'Saving more', then: 'Your goals sit at the top of Home.' },
+  { value: 'spending', title: 'Keeping spending on track', then: 'Home shows the budgets closest to running out.' },
+  { value: 'debt', title: 'Paying down debt', then: 'Debt payments go into your monthly plan, and show on Home.' },
+  { value: 'emergency', title: 'A cushion for surprises', then: 'You’ll be offered an emergency fund that works out its own monthly amount.' },
+  { value: 'purchase', title: 'Something big: a trip, a car, a home', then: 'Give it a date and Pockit works out how much a month.' },
+  { value: 'track', title: 'Seeing where money goes', then: 'Spending by category, no spreadsheets. Your bank can fill it in for you.' },
+  { value: 'together', title: 'Sharing money with someone', then: 'You can set up a shared space with them when we’re done.' },
+] as const;
+type Intent = (typeof INTENT_CHOICES)[number]['value'];
+
+const COMFORT_CHOICES = [
+  { value: 'comfortable', title: 'Pretty relaxed about it', reply: 'Good to hear. Pockit will keep the numbers close and otherwise stay out of your way.' },
+  { value: 'better_saving', title: 'Fine, but I’d like more left over', reply: 'Then let’s find some room. Your savings will be right there on Home, so you can see them grow.' },
+  { value: 'struggle_spending', title: 'Spending tends to get away from me', reply: 'That happens to a lot of people. Home will show the budgets closest to running out, before they do.' },
+  { value: 'stressful', title: 'Honestly, it weighs on me', reply: 'Thanks for telling us. Pockit will go one thing at a time, starting with a plain explanation of the main number on Home.' },
+] as const;
+type Comfort = (typeof COMFORT_CHOICES)[number]['value'];
+
+function WhyStep({ heading, initial, onDone, onSkip }: { heading: React.RefObject<HTMLHeadingElement | null>; initial: string[]; onDone: (v: Intent[]) => Promise<void>; onSkip: () => void }) {
+  const [picked, setPicked] = useState<Intent[]>(initial.filter((x): x is Intent => INTENT_CHOICES.some((c) => c.value === x)));
+  const toggle = (v: Intent) => setPicked((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v]));
+  return (
+    <Step heading={heading} title="What would you like Pockit to help with?" body="Pick as many as you like. Each one changes something; here’s what.">
+      <div className="mt-4 space-y-2" role="group" aria-label="What would you like help with">
+        {INTENT_CHOICES.map((c) => {
+          const on = picked.includes(c.value);
+          return (
+            <button key={c.value} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(c.value)}
+              className={cn('block w-full rounded-2xl border-[1.5px] px-4 py-3 text-left transition-colors', on ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-2)]')}>
+              <span className="flex items-center justify-between gap-3">
+                <span className="font-semibold">{c.title}</span>
+                <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 transition-transform', on ? 'pk-pop border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-[var(--border-strong)]')}>
+                  {on ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : null}
+                </span>
+              </span>
+              {on ? (
+                <span className="pk-open mt-2.5 flex gap-2 border-t border-[var(--border)] pt-2.5 text-sm leading-snug">
+                  <span aria-hidden className="text-[var(--accent)]">↳</span>{c.then}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-5 flex flex-col gap-2">
+        <Button variant="primary" className="w-full" disabled={picked.length === 0} onClick={() => void onDone(picked)}>Continue</Button>
+        <SkipButton onSkip={onSkip} />
+      </div>
+    </Step>
+  );
+}
+
+function FeelStep({ heading, initial, onDone, onSkip }: { heading: React.RefObject<HTMLHeadingElement | null>; initial: string | null; onDone: (v: Comfort) => Promise<void>; onSkip: () => void }) {
+  const [feel, setFeel] = useState<Comfort | null>(COMFORT_CHOICES.some((c) => c.value === initial) ? (initial as Comfort) : null);
+  const chosen = COMFORT_CHOICES.find((c) => c.value === feel);
+  return (
+    <Step heading={heading} title="When money comes up, how does it usually feel?" body="Whatever’s true for you. It sets Pockit’s pace, nothing more.">
+      <div className="mt-4 space-y-2" role="radiogroup" aria-label="How money feels">
+        {COMFORT_CHOICES.map((c) => {
+          const on = feel === c.value;
+          return (
+            <button key={c.value} type="button" role="radio" aria-checked={on} onClick={() => setFeel(c.value)}
+              className={cn('flex w-full items-center justify-between gap-3 rounded-2xl border-[1.5px] px-4 py-3 text-left font-medium transition-colors', on ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-2)]')}>
+              {c.title}
+              <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full border-2', on ? 'pk-pop border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-[var(--border-strong)]')}>
+                {on ? <Check className="h-3 w-3" strokeWidth={3} /> : null}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {chosen ? (
+        // Pock replies. Keyed by answer, so a new answer replays the hop and the reply.
+        <div key={chosen.value} aria-live="polite" className="mt-4 flex items-end gap-2.5">
+          <Mascot mood="happy" className="pk-hop h-10 w-10 shrink-0" />
+          <div className="pk-open flex-1 rounded-[20px] rounded-bl-md border border-[var(--border)] bg-[var(--surface)] p-4 text-[15px] leading-relaxed">
+            {chosen.reply}
+            {chosen.value === 'stressful' ? <StressRing /> : null}
+          </div>
+        </div>
+      ) : null}
+      <div className="mt-5 flex flex-col gap-2">
+        <Button variant="primary" className="w-full" disabled={!feel} onClick={() => feel && void onDone(feel)}>Continue</Button>
+        <SkipButton onSkip={onSkip} />
+      </div>
+    </Step>
+  );
+}
+
+/**
+ * One real figure, as a ring filling to 43%. Source: FP Canada, 2026 Financial
+ * Stress Index (Leger online survey of 2,002 Canadians, January 6 to 15, 2026):
+ * money is the leading source of stress for 43%.
+ */
+function StressRing() {
+  const r = 22, len = 2 * Math.PI * r;
+  return (
+    <div className="mt-3 flex items-center gap-3" role="img" aria-label="Money is the leading source of stress for 43% of Canadians. Source: FP Canada, 2026 Financial Stress Index.">
+      <span className="relative grid h-14 w-14 shrink-0 place-items-center">
+        <svg viewBox="0 0 56 56" className="absolute inset-0 -rotate-90">
+          <circle cx="28" cy="28" r={r} fill="none" strokeWidth="7" className="stroke-[var(--surface-3)]" />
+          <circle cx="28" cy="28" r={r} fill="none" strokeWidth="7" strokeLinecap="round" className="pk-ring stroke-[var(--accent)]"
+            style={{ strokeDasharray: len, ['--pk-ring-from' as string]: len, ['--pk-ring-to' as string]: len * (1 - 0.43), strokeDashoffset: len * (1 - 0.43) }} />
+        </svg>
+        <span className="text-sm font-bold">43%</span>
+      </span>
+      <span className="text-sm">
+        You’re far from alone: money is the leading source of stress for 43% of Canadians.
+        <span className="mt-1 block text-xs text-[var(--text-muted)]">FP Canada, 2026 Financial Stress Index (Leger survey of 2,002 Canadians, January 2026)</span>
+      </span>
     </div>
   );
 }
@@ -740,6 +881,8 @@ function resumeAt(stage: string, answers: Answers): StepId {
   if (stage === 'financial_setup_completed' || stage === 'done') return 'summary';
   // Mid-flow: the first question they have neither answered nor skipped.
   const skipped = new Set(answers.skipped ?? []);
+  if (answers.intents === undefined && !skipped.has('intents')) return 'why';
+  if (answers.comfort === undefined && !skipped.has('comfort')) return 'feel';
   if (answers.incomeMinor === undefined && !skipped.has('income')) return 'income';
   if (answers.recurring === undefined && !skipped.has('recurring')) return 'recurring';
   if (answers.savingsMinor === undefined && !skipped.has('savings')) return 'savings';

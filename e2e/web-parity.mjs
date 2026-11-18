@@ -31,6 +31,14 @@ await p.fill('#email', EMAIL); await p.fill('#password', PASSWORD);
 await p.getByRole('button', { name: /sign in/i }).click();
 await p.waitForURL((u) => !/sign-in/.test(u.pathname), { timeout: 40000 });
 
+step('Home on the website follows the setup answers, as Pock promised');
+await ctx.request.patch(`${B}/api/onboarding/state`, { headers: H, data: { answers: { intents: ['spending'], comfort: 'stressful' } } });
+await p.goto(`${B}/overview`);
+await p.getByText('Safe to spend').first().waitFor({ timeout: 30000 });
+ok('“it weighs on me” brings a plain explanation of the main number', await p.getByText('What “Safe to spend” means').count() === 1);
+ok('“keeping spending on track” brings the budgets closest to running out', await p.getByRole('heading', { name: 'Budgets to watch' }).count() === 1);
+await shot('home-focus');
+
 step('Budget on the website: how the month adds up');
 await p.goto(`${B}/budget`);
 await p.getByText('How your month adds up', { exact: true }).waitFor({ timeout: 30000 });
