@@ -112,11 +112,11 @@ export function Rise({ children, at = [0, 1], y = 28, x = 0, scale = 1, rotate =
  * A heading that slides up out of a mask, line by line as you scroll. The mask has
  * room below for descenders so nothing is clipped.
  */
-export function Lines({ lines, at = [0, 0.45], className, as = 'h2' }: { lines: ReactNode[]; at?: Range; className?: string; as?: 'h1' | 'h2' | 'h3' }) {
+export function Lines({ lines, at = [0, 0.45], className, as = 'h2', id }: { lines: ReactNode[]; at?: Range; className?: string; as?: 'h1' | 'h2' | 'h3'; id?: string }) {
   const H = as;
   const span = (at[1] - at[0]) / Math.max(1, lines.length);
   return (
-    <H className={className}>
+    <H className={className} id={id}>
       {lines.map((line, i) => (
         <span key={i} className="block overflow-hidden pb-[0.12em] -mb-[0.12em]">
           <Rise as="span" className="block" at={[at[0] + i * span * 0.6, at[0] + i * span * 0.6 + span * 1.4]} y={60} fade={false}>{line}</Rise>

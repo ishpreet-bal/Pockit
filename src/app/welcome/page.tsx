@@ -12,6 +12,7 @@ import { Together } from './together';
 import { Security } from './security';
 import { Closing, Questions } from './closing';
 import { Lines, Rise, Stage } from './scroll';
+import { Ribbons } from './ribbons';
 
 export const metadata: Metadata = {
   title: 'Pockit: budgeting app',
@@ -48,6 +49,7 @@ export default async function WelcomePage() {
       <main className="pk-site">
         <Hero guest={guest} />
         <HowSection />
+        <WorksWithSection />
         <AppSection />
         <FeaturesSection />
         <TogetherSection />
@@ -94,8 +96,11 @@ function Nav({ guest }: { guest: boolean }) {
 /* ---------- Hero: first impression, real app, depth as you scroll away ---------- */
 function Hero({ guest }: { guest: boolean }) {
   return (
-    <section className="relative">
-      <div className={`${wrap} grid items-center gap-14 pb-16 pt-12 md:grid-cols-[1.05fr_1fr] md:pt-16 lg:pb-20`}>
+    // On tablets and up it fills the window under the nav, content centred, so the
+    // next section starts exactly at the fold on any screen (a tall desktop or an
+    // ultrawide no longer shows the top of How it works peeking in underneath).
+    <section className="relative md:flex md:min-h-[calc(100svh-4rem)] md:items-center">
+      <div className={`${wrap} grid items-center gap-14 pb-16 pt-12 md:grid-cols-[1.05fr_1fr] md:py-16 lg:py-20 2xl:max-w-7xl`}>
         <Drift y={70} fade>
           <div className="pk-assemble flex flex-col">
             <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_80%,transparent)] px-3 py-1 text-[13px] font-semibold text-[var(--text-muted)] shadow-[var(--shadow-sm)] backdrop-blur">
@@ -176,6 +181,29 @@ function HowSection() {
 }
 
 /* ---------- The app: a guided tour of the real screens ---------- */
+/** Banks it connects to, and subscriptions it notices, with no claim of partnership. */
+function WorksWithSection() {
+  return (
+    <section id="works-with" aria-labelledby="works-with-title" className="scroll-mt-16 py-16 lg:py-20">
+      <div className={wrap}>
+        <Stage offset={['start 0.9', 'start 0.45']} className="mx-auto max-w-2xl text-center">
+          <Rise at={[0, 0.3]} y={14}><p className={eyebrow}>Works with</p></Rise>
+          <Lines lines={['Your bank in.', 'Your subscriptions found.']} at={[0.05, 0.55]} className={`mt-3 ${h2}`} id="works-with-title" />
+          <Rise at={[0.35, 0.8]} y={16}>
+            <p className="mx-auto mt-4 max-w-xl text-lg text-[var(--text-muted)]">
+              Connect read-only through Plaid, which covers banks and credit unions across Canada and the US. Pockit then spots the subscriptions in your transactions, so you see what each one costs you a month.
+            </p>
+          </Rise>
+        </Stage>
+      </div>
+      <div className="mx-auto mt-10 max-w-[1600px]"><Ribbons /></div>
+      <p className={`${wrap} mt-6 text-center text-xs text-[var(--text-subtle)]`}>
+        Names and logos belong to their owners. Pockit isn&rsquo;t affiliated with or endorsed by these companies; subscriptions are recognised from your own transactions.
+      </p>
+    </section>
+  );
+}
+
 function AppSection() {
   return (
     <section id="app" className="relative scroll-mt-16 py-24 lg:py-28">

@@ -16,16 +16,16 @@ import { Count, Draw, Fill, Lines, Rise, Stage, useMap, useScene } from './scrol
 /** A feature: words on one side, its live illustration on the other, alternating. */
 function Row({ eyebrow, title, body, points, color, flip, children, id }: { eyebrow: string; title: string[]; body: string; points: string[]; color: string; flip?: boolean; children: ReactNode; id?: string }) {
   return (
-    <Stage as="article" id={id} offset={['start 0.92', 'center 0.55']} className="grid items-center gap-10 py-12 md:grid-cols-2 md:gap-16 md:py-20">
+    <Stage as="article" id={id} offset={['start 0.92', 'center 0.55']} className="grid items-center gap-8 py-10 md:grid-cols-2 md:gap-12 md:py-14">
       <div className={flip ? 'md:order-2' : ''}>
         <Rise at={[0, 0.3]} y={16}>
           <span className="inline-flex items-center gap-2 text-sm font-semibold" style={{ color }}>
             <span className="h-1.5 w-6 rounded-full" style={{ background: color }} />{eyebrow}
           </span>
         </Rise>
-        <Lines lines={title} at={[0.04, 0.42]} className="mt-3 text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.025em] sm:text-[2.4rem]" as="h3" />
-        <Rise at={[0.2, 0.55]} y={20}><p className="mt-4 max-w-md text-[17px] leading-relaxed text-[var(--text-muted)]">{body}</p></Rise>
-        <ul className="mt-5 space-y-2">
+        <Lines lines={title} at={[0.04, 0.42]} className="mt-2.5 text-[1.75rem] font-extrabold leading-[1.08] tracking-[-0.025em] sm:text-[2.15rem]" as="h3" />
+        <Rise at={[0.2, 0.55]} y={20}><p className="mt-3 max-w-md text-[17px] leading-relaxed text-[var(--text-muted)]">{body}</p></Rise>
+        <ul className="mt-4 space-y-1.5">
           {points.map((t, i) => (
             <Rise key={t} as="li" at={[0.3 + i * 0.07, 0.6 + i * 0.07]} x={-16} y={0} className="flex items-center gap-2.5 text-[15px]">
               <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full" style={{ background: `color-mix(in oklab, ${color} 16%, transparent)` }}>

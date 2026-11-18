@@ -14,20 +14,36 @@ import { motion, useTransform, type MotionValue } from 'framer-motion';
 import { useProgress } from './scroll';
 
 const ACCOUNTS = 10880;
+// The four amounts that come off, in two steps of two: what's already spoken for
+// (cards, then bills), and what's set aside (savings, then budgets).
 const STEPS = [
-  { key: 'cards', label: 'Card balances', amount: 1868, color: 'var(--hue-coral)', title: 'Set aside what you owe on cards', body: 'Card balances come off first, so money you’ve already spent isn’t counted twice.' },
-  { key: 'bills', label: 'Bills before payday', amount: 1192, color: 'var(--hue-gold)', title: 'Hold back bills due before payday', body: 'Rent, phone and anything else that comes out before your next pay.' },
-  { key: 'savings', label: 'Savings to set aside', amount: 550, color: 'var(--hue-violet)', title: 'Put your savings aside first', body: 'What you still plan to move to your goals this month.' },
-  { key: 'budgets', label: 'Budgets not spent yet', amount: 1532, color: 'var(--hue-sky)', title: 'Leave room for your budgets', body: 'The part of each budget you haven’t used yet stays spoken for.' },
+  { key: 'cards', step: 1, label: 'Card balances', amount: 1868, color: 'var(--hue-coral)' },
+  { key: 'bills', step: 1, label: 'Bills before payday', amount: 1192, color: 'var(--hue-gold)' },
+  { key: 'savings', step: 2, label: 'Savings to set aside', amount: 550, color: 'var(--hue-violet)' },
+  { key: 'budgets', step: 2, label: 'Budgets not spent yet', amount: 1532, color: 'var(--hue-sky)' },
 ] as const;
 const AVAILABLE = ACCOUNTS - STEPS.reduce((t, s) => t + s.amount, 0); // 5,738
 const DAYS = 12;
 
-// The walk-through has six beats: accounts, the four deductions, and what's left.
-const BEATS = STEPS.length + 2;
+const COPY = [
+  { title: 'Start with what’s in your accounts', body: 'The chequing and savings accounts you spend from, added up.', color: 'var(--accent)' },
+  { title: 'Take off what’s already spoken for', body: 'Card balances first, since that money is already spent. Then the bills due before your next pay: rent, phone, anything else.', color: 'var(--hue-coral)' },
+  { title: 'Set aside savings, and room for your budgets', body: 'What you plan to move to your goals this month, and the part of each budget you haven’t used yet.', color: 'var(--hue-violet)' },
+  { title: 'What’s left is yours to spend', body: `${'$'}${AVAILABLE.toLocaleString('en-CA')} until payday. Tap any line in the app to see what’s in it, or change it.`, color: 'var(--positive)' },
+];
+
+// Four beats, one per step. Inside a beat the change happens in the middle, so
+// each step is readable before and after; a step with two amounts takes them off
+// one after the other.
+const BEATS = COPY.length;
 const beat = (i: number) => [i / BEATS, (i + 1) / BEATS] as const;
-// Inside a beat, the change happens in the middle, so each step is readable before and after.
 const act = (i: number, from = 0.18, to = 0.72) => { const [s, e] = beat(i); return [s + (e - s) * from, s + (e - s) * to] as const; };
+/** When one amount comes off: its half of its step's change. */
+const off = (k: number) => {
+  const { step } = STEPS[k]!;
+  const first = STEPS.findIndex((x) => x.step === step) === k;
+  return act(step, first ? 0.14 : 0.46, first ? 0.42 : 0.74);
+};
 
 const money = (n: number) => `$${Math.round(n).toLocaleString('en-CA')}`;
 
@@ -40,11 +56,7 @@ export function HowItWorks() {
         <Breakdown p={p} />
       </div>
       <ol ref={ref} className="relative">
-        {[
-          { title: 'Start with what’s in your accounts', body: 'The chequing and savings accounts you spend from, added up.', color: 'var(--accent)' },
-          ...STEPS,
-          { title: 'What’s left is yours to spend', body: `${money(AVAILABLE)} until payday. Tap any line in the app to see what’s in it, or change it.`, color: 'var(--positive)' },
-        ].map((s, i) => <Step key={s.title} i={i} p={p} title={s.title} body={s.body} color={s.color} />)}
+        {COPY.map((s, i) => <Step key={s.title} i={i} p={p} title={s.title} body={s.body} color={s.color} />)}
       </ol>
     </div>
   );
@@ -58,7 +70,7 @@ function Step({ i, p, title, body, color }: { i: number; p: MotionValue<number>;
   const x = useTransform(p, i === 0 ? [-1, 0] : [s - 0.06, s + 0.01], [i === 0 ? 0 : 18, 0]);
   const mark = useTransform(p, i === 0 ? [-1, -0.5, e - 0.01, e + 0.04] : [s - 0.03, s + 0.01, e - 0.01, e + 0.04], [i === 0 ? 1 : 0, 1, 1, last ? 1 : 0.35]);
   return (
-    <motion.li className="relative flex min-h-[40vh] items-center py-6 lg:min-h-[54vh]" style={{ opacity }}>
+    <motion.li className="relative flex min-h-[44vh] items-center py-6 lg:min-h-[60vh]" style={{ opacity }}>
       <motion.span aria-hidden className="absolute left-0 top-1/2 h-16 w-[3px] -translate-y-1/2 origin-center rounded-full" style={{ scaleY: mark, background: color }} />
       <motion.div className="pl-6" style={{ x }}>
         <span className="text-sm font-semibold tabular-nums" style={{ color }}>{String(i + 1).padStart(2, '0')}</span>
@@ -74,7 +86,7 @@ function Breakdown({ p }: { p: MotionValue<number> }) {
   const inputs: number[] = [0];
   const outputs: number[] = [ACCOUNTS];
   let left = ACCOUNTS;
-  STEPS.forEach((s, k) => { const [a, b] = act(k + 1); inputs.push(a, b); outputs.push(left, left - s.amount); left -= s.amount; });
+  STEPS.forEach((s, k) => { const [a, b] = off(k); inputs.push(a, b); outputs.push(left, left - s.amount); left -= s.amount; });
   const value = useTransform(p, inputs, outputs);
   const text = useTransform(value, money);
   const resultIn = act(BEATS - 1, 0.05, 0.6);
@@ -93,7 +105,7 @@ function Breakdown({ p }: { p: MotionValue<number> }) {
         aria-label={`Of ${money(ACCOUNTS)}: ${STEPS.map((s) => `${s.label} ${money(s.amount)}`).join(', ')}; ${money(AVAILABLE)} available to spend`}>
         {(() => {
           let at = 0;
-          const parts: { left: number; width: number; color: string; range: readonly [number, number] }[] = STEPS.map((s, k) => { const part = { left: at, width: s.amount / ACCOUNTS, color: s.color, range: act(k + 1) }; at += s.amount / ACCOUNTS; return part; });
+          const parts: { left: number; width: number; color: string; range: readonly [number, number] }[] = STEPS.map((s, k) => { const part = { left: at, width: s.amount / ACCOUNTS, color: s.color, range: off(k) }; at += s.amount / ACCOUNTS; return part; });
           parts.push({ left: at, width: AVAILABLE / ACCOUNTS, color: 'var(--positive)', range: resultIn });
           return parts.map((part, k) => <Segment key={k} p={p} {...part} />);
         })()}
@@ -127,7 +139,7 @@ function Segment({ p, left, width, color, range }: { p: MotionValue<number>; lef
 }
 
 function Line({ p, k, label, amount, color }: { p: MotionValue<number>; k: number; label: string; amount: number; color: string }) {
-  const [a, b] = act(k + 1);
+  const [a, b] = off(k);
   const opacity = useTransform(p, [a - 0.03, a + 0.01], [0.32, 1]);
   const dot = useTransform(p, [a - 0.02, a + 0.02], [0.4, 1]);
   const strike = useTransform(p, [a, b], [0, 1]);
@@ -167,56 +179,48 @@ function Accounts() {
     </div>
   );
 }
-function Card() {
+/** Step 2: the card balance, then the bills due before payday. */
+function Owed() {
   return (
-    <div className="flex h-full items-center gap-5">
-      <div className="relative h-full w-[200px] shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-[#e46a43] to-[#a63b1d] p-4 text-white shadow-[0_14px_30px_-16px_#c4502b]">
-        <span className="text-xs font-semibold uppercase tracking-wider opacity-80">Visa</span>
-        <span className="absolute bottom-4 left-4 text-sm tabular-nums opacity-90">•••• 4417</span>
-        <span className="absolute right-4 top-4 h-6 w-9 rounded-md bg-white/25" />
+    <div className="grid h-full grid-cols-[0.85fr_1.15fr] gap-3">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#e46a43] to-[#a63b1d] p-3.5 text-white shadow-[0_14px_30px_-16px_#c4502b]">
+        <span className="text-[11px] font-semibold uppercase tracking-wider opacity-80">Visa •••• 4417</span>
+        <span className="absolute right-3.5 top-3.5 h-5 w-8 rounded-md bg-white/25" />
+        <span className="absolute bottom-3.5 left-3.5">
+          <span className="block text-xs opacity-80">Owing</span>
+          <span className="block text-xl font-bold tabular-nums">{money(1868)}</span>
+        </span>
       </div>
-      <div>
-        <p className="text-sm text-[var(--text-muted)]">Balance owing</p>
-        <p className="text-2xl font-bold tabular-nums">{money(1868)}</p>
-        <p className="mt-1 text-sm text-[var(--text-muted)]">Already spent, so it comes off first.</p>
+      <div className="flex flex-col justify-between gap-1.5">
+        {[['Rent', 1050, '6 days'], ['Phone', 95, '9 days'], ['Internet', 47, '11 days']].map(([n, v, d]) => (
+          <div key={n as string} className={`${tile} flex flex-1 items-center justify-between py-1.5`}>
+            <span className="text-sm">{n as string} <span className="text-[var(--text-muted)]">· {d as string}</span></span>
+            <span className="text-sm tabular-nums">{money(v as number)}</span>
+          </div>
+        ))}
       </div>
     </div>
   );
 }
-function Bills() {
-  return (
-    <div className="space-y-2">
-      {[['Rent', 1050, 'in 6 days'], ['Phone', 95, 'in 9 days'], ['Internet', 47, 'in 11 days']].map(([n, v, d]) => (
-        <div key={n as string} className={`${tile} flex items-center justify-between py-2`}>
-          <span className="text-[15px]">{n as string} <span className="text-sm text-[var(--text-muted)]">· {d as string}</span></span>
-          <span className="tabular-nums">{money(v as number)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-function Savings() {
+/** Step 3: what goes to goals this month, then what's left in each budget. */
+function SetAside() {
   return (
     <div className="grid h-full grid-cols-2 gap-3">
-      {[['Emergency fund', 300, 0.83], ['Japan trip', 250, 0.26]].map(([n, v, f]) => (
-        <div key={n as string} className={`${tile} flex flex-col justify-between`}>
-          <span className="text-sm text-[var(--text-muted)]">{n as string}</span>
-          <span className="text-xl font-bold tabular-nums">{money(v as number)} <span className="text-sm font-normal text-[var(--text-muted)]">this month</span></span>
-          <span className="block h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]"><span className="block h-full rounded-full bg-[var(--hue-violet)]" style={{ width: `${(f as number) * 100}%` }} /></span>
-        </div>
-      ))}
-    </div>
-  );
-}
-function Budgets() {
-  return (
-    <div className="grid h-full grid-cols-2 gap-2">
-      {[['Groceries', 520], ['Dining out', 260], ['Transport', 190], ['Everything else', 562]].map(([n, v]) => (
-        <div key={n as string} className={`${tile} flex items-center justify-between py-2`}>
-          <span className="text-sm">{n as string}</span>
-          <span className="text-sm font-semibold tabular-nums">{money(v as number)} left</span>
-        </div>
-      ))}
+      <div className={`${tile} flex flex-col justify-between py-2.5`}>
+        {[['Emergency fund', 300, 0.83], ['Japan trip', 250, 0.26]].map(([n, v, f]) => (
+          <div key={n as string}>
+            <div className="flex items-baseline justify-between gap-2 text-sm"><span className="truncate">{n as string}</span><span className="font-semibold tabular-nums">{money(v as number)}</span></div>
+            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]"><span className="block h-full rounded-full bg-[var(--hue-violet)]" style={{ width: `${(f as number) * 100}%` }} /></span>
+          </div>
+        ))}
+      </div>
+      <div className={`${tile} flex flex-col justify-between py-2.5`}>
+        {[['Groceries', 520], ['Dining out', 260], ['Transport', 190], ['Everything else', 562]].map(([n, v]) => (
+          <div key={n as string} className="flex items-baseline justify-between gap-2 text-sm">
+            <span className="truncate">{n as string}</span><span className="tabular-nums text-[var(--text-muted)]">{money(v as number)}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -237,4 +241,4 @@ function Day({ p, at }: { p: MotionValue<number>; at: number }) {
   return <motion.span className="h-9 flex-1 rounded-lg bg-[var(--positive-soft)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--positive)_30%,transparent)]" style={{ scale, opacity }} />;
 }
 
-const PANELS: ((props: { p: MotionValue<number> }) => React.ReactNode)[] = [Accounts, Card, Bills, Savings, Budgets, Left];
+const PANELS: ((props: { p: MotionValue<number> }) => React.ReactNode)[] = [Accounts, Owed, SetAside, Left];

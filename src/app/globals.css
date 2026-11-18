@@ -383,3 +383,18 @@ details[open] > p { animation: pk-arrive 360ms cubic-bezier(0.16, 1, 0.3, 1) bot
   .pk-float { animation: none; }
   .pk-lift, .pk-lift:hover, .pk-press:hover, .pk-press:active { transform: none; }
 }
+
+/* Logo ribbons on the website (src/app/welcome/ribbons.tsx). Two copies of each
+   row slide by exactly one copy's width, so the loop never jumps. */
+.pk-ribbon { overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent); }
+.pk-ribbon-track { display: flex; width: max-content; animation: pk-ribbon 60s linear infinite; }
+.pk-ribbon[data-reverse] .pk-ribbon-track { animation-direction: reverse; animation-duration: 54s; }
+.pk-ribbon:hover .pk-ribbon-track { animation-play-state: paused; }
+.pk-ribbon-set { display: flex; gap: 12px; padding: 4px 6px; list-style: none; margin: 0; }
+@keyframes pk-ribbon { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .pk-ribbon { -webkit-mask-image: none; mask-image: none; }
+  .pk-ribbon-track { animation: none; width: auto; }
+  .pk-ribbon-set { flex-wrap: wrap; justify-content: center; }
+  .pk-ribbon-set + .pk-ribbon-set { display: none; }
+}

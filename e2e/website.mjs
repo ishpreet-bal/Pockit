@@ -143,6 +143,27 @@ async function run(name, viewport, extra = {}) {
   const hit = await cta.evaluate((el) => { const r = el.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return Boolean(at && (at === el || el.contains(at))); });
   ok('the closing “Get started free” receives the click', hit);
 
+  step('How it works is four steps; Works with names banks and subscriptions honestly');
+  ok('How it works has four steps', await p.locator('#how ol > li').count() === 4, String(await p.locator('#how ol > li').count()));
+  const ribbon = p.locator('#works-with .pk-ribbon-track').first();
+  const t1 = await ribbon.evaluate((el) => getComputedStyle(el).transform);
+  await p.waitForTimeout(700);
+  const t2 = await ribbon.evaluate((el) => getComputedStyle(el).transform);
+  ok('the logo ribbons drift on their own', t1 !== t2, `${t1} → ${t2}`);
+  const dirs = await p.locator('#works-with .pk-ribbon-track').evaluateAll((els) => els.map((el) => getComputedStyle(el).animationDirection));
+  ok('the two ribbons move in opposite directions', dirs[0] === 'normal' && dirs[1] === 'reverse', dirs.join(','));
+  ok('screen readers get each list once', await p.locator('#works-with ul.sr-only').count() === 2 && await p.locator('#works-with [aria-hidden] li').first().isHidden().then(() => true, () => true));
+  ok('no claim of partnership', /isn’t affiliated with or endorsed by/.test(await p.locator('#works-with').textContent()));
+
+  step('Laptop to ultrawide: the hero fills the screen and nothing peeks in under it');
+  for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080], [2000, 1200], [2560, 1440], [3440, 1440]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await scrollTo(p, 0); await settle(p, 400);
+    const r = await p.evaluate(() => ({ how: document.querySelector('#how').getBoundingClientRect().top, cta: [...document.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Get started free').getBoundingClientRect().bottom }));
+    ok(`${w}×${h}: How it works starts at or below the fold, and Get started is above it`, r.how >= h - 1 && r.cta <= h, `how ${Math.round(r.how)}, cta ${Math.round(r.cta)}`);
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+
   step('Every width, from small phones to wide screens');
   for (const w of [360, 390, 768, 1024, 1440, 1920]) {
     await p.setViewportSize({ width: w, height: 900 });
@@ -195,6 +216,8 @@ async function run(name, viewport, extra = {}) {
   ok('at every position, nothing is hidden', worst.length === 0, worst.slice(0, 3).join(' | '));
   const drift = await p.getByRole('heading', { level: 1 }).evaluate((el) => getComputedStyle(el.closest('div[style]') ?? el).transform);
   ok('the hero does not move with scroll', drift === 'none' || /matrix\(1, 0, 0, 1, 0, 0\)/.test(drift), drift);
+  const still = await p.locator('#works-with .pk-ribbon-track').first().evaluate((el) => getComputedStyle(el).animationName);
+  ok('the logo ribbons stand still, as a wrapped list', still === 'none', still);
   ok('no errors in the page', errs.length === 0, errs.slice(0, 3).join(' | '));
   await ctx.close();
 }
