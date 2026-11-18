@@ -110,6 +110,8 @@ jobs:
       - name: Reset sign-up limits (every suite signs up from the same address)
         run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
       - run: node e2e/accessibility.mjs
+      - name: Website scroll experience (slow, fast, back, nav jumps, phone, reduced motion)
+        run: node e2e/website.mjs
       - name: Reset sign-up limits (every suite signs up from the same address)
         run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
       - run: npm run e2e

@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { motion, useTransform } from 'framer-motion';
+import { Rise, useProgress } from './scroll';
 
 /**
  * Every tab, in a phone that moves through them on its own: real screens from the
@@ -25,6 +27,11 @@ export function TabTour() {
   const [visible, setVisible] = useState(false);
   const [paused, setPaused] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  // Arrival follows scroll: the phone tips up into place and the tabs slide in.
+  const p = useProgress(ref, ['start 0.9', 'start 0.25']);
+  const tiltX = useTransform(p, [0, 0.75], [22, 0]);
+  const lift = useTransform(p, [0, 0.75], [110, 0]);
+  const shown = useTransform(p, [0, 0.35], [0, 1]);
 
   useEffect(() => {
     const el = ref.current;
@@ -49,7 +56,7 @@ export function TabTour() {
         {TABS.map((t, i) => {
           const on = i === active;
           return (
-            <li key={t.key}>
+            <Rise as="li" key={t.key} p={p} at={[0.12 + i * 0.07, 0.5 + i * 0.07]} x={-36} y={0}>
               <button type="button" onClick={() => go(i)} aria-pressed={on}
                 className={`pk-hue-${t.hue} group relative w-full overflow-hidden rounded-[18px] border p-4 text-left transition-all duration-300 ${on ? 'border-transparent bg-[var(--surface)] shadow-[var(--shadow-md)]' : 'border-transparent hover:bg-[var(--surface)]'}`}>
                 <span className="flex items-center gap-3">
@@ -62,12 +69,13 @@ export function TabTour() {
                 {on ? <span className="mt-2 block pl-12 text-sm leading-relaxed text-[var(--text-muted)] pk-fade-in">{t.body}</span> : null}
                 {on && visible && !paused ? <span key={`bar-${active}`} className="pk-progress absolute bottom-0 left-0 h-[3px]" style={{ background: 'var(--hue)', animationDuration: `${DWELL}ms` }} /> : null}
               </button>
-            </li>
+            </Rise>
           );
         })}
       </ol>
 
-      <div className="order-1 mx-auto md:order-2">
+      <div className="order-1 mx-auto md:order-2" style={{ perspective: 1400 }}>
+        <motion.div style={{ rotateX: tiltX, y: lift, opacity: shown, transformOrigin: '50% 100%' }}>
         <div className={`pk-hue-${tab.hue} relative rounded-[46px] p-[10px] transition-[box-shadow] duration-700`} style={{ background: '#1b1a19', boxShadow: '0 30px 80px -30px var(--hue), 0 12px 30px -12px rgba(0,0,0,0.35)' }}>
           <div className="relative h-[560px] w-[260px] overflow-hidden rounded-[37px] bg-[var(--bg)] sm:h-[600px] sm:w-[278px]">
             {TABS.map((t, i) => {
@@ -80,6 +88,7 @@ export function TabTour() {
             })}
           </div>
         </div>
+        </motion.div>
       </div>
     </div>
   );

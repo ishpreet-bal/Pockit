@@ -4,9 +4,14 @@ import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth/session';
 import { PockMark } from '@/components/brand/pock-mark';
 import { LivePhone } from './live-phone';
-import { Reveal } from './motion';
 import { TabTour } from './tab-tour';
-import { Breakdown, GrowBar } from './breakdown';
+import { Aurora, Drift, Glow, NavLinks, ReadingLine } from './chrome';
+import { HowItWorks } from './how';
+import { Goals, Insights, More, Spending, Transactions } from './features';
+import { Together } from './together';
+import { Security } from './security';
+import { Closing, Questions } from './closing';
+import { Lines, Rise, Stage } from './scroll';
 
 export const metadata: Metadata = {
   title: 'Pockit: budgeting app',
@@ -14,7 +19,12 @@ export const metadata: Metadata = {
 };
 export const dynamic = 'force-dynamic';
 
-/** The website for anyone not signed in: what Pockit does, the real app to try, and the details people check before signing up. */
+/**
+ * The website for anyone not signed in. Each section has its own layout and its
+ * own scroll-driven animation (see ./scroll.tsx): nothing is timed, so you can
+ * scroll at any speed, in either direction, and every section is complete when
+ * you land on it.
+ */
 export default async function WelcomePage() {
   let user: Awaited<ReturnType<typeof getSessionUser>>;
   try {
@@ -28,15 +38,23 @@ export default async function WelcomePage() {
   const guest = Boolean(user?.isGuest);
 
   return (
-    <div className="min-h-[100svh] overflow-x-hidden">
+    // overflow-x: clip (not hidden) keeps wide colour from scrolling sideways
+    // without turning this into a scroll box, which would stop sticky working.
+    <div className="relative isolate min-h-[100svh] overflow-x-clip">
+      {/* Without JavaScript, everything is simply shown. */}
+      <noscript><style>{'.pk-site [style*="opacity"]{opacity:1!important;transform:none!important}'}</style></noscript>
+      <Aurora />
       <Nav guest={guest} />
-      <Hero guest={guest} />
-      <HowItWorks />
-      <Screens />
-      <Features />
-      <Security />
-      <Faq />
-      <FinalCall />
+      <main className="pk-site">
+        <Hero guest={guest} />
+        <HowSection />
+        <AppSection />
+        <FeaturesSection />
+        <TogetherSection />
+        <SecuritySection />
+        <FaqSection />
+        <FinalCall />
+      </main>
       <Footer />
     </div>
   );
@@ -45,24 +63,19 @@ export default async function WelcomePage() {
 const wrap = 'mx-auto w-full max-w-6xl px-4 sm:px-6';
 const primary = 'pk-press inline-flex h-12 items-center justify-center rounded-[14px] bg-[var(--accent-fill)] px-6 text-base font-semibold text-[var(--accent-fill-fg)] shadow-[0_10px_30px_-12px_var(--accent-fill)] transition-opacity hover:opacity-95';
 const secondary = 'pk-press inline-flex h-12 items-center justify-center rounded-[14px] border border-[var(--border-strong)] bg-[var(--surface)] px-6 text-base font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-2)]';
-const h2 = 'text-[2rem] font-extrabold leading-[1.1] tracking-[-0.025em] sm:text-[2.6rem]';
+const h2 = 'text-[2.1rem] font-extrabold leading-[1.06] tracking-[-0.03em] sm:text-[3rem]';
+const eyebrow = 'text-sm font-semibold text-[var(--accent)]';
 
 function Nav({ guest }: { guest: boolean }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_90%,transparent)] backdrop-blur">
-      <div className={`${wrap} flex h-16 items-center gap-6`}>
+    <header className="sticky top-0 z-30 border-b border-[color-mix(in_srgb,var(--border)_70%,transparent)] bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] backdrop-blur-xl">
+      <div className={`${wrap} flex h-16 items-center gap-4`}>
         <Link href="/welcome" className="flex items-center gap-2" aria-label="Pockit home">
           <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)]"><PockMark className="h-5 w-5" /></span>
           <span className="text-lg font-bold">Pockit</span>
         </Link>
-        <nav className="ml-auto hidden items-center gap-6 text-sm text-[var(--text-muted)] md:flex">
-          <a href="#how" className="hover:text-[var(--text)]">How it works</a>
-          <a href="#app" className="hover:text-[var(--text)]">App</a>
-          <a href="#features" className="hover:text-[var(--text)]">Features</a>
-          <a href="#security" className="hover:text-[var(--text)]">Security</a>
-          <a href="#faq" className="hover:text-[var(--text)]">FAQ</a>
-        </nav>
-        <div className="ml-auto flex items-center gap-3 md:ml-0">
+        <NavLinks />
+        <div className="ml-auto flex items-center gap-3 lg:ml-2">
           {guest ? (
             <Link href="/overview" className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent-fill)] px-4 text-sm font-semibold text-[var(--accent-fill-fg)] hover:opacity-90">Back to the demo</Link>
           ) : (
@@ -73,74 +86,74 @@ function Nav({ guest }: { guest: boolean }) {
           )}
         </div>
       </div>
+      <ReadingLine />
     </header>
   );
 }
 
+/* ---------- Hero: first impression, real app, depth as you scroll away ---------- */
 function Hero({ guest }: { guest: boolean }) {
   return (
-    <section className="relative isolate">
-      {/* Soft colour behind the hero. It runs past the section and fades to nothing,
-          so there's no edge where it stops; the page clips anything sideways. */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-16 -z-10 h-[150%]"
-        style={{
-          background: 'radial-gradient(42% 46% at 14% 18%, color-mix(in srgb, var(--accent-fill) 13%, transparent), transparent 72%), radial-gradient(38% 42% at 88% 30%, color-mix(in srgb, var(--hue-sky) 11%, transparent), transparent 72%), radial-gradient(46% 38% at 46% 82%, color-mix(in srgb, var(--hue-violet) 9%, transparent), transparent 75%)',
-        }} />
-      <div className={`${wrap} grid items-center gap-14 pb-20 pt-14 md:grid-cols-[1.05fr_1fr] md:pt-20`}>
-        <div className="pk-assemble flex flex-col">
-          <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-[13px] font-semibold text-[var(--text-muted)] shadow-[var(--shadow-sm)]">
-            <span className="h-2 w-2 rounded-full bg-[var(--positive)]" /> Budgeting app for iPhone and web
-          </span>
-          <h1 className="mt-5 text-[2.75rem] font-extrabold leading-[1.04] tracking-[-0.035em] sm:text-[4rem]">
-            Know what you can <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--hue-violet)] bg-clip-text pb-[0.08em] text-transparent">spend</span> this month.
-          </h1>
-          <p className="mt-5 max-w-lg text-lg text-[var(--text-muted)] sm:text-xl">
-            Bills, card payments, savings goals and budgets in one place, with what&rsquo;s left to spend worked out for you.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link href="/sign-up" className={primary}>Get started free</Link>
-            <Link href={guest ? '/overview' : '/demo'} className={secondary}>{guest ? 'Back to the demo' : 'Try the demo'}</Link>
+    <section className="relative">
+      <div className={`${wrap} grid items-center gap-14 pb-16 pt-12 md:grid-cols-[1.05fr_1fr] md:pt-16 lg:pb-20`}>
+        <Drift y={70} fade>
+          <div className="pk-assemble flex flex-col">
+            <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_80%,transparent)] px-3 py-1 text-[13px] font-semibold text-[var(--text-muted)] shadow-[var(--shadow-sm)] backdrop-blur">
+              <span className="h-2 w-2 rounded-full bg-[var(--positive)]" /> Budgeting app for iPhone and web
+            </span>
+            <h1 className="mt-5 text-[2.75rem] font-extrabold leading-[1.03] tracking-[-0.04em] sm:text-[4.1rem]">
+              Know what you can <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--hue-violet)] bg-clip-text pb-[0.1em] text-transparent">spend</span> this month.
+            </h1>
+            <p className="mt-5 max-w-lg text-lg leading-relaxed text-[var(--text-muted)] sm:text-xl">
+              Bills, card payments, savings goals and budgets in one place, with what&rsquo;s left to spend worked out for you.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link href="/sign-up" className={primary}>Get started free</Link>
+              <Link href={guest ? '/overview' : '/demo'} className={secondary}>{guest ? 'Back to the demo' : 'Try the demo'}</Link>
+            </div>
+            <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--text-muted)]">
+              {['Free to use', 'Read-only bank access', 'Canada and US banks'].map((t) => (
+                <li key={t} className="flex items-center gap-2"><Check /> {t}</li>
+              ))}
+            </ul>
+            <Link href="/sign-in" className="mt-6 w-fit text-sm font-semibold text-[var(--accent)] hover:underline">I already have an account</Link>
           </div>
-          <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--text-muted)]">
-            {['Free to use', 'Read-only bank access', 'Canada and US banks'].map((t) => (
-              <li key={t} className="flex items-center gap-2"><Check /> {t}</li>
-            ))}
-          </ul>
-          <Link href="/sign-in" className="mt-6 w-fit text-sm font-semibold text-[var(--accent)] hover:underline">I already have an account</Link>
-        </div>
+        </Drift>
         <div className="relative flex justify-center md:justify-end">
-          <FloatCard className="left-[-4%] top-[14%] hidden lg:flex" delay="0s">
+          <FloatCard className="left-[-4%] top-[12%]" y={-90} x={-30} delay="0s">
             <Dot hue="coral" /><div><p className="text-xs text-[var(--text-muted)]">Due Friday</p><p className="text-sm font-semibold">Netflix · $20.99</p></div>
           </FloatCard>
-          <FloatCard className="left-[-10%] top-[45%] hidden lg:flex" delay="-2s">
+          <FloatCard className="left-[-12%] top-[44%]" y={-40} x={-60} delay="-2s">
             <Ring value={0.83} /><div><p className="text-xs text-[var(--text-muted)]">Emergency fund</p><p className="text-sm font-semibold">$12,400 of $15,000</p></div>
           </FloatCard>
-          <FloatCard className="bottom-[10%] left-[-2%] hidden lg:flex" delay="-4s">
+          <FloatCard className="bottom-[12%] left-[-2%]" y={-140} x={-20} delay="-4s">
             <Dot hue="leaf" /><div><p className="text-xs text-[var(--text-muted)]">Priya paid you back</p><p className="text-sm font-semibold text-[var(--positive)]">+$45.00</p></div>
           </FloatCard>
-          <div className="pk-float"><LivePhone /></div>
+          <Drift y={-50}><div className="pk-float"><LivePhone /></div></Drift>
         </div>
       </div>
     </section>
   );
 }
 
-function FloatCard({ children, className, delay }: { children: React.ReactNode; className: string; delay: string }) {
+function FloatCard({ children, className, delay, x, y }: { children: React.ReactNode; className: string; delay: string; x: number; y: number }) {
   return (
-    <div aria-hidden className={`pk-float absolute z-10 items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-md)] ${className}`} style={{ animationDelay: delay, animationDuration: '7s' }}>
-      {children}
-    </div>
+    <Drift x={x} y={y} className={`absolute z-10 hidden lg:block ${className}`}>
+      <div aria-hidden className="pk-float flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] px-4 py-3 shadow-[var(--shadow-md)] backdrop-blur" style={{ animationDelay: delay, animationDuration: '7s' }}>
+        {children}
+      </div>
+    </Drift>
   );
 }
 function Dot({ hue }: { hue: 'coral' | 'leaf' | 'sky' | 'violet' | 'gold' }) {
   return <span className={`pk-hue-${hue} grid h-9 w-9 place-items-center rounded-xl`} style={{ background: 'var(--hue-soft)' }}><span className="h-3 w-3 rounded-full" style={{ background: 'var(--hue)' }} /></span>;
 }
-function Ring({ value, size = 36, hue = 'var(--accent)' }: { value: number; size?: number; hue?: string }) {
+function Ring({ value, size = 36 }: { value: number; size?: number }) {
   const r = size / 2 - 4, c = 2 * Math.PI * r;
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-2)" strokeWidth="5" />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={hue} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${c * value} ${c}`} />
+      <circle className="pk-ring-in" cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--accent)" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${c * value} ${c}`} />
     </svg>
   );
 }
@@ -148,148 +161,80 @@ function Check() {
   return <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden className="text-[var(--positive)]"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
-/** The headline number, built up the way the app builds it. */
-function HowItWorks() {
+/* ---------- How it works: a guided walk-through ---------- */
+function HowSection() {
   return (
-    <section id="how" className={`${wrap} scroll-mt-20 py-20`}>
-      <div className="grid items-center gap-12 lg:grid-cols-[1fr_1.15fr]">
-        <Reveal>
-          <p className="text-sm font-semibold text-[var(--accent)]">How it works</p>
-          <h2 className={`mt-2 ${h2}`}>Your balance isn&rsquo;t what you can spend.</h2>
-          <p className="mt-4 max-w-md text-[var(--text-muted)]">
-            Pockit takes what&rsquo;s in your accounts and subtracts what&rsquo;s already spoken for. Tap any line in the app to see what&rsquo;s in it and change it.
-          </p>
-        </Reveal>
-        <Breakdown />
+    <section id="how" className={`${wrap} scroll-mt-16 pb-12 pt-12 lg:pt-16`}>
+      <Stage offset={['start 0.9', 'start 0.4']} className="max-w-3xl">
+        <Rise at={[0, 0.3]} y={14}><p className={eyebrow}>How it works</p></Rise>
+        <Lines lines={['Your balance isn’t', 'what you can spend.']} at={[0.05, 0.55]} className={`mt-3 ${h2}`} />
+        <Rise at={[0.35, 0.8]} y={16}><p className="mt-5 max-w-xl text-lg text-[var(--text-muted)]">Pockit starts with what&rsquo;s in your accounts and takes off what&rsquo;s already spoken for. Scroll through it, one step at a time.</p></Rise>
+      </Stage>
+      <div className="mt-10 lg:mt-6"><HowItWorks /></div>
+    </section>
+  );
+}
+
+/* ---------- The app: a guided tour of the real screens ---------- */
+function AppSection() {
+  return (
+    <section id="app" className="relative scroll-mt-16 py-24 lg:py-28">
+      {/* A lighter band that fades in and out rather than starting at a line. */}
+      <div aria-hidden className="absolute inset-0 -z-10" style={{ background: 'linear-gradient(to bottom, transparent, var(--surface) 160px, var(--surface) calc(100% - 160px), transparent)' }} />
+      <Glow className="left-1/2 top-1/2 h-[46rem] w-[60rem] -translate-x-1/2 -translate-y-1/2" color="var(--hue-violet)" strength={9} />
+      <div className={wrap}>
+        <Stage offset={['start 0.9', 'start 0.45']} className="mx-auto max-w-2xl text-center">
+          <Rise at={[0, 0.3]} y={14}><p className={eyebrow}>The app</p></Rise>
+          <Lines lines={['Three tabs.', 'Everything in reach.']} at={[0.05, 0.55]} className={`mt-3 ${h2}`} />
+          <Rise at={[0.35, 0.8]} y={16}><p className="mx-auto mt-4 max-w-lg text-lg text-[var(--text-muted)]">Home has your overview, spending and activity. Goals and Together are one tap away. Tap a tab to jump to it.</p></Rise>
+        </Stage>
+        <div className="mt-14"><TabTour /></div>
       </div>
     </section>
   );
 }
 
-function Screens() {
+/* ---------- Features: each its own story ---------- */
+function FeaturesSection() {
   return (
-    <section id="app" className="scroll-mt-20 border-y border-[var(--border)] bg-[var(--surface)]">
-      <div className={`${wrap} py-20`}>
-        <p className="text-sm font-semibold text-[var(--accent)]">The app</p>
-        <h2 className={`mt-2 ${h2}`}>Three tabs. Everything in reach.</h2>
-        <p className="mt-3 max-w-xl text-[var(--text-muted)]">Home has your overview, spending and activity. Goals and Together are one tap away.</p>
-        <div className="mt-12"><TabTour /></div>
+    <section id="features" className={`${wrap} scroll-mt-16 pt-12 lg:pt-16`}>
+      <Stage offset={['start 0.9', 'start 0.4']} className="mx-auto max-w-3xl text-center">
+        <Rise at={[0, 0.3]} y={14}><p className={eyebrow}>Features</p></Rise>
+        <Lines lines={['Everything your money needs,', <span key="l2">in <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--hue-violet)] bg-clip-text text-transparent">one app</span>.</span>]} at={[0.05, 0.55]} className={`mt-3 ${h2}`} />
+      </Stage>
+      <div className="mt-6 divide-y divide-[var(--border)]">
+        <Spending />
+        <Goals />
+        <Transactions />
+        <Insights />
       </div>
+      <More />
     </section>
   );
 }
 
-function Features() {
+/* ---------- Together ---------- */
+function TogetherSection() {
   return (
-    <section id="features" className={`${wrap} scroll-mt-20 py-20`}>
-      <p className="text-sm font-semibold text-[var(--accent)]">Features</p>
-      <h2 className={`mt-2 max-w-2xl ${h2}`}>Everything your money needs, in one app.</h2>
-      <Reveal className="mt-10 grid gap-4 md:grid-cols-6">
-        <Tile hue="coral" span="md:col-span-3" title="Bills and subscriptions" body="Found from your bank or added yourself, with what's due in the next 30 days.">
-          <div className="space-y-2">
-            {[['NOV', '18', 'Phone bill', '$95'], ['NOV', '22', 'Netflix', '$20.99'], ['NOV', '29', 'Visa payment', '$642']].map(([m, d, n, a]) => (
-              <div key={n} className="flex items-center gap-3 rounded-xl bg-[var(--bg)] px-3 py-2">
-                <span className="w-9 text-center leading-none"><span className="block text-[10px] text-[var(--text-muted)]">{m}</span><span className="text-sm font-bold">{d}</span></span>
-                <span className="flex-1 text-sm">{n}</span><span className="text-sm tabular-nums">{a}</span>
-              </div>
-            ))}
-          </div>
-        </Tile>
-        <Tile hue="violet" span="md:col-span-3" title="Savings goals" body="Give each goal a monthly amount and see when you'll get there.">
-          <div className="space-y-4">
-            {[['Emergency fund', 0.83, 'var(--hue-sky)'], ['Japan trip', 0.26, 'var(--hue-leaf)'], ['New car', 0.13, 'var(--hue-violet)']].map(([n, v, c]) => (
-              <div key={n as string}>
-                <div className="flex justify-between text-sm"><span>{n as string}</span><span className="font-semibold">{Math.round((v as number) * 100)}%</span></div>
-                <GrowBar value={v as number} color={c as string} />
-              </div>
-            ))}
-          </div>
-        </Tile>
-        <Tile hue="sky" span="md:col-span-2" title="Budgets" body="A monthly amount per category, tracked as you spend.">
-          <div className="flex items-end gap-2 pt-2" aria-hidden>
-            {[0.55, 0.8, 0.4, 0.95, 0.65, 0.3].map((h, i) => <span key={i} className="flex-1 rounded-t-md" style={{ height: `${h * 72}px`, background: i === 3 ? 'var(--hue-coral)' : 'var(--hue)', opacity: i === 3 ? 1 : 0.35 + h * 0.5 }} />)}
-          </div>
-        </Tile>
-        <Tile hue="leaf" span="md:col-span-2" title="Split with friends" body="Split a purchase and keep track of who owes who.">
-          <div className="flex items-center justify-between">
-            <div className="flex -space-x-2" aria-hidden>
-              {[['Y', 'var(--accent-fill)'], ['P', 'var(--hue-coral)'], ['S', 'var(--hue-gold)']].map(([l, c]) => <span key={l} className="grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--surface)] text-sm font-bold text-white" style={{ background: c }}>{l}</span>)}
-            </div>
-            <span className="rounded-full bg-[var(--positive-soft)] px-3 py-1 text-sm font-semibold text-[var(--positive)]">+$64 owed to you</span>
-          </div>
-        </Tile>
-        <Tile hue="gold" span="md:col-span-2" title="Trip costs" body="Gas for a drive or commute, with tolls or without.">
-          <svg viewBox="0 0 200 60" className="h-14 w-full" aria-hidden>
-            <path d="M8 48 C 50 10, 90 58, 130 26 S 180 18, 192 12" fill="none" stroke="var(--hue)" strokeWidth="3" strokeLinecap="round" strokeDasharray="1 7" />
-            <circle cx="8" cy="48" r="5" fill="var(--hue)" /><circle cx="192" cy="12" r="5" fill="var(--accent)" />
-          </svg>
-          <p className="text-sm tabular-nums text-[var(--text-muted)]">450 km · 4 h 20 min · <span className="font-semibold text-[var(--text)]">$58 in gas</span></p>
-        </Tile>
-        <Tile hue="violet" span="md:col-span-3" title="Next month, planned" body="Card purchases that land on next month's statement are planned for next month, so this month stays accurate.">
-          <div className="grid grid-cols-2 gap-2 text-sm">
-            <div className="rounded-xl bg-[var(--bg)] p-3"><p className="text-[var(--text-muted)]">This statement</p><p className="mt-1 text-lg font-bold tabular-nums">$642</p></div>
-            <div className="rounded-xl bg-[var(--bg)] p-3"><p className="text-[var(--text-muted)]">Next month</p><p className="mt-1 text-lg font-bold tabular-nums">$218</p></div>
-          </div>
-        </Tile>
-        <Tile hue="sky" span="md:col-span-3" title="Pock, your money assistant" body="Ask about your own numbers, or tell it what you spent. Nothing changes until you confirm.">
-          <div className="flex items-center gap-3 rounded-xl bg-[var(--bg)] p-3">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]"><PockMark className="h-5 w-5" /></span>
-            <div className="flex-1 text-sm"><p className="font-semibold">Add purchase</p><p className="text-[var(--text-muted)]">Coffee · $4.75 · Today</p></div>
-            <span className="rounded-lg bg-[var(--accent-fill)] px-3 py-1.5 text-sm font-semibold text-[var(--accent-fill-fg)]">Confirm</span>
-          </div>
-        </Tile>
-      </Reveal>
+    <section id="together" className="relative scroll-mt-16 pb-16 pt-20 lg:pb-20 lg:pt-28">
+      <Glow className="right-[-10%] top-1/2 h-[44rem] w-[56rem] -translate-y-1/2" color="var(--accent-fill)" strength={13} />
+      <Glow className="left-[-15%] top-[10%] h-[30rem] w-[40rem]" color="var(--hue-leaf)" strength={7} />
+      <div className={wrap}><Together /></div>
     </section>
   );
 }
 
-function Tile({ hue, span, title, body, children }: { hue: 'coral' | 'leaf' | 'sky' | 'violet' | 'gold'; span: string; title: string; body: string; children: React.ReactNode }) {
+/* ---------- Security: the page fades into night and back ---------- */
+function SecuritySection() {
   return (
-    <article data-stagger className={`pk-lift pk-hue-${hue} flex flex-col justify-between gap-6 overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-6 ${span}`}>
-      <div>
-        <span className="mb-3 block h-1 w-10 rounded-full" style={{ background: 'var(--hue)' }} />
-        <h3 className="text-lg font-bold">{title}</h3>
-        <p className="mt-1.5 text-[15px] text-[var(--text-muted)]">{body}</p>
-      </div>
-      <div>{children}</div>
-    </article>
-  );
-}
-
-function Security() {
-  const points: [string, string][] = [
-    ['Read-only bank access', 'Connected through Plaid. Pockit can’t move money and never sees your bank password.'],
-    ['Your data stays yours', 'Each account is walled off in the database, and bank access is encrypted.'],
-    ['AI only if you say so', 'Pock and receipt scanning stay off until you turn them on.'],
-    ['Delete any time', 'Removing your account deletes your data and disconnects your banks.'],
-  ];
-  return (
-    <section id="security" className={`${wrap} scroll-mt-20 py-10`}>
-      <Reveal className="rounded-[32px] bg-[#14152a] px-6 py-14 text-white sm:px-12">
-        <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
-          <div>
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/10">
-              <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z" fill="none" stroke="#a5a7ff" strokeWidth="1.8" strokeLinejoin="round" /><path d="M9 12l2 2 4-4" fill="none" stroke="#a5a7ff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </span>
-            <h2 className={`mt-5 ${h2}`}>Security you don&rsquo;t have to think about.</h2>
-            <p className="mt-4 max-w-md text-white/70">We don&rsquo;t sell your data or show you ads. The privacy policy lists every company that handles it and why.</p>
-            <Link href="/privacy" className="mt-6 inline-block text-sm font-semibold text-[#a5a7ff] hover:underline">Read the privacy policy</Link>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {points.map(([t, b]) => (
-              <div key={t} data-stagger className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-                <h3 className="font-semibold">{t}</h3>
-                <p className="mt-1.5 text-[15px] text-white/70">{b}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Reveal>
+    <section id="security" className="relative scroll-mt-0 py-44">
+      <div aria-hidden className="pk-night absolute inset-0 -z-10" />
+      <div className={wrap}><Security /></div>
     </section>
   );
 }
 
-function Faq() {
+function FaqSection() {
   const qs: [string, string][] = [
     ['How much does it cost?', 'Pockit is free to use. You can try the demo without an account.'],
     ['Do I have to connect my bank?', 'No. You can add transactions yourself, scan receipts or import a statement.'],
@@ -299,22 +244,8 @@ function Faq() {
     ['Is this financial advice?', 'No. Pockit shows your own numbers. Decisions are yours.'],
   ];
   return (
-    <section id="faq" className={`${wrap} scroll-mt-20 grid gap-10 py-20 md:grid-cols-[0.8fr_1.2fr]`}>
-      <div>
-        <p className="text-sm font-semibold text-[var(--accent)]">FAQ</p>
-        <h2 className={`mt-2 ${h2}`}>Questions</h2>
-      </div>
-      <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
-        {qs.map(([q, a]) => (
-          <details key={q} className="group py-5">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[17px] font-semibold">
-              {q}
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--text-muted)] transition-transform group-open:rotate-45" aria-hidden>+</span>
-            </summary>
-            <p className="mt-3 text-[15px] text-[var(--text-muted)]">{a}</p>
-          </details>
-        ))}
-      </div>
+    <section id="faq" className={`${wrap} scroll-mt-16 py-24 lg:py-28`}>
+      <Questions items={qs} />
     </section>
   );
 }
@@ -322,16 +253,12 @@ function Faq() {
 function FinalCall() {
   return (
     <section className={`${wrap} pb-20`}>
-      <div className="relative overflow-hidden rounded-[32px] bg-gradient-to-br from-[#4f4fd6] via-[#5b4fe0] to-[#7445d4] px-6 py-16 text-center text-white sm:px-12">
-        <div aria-hidden className="pk-orb right-[-10%] top-[-40%] h-80 w-80 bg-white opacity-[0.15]" />
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-white/15"><PockMark className="h-8 w-8" /></span>
-        <h2 className="mx-auto mt-5 max-w-xl text-[2rem] font-extrabold leading-tight tracking-[-0.02em] sm:text-[2.5rem]">See your month clearly.</h2>
-        <p className="mx-auto mt-3 max-w-md text-white/80">Set up takes a few minutes. Try the demo first if you like.</p>
-        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+      <Closing actions={
+        <>
           <Link href="/sign-up" className="pk-press inline-flex h-12 items-center justify-center rounded-[14px] bg-white px-6 font-semibold text-[#3d3db8] hover:opacity-95">Get started free</Link>
           <Link href="/demo" className="pk-press inline-flex h-12 items-center justify-center rounded-[14px] border border-white/30 px-6 font-semibold text-white hover:bg-white/10">Try the demo</Link>
-        </div>
-      </div>
+        </>
+      } />
     </section>
   );
 }

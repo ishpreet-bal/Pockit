@@ -40,7 +40,11 @@ describe('bank token sealing', () => {
     expect(sealed).not.toContain('access-sandbox');
     expect(sealed.startsWith('v2.')).toBe(true);
     expect(openToken(sealed, ws)).toBe('access-sandbox-123');
-    const tampered = sealed.slice(0, -2) + (sealed.endsWith('A') ? 'B' : 'A') + sealed.slice(-1);
+    // Change one character for certain (choosing by that character, not its
+    // neighbour: otherwise about 1 run in 64 "tampered" nothing and the test failed).
+    const flip = sealed.at(-2) === 'A' ? 'B' : 'A';
+    const tampered = sealed.slice(0, -2) + flip + sealed.slice(-1);
+    expect(tampered).not.toBe(sealed);
     expect(() => openToken(tampered, ws)).toThrow();
   });
 
