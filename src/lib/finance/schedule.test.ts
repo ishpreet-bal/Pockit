@@ -101,3 +101,16 @@ describe('monthly equivalent cost', () => {
     expect(monthlyCostMinor(sched({ cadence: 'weekly', amountMinor: 1_200n }))).toBe(5_200n);
   });
 });
+
+describe('twice a month', () => {
+  const s = (startDate: string, dayOfMonth: number | null = null) => ({ cadence: 'semimonthly' as const, interval: 1, dayOfMonth, startDate, endDate: null });
+  it('the 15th and the last day, every month', () => {
+    expect(occurrencesBetween(s('2026-11-15'), '2026-11-01', '2027-02-28')).toEqual(['2026-11-15', '2026-11-30', '2026-12-15', '2026-12-31', '2027-01-15', '2027-01-31', '2027-02-15', '2027-02-28']);
+  });
+  it('the 1st and the 16th', () => {
+    expect(occurrencesBetween(s('2026-12-01'), '2026-12-01', '2027-01-31')).toEqual(['2026-12-01', '2026-12-16', '2027-01-01', '2027-01-16']);
+  });
+  it('an anchor late in the month pairs with one early in it', () => {
+    expect(occurrencesBetween(s('2026-11-22'), '2026-11-01', '2026-12-31')).toEqual(['2026-11-22', '2026-12-07', '2026-12-22']);
+  });
+});

@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Linking, Pressable, Text, TextInput } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Linking, Platform, Pressable, Text, TextInput } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import { Button, Field, FormError, StepScreen } from '@/components/form';
@@ -19,6 +19,17 @@ export default function SignUp() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const passwordRef = useRef<TextInput>(null);
+  // In a browser, Back returns to the name step with everything still filled in.
+  const toAccount = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') { try { window.history.pushState({ signup: 'account' }, ''); } catch { /* fine without */ } }
+    setStep('account');
+  };
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onPop = () => setStep('name');
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   const back = (
     <Pressable onPress={() => (step === 'account' ? setStep('name') : router.back())} hitSlop={12} accessibilityRole="button">
@@ -47,9 +58,9 @@ export default function SignUp() {
           top={back}
           title="What should we call you?"
           subtitle="Just your first name is fine."
-          footer={<Button label="Continue" disabled={!firstName.trim()} onPress={() => setStep('account')} />}
+          footer={<Button label="Continue" disabled={!firstName.trim()} onPress={toAccount} />}
         >
-          <Field label="First name" value={firstName} onChangeText={setFirstName} autoFocus autoCapitalize="words" textContentType="givenName" autoComplete="given-name" returnKeyType="next" onSubmitEditing={() => firstName.trim() && setStep('account')} />
+          <Field label="First name" value={firstName} onChangeText={setFirstName} autoFocus autoCapitalize="words" textContentType="givenName" autoComplete="given-name" returnKeyType="next" onSubmitEditing={() => firstName.trim() && toAccount()} />
         </StepScreen>
       </Animated.View>
     );
@@ -71,7 +82,7 @@ export default function SignUp() {
         </>}
       >
         <Field label="Email" value={email} onChangeText={setEmail} error={fieldErrors.email} autoFocus keyboardType="email-address" autoCapitalize="none" autoCorrect={false} textContentType="emailAddress" autoComplete="email" returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} />
-        <Field ref={passwordRef} label="Password" value={password} onChangeText={setPassword} error={fieldErrors.password} secureTextEntry textContentType="newPassword" autoComplete="new-password" placeholder="At least 10 characters" returnKeyType="go" onSubmitEditing={create} />
+        <Field ref={passwordRef} label="Password" value={password} onChangeText={setPassword} error={fieldErrors.password} secureTextEntry textContentType="newPassword" autoComplete="new-password" hint={password.length && password.length < 10 ? `${10 - password.length} more character${10 - password.length === 1 ? '' : 's'} to go` : 'At least 10 characters'} returnKeyType="go" onSubmitEditing={create} />
         <FormError message={error} />
       </StepScreen>
     </Animated.View>

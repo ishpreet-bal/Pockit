@@ -103,13 +103,25 @@ const goalAnswer = z.object({
  * not about insisting the flow was completed.
  */
 /** Why someone is here, asked first so the rest of setup and the summary fit them. */
-export const INTENTS = ['payday', 'save', 'debt', 'track', 'together', 'invest'] as const;
+export const INTENTS = ['payday', 'save', 'debt', 'track', 'together', 'invest', 'spending', 'emergency', 'purchase'] as const;
+/** How someone feels about managing money: changes how much Pockit explains, and the tone. */
+export const COMFORT = ['comfortable', 'better_saving', 'struggle_spending', 'stressful'] as const;
+/** Budgeting experience: new people get simpler screens and short explanations. */
+export const EXPERIENCE = ['new', 'struggle', 'consistent', 'auto'] as const;
 
 export const answersSchema = z.object({
   firstName: z.string().trim().max(60).optional(),
   intents: z.array(z.enum(INTENTS)).max(INTENTS.length).optional(),
   /** Who the money is for: decides whether setup ends by suggesting a shared space. */
   household: z.enum(['solo', 'partner', 'family']).optional(),
+  comfort: z.enum(COMFORT).optional(),
+  experience: z.enum(EXPERIENCE).optional(),
+  /** Pay that isn't on a schedule: no paydays are invented, the amount is a monthly estimate. */
+  incomeIrregular: z.boolean().optional(),
+  /** The actual days of the month pay lands: two for twice a month (31 = last day), one for monthly. */
+  incomeDays: z.array(z.number().int().min(1).max(31)).max(2).optional(),
+  /** Loan or debt payments to include in the monthly plan. */
+  debts: z.array(z.object({ name: z.string().trim().min(1).max(60), amountMinor: z.number().int().positive().max(10_000_000_00), day: z.number().int().min(1).max(31) })).max(10).optional(),
   incomeMinor: z.number().int().nonnegative().optional(),
   incomeCadence: z.enum(CADENCES).optional(),
   incomeSource: z.enum(['employment', 'self_employment', 'business', 'multiple', 'other']).optional(),

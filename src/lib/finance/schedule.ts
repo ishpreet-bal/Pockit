@@ -76,13 +76,19 @@ export function occurrencesBetween(
   }
 
   if (cadence === 'semimonthly') {
-    // Twice a month, on the 1st and 15th relative to the anchor day.
-    let cursor = startDate;
+    // Twice a month: the anchor's day and the day half a month from it. The 1st pairs
+    // with the 16th, the 15th with the last day (16th + 15 runs past the month, so
+    // anything from the 30th up means "last day"); an anchor on the 20th pairs with the 5th.
+    const anchor = schedule.dayOfMonth ?? Number(startDate.slice(8, 10));
+    const pair = anchor <= 15 ? [anchor, anchor + 15 >= 30 ? 31 : anchor + 15] : [anchor - 15, anchor >= 30 ? 31 : anchor];
+    let month = `${startDate.slice(0, 7)}-01`;
     let guard = 0;
-    while (cursor <= hardEnd && guard++ < limit) {
-      if (cursor >= from) out.push(cursor);
-      const day = Number(cursor.slice(8, 10));
-      cursor = day < 15 ? clampToMonth(cursor, 15) : clampToMonth(addMonths(cursor, 1), Number(startDate.slice(8, 10)));
+    while (month <= hardEnd && guard++ < limit) {
+      for (const day of pair) {
+        const d = clampToMonth(month, day);
+        if (d >= startDate && d >= from && d <= hardEnd) out.push(d);
+      }
+      month = addMonths(month, 1);
     }
     return out;
   }

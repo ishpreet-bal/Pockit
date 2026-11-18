@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -48,7 +49,8 @@ export function Overview({ d, onSeeActivity }: { d: Summary; onSeeActivity: () =
         ]} />
       </TourTarget>
 
-      {!d.home.nextIncome && !PREVIEW ? <PlanPrompt /> : null}
+      {!guest && !PREVIEW ? <Checklist d={d} /> : !d.home.nextIncome && !PREVIEW ? <PlanPrompt /> : null}
+      <FocusCards d={d} />
       {d.bank?.available && !d.bank.connected && !PREVIEW && !guest ? <ConnectBankCard /> : !d.hasBalance && !PREVIEW ? <BalanceCard /> : null}
 
       <Animated.View entering={FadeInDown.delay(80).duration(380)}><ThisMonth d={d} /></Animated.View>
@@ -243,4 +245,150 @@ export function Insights({ d }: { d: Summary }) {
       ))}
     </View>
   );
+}
+
+/**
+ * Getting set up, a step at a time. Each item is ticked from real data (not from
+ * having seen a screen), so it reflects what Pockit actually knows. Hides itself
+ * when everything's done, or for good when dismissed.
+ */
+let checklistHidden = false;
+let explainerSeen = false;
+function Checklist({ d }: { d: Summary }) {
+  const c = useColors();
+  const a = useAccent();
+  const { me } = useSession();
+  const [hidden, setHidden] = useState(checklistHidden);
+  const irregular = Boolean(me?.personalization?.irregularIncome);
+  const items = [
+    { done: (d.plan?.incomeMinor ?? 0) > 0 || irregular, title: 'Add your income and payday', href: '/plan' },
+    { done: (d.plan?.bills ?? []).some((b) => b.kind === 'bill'), title: 'Add your recurring bills', href: '/bills' },
+    { done: (d.plan?.savingsMinor ?? 0) > 0, title: 'Set a monthly savings amount', href: '/plan' },
+    { done: d.goals.length > 0, title: 'Create your first goal', href: '/new-goal' },
+  ];
+  const left = items.filter((i) => !i.done);
+  if (hidden || !left.length) return null;
+  return (
+    <Card style={{ paddingVertical: 16, gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Text style={[type.headline, { color: c.text }]}>Finish setting up</Text>
+        <Text style={[type.footnote, { color: c.textMuted }]}>{items.length - left.length} of {items.length} done</Text>
+      </View>
+      <Bar value={(items.length - left.length) / items.length} color={a.accent} />
+      {items.map((i) => (
+        <Pressable key={i.title} onPress={() => router.push(i.href as never)} disabled={i.done} accessibilityRole="button" accessibilityState={{ checked: i.done, disabled: i.done }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 }}>
+          <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: i.done ? c.positive : 'transparent', borderWidth: i.done ? 0 : 2, borderColor: c.border }}>
+            {i.done ? <Icon name="checkmark" size={12} color="#fff" /> : null}
+          </View>
+          <Text style={[type.body, { color: i.done ? c.textMuted : c.text, flex: 1, textDecorationLine: i.done ? 'line-through' : 'none' }]}>{i.title}</Text>
+          {i.done ? null : <Icon name="chevron.right" size={11} color={c.textSubtle} />}
+        </Pressable>
+      ))}
+      <Pressable onPress={() => { checklistHidden = true; setHidden(true); }} accessibilityRole="button" hitSlop={6} style={{ alignSelf: 'flex-start' }}>
+        <Text style={[type.label, { color: c.textMuted }]}>Hide for now</Text>
+      </Pressable>
+    </Card>
+  );
+}
+
+/**
+ * What they said they came for, first. Saving → their goals at a glance; spending →
+ * the budgets closest to running out; debt → the debt payments in the plan.
+ */
+function FocusCards({ d }: { d: Summary }) {
+  const c = useColors();
+  const a = useAccent();
+  const { me } = useSession();
+  const focus = me?.personalization?.focus ?? [];
+  const experience = me?.personalization?.experience ?? null;
+  const cards: React.ReactNode[] = [];
+  const [explained, setExplained] = useState(explainerSeen);
+  // New to budgeting, or finds money stressful: say plainly what the big number is, once.
+  if (!explained && (experience === 'new' || me?.personalization?.comfort === 'stressful')) {
+    cards.push(
+      <Card key="explain" style={{ paddingVertical: 16, gap: 8, backgroundColor: a.soft }}>
+        <Text style={[type.headline, { color: c.text }]}>What “Available to spend” means</Text>
+        <Text style={[type.footnote, { color: c.text }]}>It’s the money in your accounts minus what’s already spoken for: your card balance, bills before payday, savings you planned, and what’s left in your budgets. Spend up to this and the rest is covered.</Text>
+        <View style={{ flexDirection: 'row', gap: 16 }}>
+          <Pressable onPress={() => router.push('/plan')} accessibilityRole="button"><Text style={[type.label, { color: a.accent }]}>See each line</Text></Pressable>
+          <Pressable onPress={() => { explainerSeen = true; setExplained(true); }} accessibilityRole="button"><Text style={[type.label, { color: c.textMuted }]}>Got it</Text></Pressable>
+        </View>
+      </Card>,
+    );
+  }
+
+  if (focus.some((f) => f === 'save' || f === 'emergency' || f === 'purchase')) {
+    const active = d.goals.filter((g) => !g.achieved).slice(0, 3);
+    cards.push(
+      <Pressable key="goals" onPress={() => router.navigate('/goals')} accessibilityRole="button">
+        <Card style={{ paddingVertical: 16, gap: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[type.headline, { color: c.text }]}>Your savings</Text>
+            <Text style={[type.label, { color: a.accent }]}>{active.length ? 'Goals' : 'Add a goal'}</Text>
+          </View>
+          {active.length ? active.map((g) => (
+            <View key={g.id} style={{ gap: 4 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={[type.footnote, { color: c.text }]} numberOfLines={1}>{g.name}</Text>
+                <Text style={[type.footnote, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{formatMoney(g.currentMinor, { cents: false })} of {formatMoney(g.targetMinor, { cents: false })}</Text>
+              </View>
+              <Bar value={g.targetMinor ? g.currentMinor / g.targetMinor : 0} color={a.accent} />
+            </View>
+          )) : <Text style={[type.footnote, { color: c.textMuted }]}>Start with an amount and a date. Pockit works out how much a month.</Text>}
+        </Card>
+      </Pressable>,
+    );
+  }
+
+  if (focus.includes('spending') || experience === 'struggle') {
+    const tight = d.spending.categories.filter((x) => x.budgetMinor).map((x) => ({ ...x, v: x.amountMinor / Math.max(1, x.budgetMinor!) })).sort((p, q) => q.v - p.v).slice(0, 3);
+    cards.push(
+      <Pressable key="budgets" onPress={() => router.push(tight.length ? { pathname: '/', params: { view: 'spending' } } : '/budget')} accessibilityRole="button">
+        <Card style={{ paddingVertical: 16, gap: 10 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[type.headline, { color: c.text }]}>Budgets to watch</Text>
+            <Text style={[type.label, { color: a.accent }]}>{tight.length ? 'Spending' : 'Set budgets'}</Text>
+          </View>
+          {tight.length ? tight.map((x) => (
+            <View key={x.id} style={{ gap: 4 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={[type.footnote, { color: c.text }]} numberOfLines={1}>{x.name}</Text>
+                <Text style={[type.footnote, { color: x.v > 1 ? c.negative : c.textMuted, fontVariant: ['tabular-nums'] }]}>
+                  {x.v > 1 ? `${formatMoney(x.amountMinor - x.budgetMinor!, { cents: false })} over` : `${formatMoney(x.budgetMinor! - x.amountMinor, { cents: false })} left`}
+                </Text>
+              </View>
+              <Bar value={Math.min(1, x.v)} color={x.v > 1 ? c.negative : x.v > 0.85 ? c.warning : a.accent} />
+            </View>
+          )) : <Text style={[type.footnote, { color: c.textMuted }]}>Give a few categories a monthly amount and Pockit warns you before one runs out.</Text>}
+        </Card>
+      </Pressable>,
+    );
+  }
+
+  if (focus.includes('debt')) {
+    const debts = (d.plan?.bills ?? []).filter((b) => b.kind === 'debt');
+    cards.push(
+      <Pressable key="debt" onPress={() => router.push('/bills')} accessibilityRole="button">
+        <Card style={{ paddingVertical: 16, gap: 6 }}>
+          <Text style={[type.headline, { color: c.text }]}>Debt payments</Text>
+          {debts.length ? debts.map((x, i) => (
+            <View key={`${x.name}${i}`} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={[type.footnote, { color: c.text }]} numberOfLines={1}>{x.name}</Text>
+              <Text style={[type.footnote, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{formatMoney(x.monthlyMinor, { cents: false })}/mo</Text>
+            </View>
+          )) : <Text style={[type.footnote, { color: c.textMuted }]}>Add your loan payments so they’re counted in your plan.</Text>}
+        </Card>
+      </Pressable>,
+    );
+  }
+
+  if (me?.personalization?.irregularIncome) {
+    cards.push(
+      <Card key="irregular" style={{ paddingVertical: 14 }}>
+        <Text style={[type.footnote, { color: c.textMuted }]}>Your income varies, so Pockit doesn’t guess paydays. Add pay when it arrives and Available to spend updates.</Text>
+      </Card>,
+    );
+  }
+  return cards.length ? <View style={{ gap: space.lg }}>{cards}</View> : null;
 }

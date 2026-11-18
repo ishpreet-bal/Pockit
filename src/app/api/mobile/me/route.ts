@@ -6,6 +6,7 @@ import { userProfiles } from '@/lib/db/schema';
 import { getPlan } from '@/lib/billing/plan';
 import { aiCompany, hasAiConsent } from '@/lib/ai/consent';
 import { hasSampleData } from '@/lib/data/clear-sample';
+import { parseAnswers } from '@/lib/onboarding/state';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ export async function GET() {
   if ('response' in ctx) return ctx.response;
   const plan = await getPlan(ctx.user);
   const rows = await withoutUser((tx) =>
-    tx.select({ stage: userProfiles.onboardingStage, tour: userProfiles.tourCompletedAt }).from(userProfiles).where(eq(userProfiles.userId, ctx.user.id)).limit(1),
+    tx.select({ stage: userProfiles.onboardingStage, tour: userProfiles.tourCompletedAt, answers: userProfiles.onboardingAnswers, schedule: userProfiles.incomeSchedule }).from(userProfiles).where(eq(userProfiles.userId, ctx.user.id)).limit(1),
   );
   return NextResponse.json({
     name: ctx.user.displayName,
@@ -33,7 +34,20 @@ export async function GET() {
     plus: plan.plus,
     plusUntil: plan.plusUntil,
     pockLeftThisMonth: plan.pockLeftThisMonth,
+    /** What they told us in setup, so the app can put first what they came for. */
+    personalization: personalization(rows[0]?.answers ?? {}, rows[0]?.schedule ?? null),
     /** A real account with sample money in it: the app offers to take it out. */
     sampleData: !ctx.user.isGuest && (await hasSampleData(ctx.user.id, ctx.workspace.id)),
   });
+}
+
+/** Only the answers that change what the app shows; nothing else leaves the server. */
+function personalization(raw: Record<string, unknown>, schedule: string | null) {
+  const a = parseAnswers(raw);
+  return {
+    focus: a.intents ?? [],
+    comfort: a.comfort ?? null,
+    experience: a.experience ?? null,
+    irregularIncome: schedule === 'irregular' || a.incomeIrregular === true,
+  };
 }

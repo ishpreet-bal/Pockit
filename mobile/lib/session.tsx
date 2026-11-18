@@ -20,6 +20,8 @@ export interface Me {
   admin?: boolean;
   /** A real account with sample money in it (see /api/workspace/clear-demo). */
   sampleData?: boolean;
+  /** From setup: what they came for, how they feel about money, their budgeting experience. */
+  personalization?: { focus: string[]; comfort: string | null; experience: string | null; irregularIncome: boolean };
   /** Whether Pockit Plus has launched. While false, the app shows no trace of it. */
   plusEnabled?: boolean;
   plus?: boolean;

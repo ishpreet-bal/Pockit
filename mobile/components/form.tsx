@@ -66,10 +66,12 @@ export function Button({
   );
 }
 
-export const Field = forwardRef<TextInput, TextInputProps & { label: string; error?: string; prefix?: string; section?: Section }>(
-  function Field({ label, error, prefix, style, section = 'home', ...rest }, ref) {
+export const Field = forwardRef<TextInput, TextInputProps & { label: string; error?: string; prefix?: string; section?: Section; hint?: string }>(
+  function Field({ label, error, prefix, style, section = 'home', hint, secureTextEntry, ...rest }, ref) {
     const c = useColors();
     const [focused, setFocused] = useState(false);
+    // A password can be shown while typing it: fewer typos, fewer locked-out people.
+    const [reveal, setReveal] = useState(false);
     return (
       <View>
         <Text style={[type.label, { color: c.textMuted, marginBottom: 2 }]}>{label}</Text>
@@ -86,10 +88,19 @@ export const Field = forwardRef<TextInput, TextInputProps & { label: string; err
             onBlur={() => setFocused(false)}
             // The field's own border shows focus; the browser outline (web previews only) would double it.
             style={[{ flex: 1, fontFamily: font.regular, fontSize: 18, color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object), style]}
+            secureTextEntry={secureTextEntry && !reveal}
+            accessibilityLabel={label}
+            accessibilityHint={error ?? hint}
             {...rest}
           />
+          {secureTextEntry ? (
+            <Pressable onPress={() => setReveal(!reveal)} hitSlop={10} accessibilityRole="button" accessibilityLabel={reveal ? 'Hide password' : 'Show password'}
+              style={{ minWidth: 52, height: 44, alignItems: 'flex-end', justifyContent: 'center' }}>
+              <Text style={[type.label, { color: c.section[section].accent }]}>{reveal ? 'Hide' : 'Show'}</Text>
+            </Pressable>
+          ) : null}
         </View>
-        {error ? <Text style={[type.footnote, { color: c.negative, marginTop: 6 }]}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={[type.footnote, { color: c.negative, marginTop: 6 }]}>{error}</Text> : hint ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 6 }]}>{hint}</Text> : null}
       </View>
     );
   },

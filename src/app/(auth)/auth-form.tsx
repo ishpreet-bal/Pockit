@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import Link from 'next/link';
 import { Card, CardBody, Field, Input, Button } from '@/components/ui/primitives';
@@ -36,7 +36,22 @@ export function AuthForm({
    * policy.
    */
   const [firstName, setFirstName] = useState('');
-  const [namePassed, setNamePassed] = useState(false);
+  const [namePassed, setNamePassedState] = useState(false);
+  // Kept in state, so an error from the server doesn't empty the form.
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [reveal, setReveal] = useState(false);
+  // The browser's Back button goes back a step instead of leaving the page.
+  const setNamePassed = (v: boolean) => {
+    if (v && typeof window !== 'undefined') window.history.pushState({ signup: 'account' }, '');
+    setNamePassedState(v);
+  };
+  useEffect(() => {
+    if (!isSignUp) return;
+    const onPop = () => setNamePassedState(false);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [isSignUp]);
 
   // The password was accepted and a code is now required. Rendered as its own step
   // rather than a field that appears beneath the password, because leaving the
@@ -73,20 +88,28 @@ export function AuthForm({
           {isSignUp ? <input type="hidden" name="displayName" value={firstName.trim()} /> : null}
 
           <Field label="Email" htmlFor="email" error={state.fieldErrors?.email}>
-            <Input id="email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" />
+            <Input id="email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
 
           <Field
             label="Password"
             htmlFor="password"
             error={state.fieldErrors?.password}
-            hint={isSignUp ? 'At least 10 characters.' : undefined}
+            hint={isSignUp ? (password.length > 0 && password.length < 10 ? `${10 - password.length} more character${10 - password.length === 1 ? '' : 's'} to go.` : 'At least 10 characters.') : undefined}
           >
-            <Input
-              id="password" name="password" type="password" required
-              autoComplete={isSignUp ? 'new-password' : 'current-password'}
-              minLength={isSignUp ? 10 : undefined}
-            />
+            <div className="relative">
+              <Input
+                id="password" name="password" type={reveal ? 'text' : 'password'} required
+                autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                minLength={isSignUp ? 10 : undefined}
+                value={password} onChange={(e) => setPassword(e.target.value)}
+                className="pr-16"
+              />
+              <button type="button" onClick={() => setReveal(!reveal)} aria-label={reveal ? 'Hide password' : 'Show password'} aria-pressed={reveal}
+                className="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-[var(--accent)] hover:underline">
+                {reveal ? 'Hide' : 'Show'}
+              </button>
+            </div>
           </Field>
           {!isSignUp ? (
             <Link href="/forgot-password" className="-mt-1.5 self-end text-sm text-[var(--text-muted)] hover:underline">Forgot password?</Link>
@@ -126,7 +149,7 @@ export function AuthForm({
         {isSignUp ? (
           <button
             type="button"
-            onClick={() => setNamePassed(false)}
+            onClick={() => { if (typeof window !== 'undefined' && window.history.state?.signup === 'account') window.history.back(); else setNamePassedState(false); }}
             className="mt-3 w-full text-center text-sm text-[var(--text-subtle)] hover:text-[var(--text)]"
           >
             ← Back

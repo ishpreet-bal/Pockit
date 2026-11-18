@@ -107,25 +107,43 @@ export async function POST() {
       counts.accounts++;
     }
 
-    if (answers.incomeMinor !== undefined && answers.incomeCadence) {
-      await tx.insert(recurringSeries).values({
-        workspaceId: ctx.workspace.id,
-        name: 'Income',
-        kind: 'income',
-        type: 'income',
+    const today = todayIn(ctx.user.timezone);
+    if (answers.incomeMinor !== undefined && answers.incomeCadence && !answers.incomeIrregular) {
+      const base = {
+        workspaceId: ctx.workspace.id, kind: 'income' as const, type: 'income' as const,
         // The column defaults to 'outflow'. Leaving it unset is how income showed
         // up as a negative expense.
-        direction: 'inflow',
-        startDate: answers.incomeNextDate ?? null,
-        nextExpectedDate: answers.incomeNextDate ?? null,
-        amountMinor: BigInt(answers.incomeMinor),
-        currency: ctx.workspace.baseCurrency,
-        cadence: toDbCadence(answers.incomeCadence),
+        direction: 'inflow' as const,
+        amountMinor: BigInt(answers.incomeMinor), currency: ctx.workspace.baseCurrency,
         accountId: chequingId,
         // 'active', not 'candidate': the person typed this, so it is not a guess
         // waiting to be confirmed.
-        status: 'active',
-        isManual: true,
+        status: 'active' as const, isManual: true,
+      };
+      const days = answers.incomeDays ?? [];
+      if (answers.incomeCadence === 'semimonthly' && days.length === 2) {
+        // Twice a month on the person's own two days (the 15th and the last day, say):
+        // two monthly paydays, each on its day, so neither date is guessed.
+        for (const day of [...days].sort((a, b) => a - b)) {
+          const next = nextOnDay(today, day);
+          await tx.insert(recurringSeries).values({ ...base, name: `Pay (${day === 31 ? 'last day' : ordinal(day)})`, cadence: 'monthly', dayOfMonth: day, startDate: next, nextExpectedDate: next });
+          counts.recurring++;
+        }
+      } else {
+        const day = answers.incomeCadence === 'monthly' ? days[0] ?? null : null;
+        const next = answers.incomeNextDate ?? (day ? nextOnDay(today, day) : null);
+        await tx.insert(recurringSeries).values({ ...base, name: 'Pay', cadence: toDbCadence(answers.incomeCadence), dayOfMonth: day, startDate: next, nextExpectedDate: next });
+        counts.recurring++;
+      }
+    }
+
+    // Loan and debt payments they want in the plan: monthly, on their day.
+    for (const debt of answers.debts ?? []) {
+      const next = nextOnDay(today, debt.day);
+      await tx.insert(recurringSeries).values({
+        workspaceId: ctx.workspace.id, name: debt.name, kind: 'bill', type: 'debt_payment', direction: 'outflow',
+        amountMinor: BigInt(debt.amountMinor), currency: ctx.workspace.baseCurrency, cadence: 'monthly', dayOfMonth: debt.day,
+        accountId: chequingId, startDate: next, nextExpectedDate: next, status: 'active', isManual: true,
       });
       counts.recurring++;
     }
@@ -209,8 +227,8 @@ export async function POST() {
       // questionnaire is where it came from.
       ...(answers.incomeMinor !== undefined && answers.incomeCadence
         ? {
-            approxIncomeMinor: BigInt(toMonthlyMinor(answers.incomeMinor, answers.incomeCadence)),
-            incomeSchedule: toIncomeSchedule(answers.incomeCadence),
+            approxIncomeMinor: BigInt(answers.incomeIrregular ? answers.incomeMinor : toMonthlyMinor(answers.incomeMinor, answers.incomeCadence)),
+            incomeSchedule: answers.incomeIrregular ? 'irregular' as const : toIncomeSchedule(answers.incomeCadence),
           }
         : {}),
       ...(answers.firstName ? { displayName: answers.firstName } : {}),
@@ -221,3 +239,16 @@ export async function POST() {
 
   return NextResponse.json({ ok: true, created, picture: buildPicture(answers as Answers) });
 }
+
+/** The next date on this day of the month, from today (31 = the month's last day). */
+function nextOnDay(today: string, day: number): string {
+  let y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)) - 1;
+  for (let k = 0; k < 2; k++) {
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const d = new Date(Date.UTC(y, m, Math.min(day, last))).toISOString().slice(0, 10);
+    if (d >= today) return d;
+    m += 1; if (m > 11) { m = 0; y += 1; }
+  }
+  return today;
+}
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;

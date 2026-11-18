@@ -127,7 +127,7 @@ await p2.waitForTimeout(800);
 // and income was written with the column's default direction, 'outflow'.
 const dash = await body(p2);
 ok('nothing from setup reads "due today"', !/due today/i.test(dash));
-ok('income is money coming in, not a negative expense', /Next money in: Income/.test(dash));
+ok('income is money coming in, not a negative expense', /Next money in: (Pay|Income)/.test(dash));
 
 const became = await p2.evaluate(async () => {
   const [recurring, goals] = await Promise.all([

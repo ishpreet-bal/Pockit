@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInRight } from 'react-native-reanimated';
 import { Button, Chip, ChipRow, Field, FormError, StepScreen, toMinor } from '@/components/form';
 import { PockMark } from '@/components/Pock';
 import { Icon } from '@/components/Icon';
 import { Card, formatMoney, Row } from '@/components/ui';
+import { DatePicker } from '@/components/DatePicker';
+import Animated2, { FadeIn } from 'react-native-reanimated';
 import { askForNotifications } from '@/lib/reminders';
 import { setPref } from '@/lib/prefs';
 import * as Haptics from 'expo-haptics';
@@ -22,21 +24,32 @@ import { font, radius, space, type, useColors } from '@/theme/tokens';
  */
 
 const INTENTS = [
-  { value: 'payday', icon: 'calendar', title: 'Stop running short before payday', detail: 'Know what’s safe to spend each day' },
-  { value: 'save', icon: 'target', title: 'Save for something', detail: 'A trip, a car, a cushion for later' },
-  { value: 'debt', icon: 'creditcard', title: 'Pay off debt', detail: 'Credit cards, loans, a line of credit' },
-  { value: 'track', icon: 'chart.bar', title: 'See where my money goes', detail: 'Spending by category, without spreadsheets' },
-  { value: 'together', icon: 'person.2', title: 'Budget with someone', detail: 'A partner, roommates or family' },
-  { value: 'invest', icon: 'chart.line.uptrend.xyaxis', title: 'Learn to invest', detail: 'From the basics, at your pace' },
+  { value: 'save', icon: 'target', title: 'Saving more money', detail: 'Set targets and see them grow' },
+  { value: 'spending', icon: 'chart.bar', title: 'Controlling my spending', detail: 'Budgets by category, with a heads-up before you go over' },
+  { value: 'debt', icon: 'creditcard', title: 'Paying down debt', detail: 'Payments in your plan, a date to be debt-free' },
+  { value: 'emergency', icon: 'lifepreserver', title: 'Building an emergency fund', detail: 'A cushion for the unexpected' },
+  { value: 'purchase', icon: 'bag', title: 'Saving for something big', detail: 'A trip, a car, a home' },
+  { value: 'track', icon: 'chart.pie', title: 'Seeing where my money goes', detail: 'Spending by category, without spreadsheets' },
+  { value: 'together', icon: 'person.2', title: 'Budgeting with someone', detail: 'A partner, roommates or family' },
+  { value: 'invest', icon: 'chart.line.uptrend.xyaxis', title: 'Learning to invest', detail: 'From the basics, at your pace' },
 ] as const;
 type Intent = (typeof INTENTS)[number]['value'];
 
-const HOUSEHOLDS = [
-  { value: 'solo', icon: 'person.crop.circle', title: 'Just me', detail: 'My own money' },
-  { value: 'partner', icon: 'person.2', title: 'Me and a partner', detail: 'Some or all of it is shared' },
-  { value: 'family', icon: 'house', title: 'My family', detail: 'A household with kids or relatives' },
+const COMFORT = [
+  { value: 'comfortable', title: 'I’m comfortable managing my money' },
+  { value: 'better_saving', title: 'I want to get better at saving' },
+  { value: 'struggle_spending', title: 'I sometimes struggle with my spending' },
+  { value: 'stressful', title: 'I find managing money stressful' },
 ] as const;
-type Household = (typeof HOUSEHOLDS)[number]['value'];
+type Comfort = (typeof COMFORT)[number]['value'];
+
+const EXPERIENCE = [
+  { value: 'new', title: 'I’m new to budgeting', detail: 'Pockit keeps things simple and explains as you go' },
+  { value: 'struggle', title: 'I have a budget but struggle to stick to it', detail: 'Pockit warns you before a budget runs out' },
+  { value: 'consistent', title: 'I already budget consistently', detail: 'All the detail, none of the hand-holding' },
+  { value: 'auto', title: 'I’d like Pockit to handle the details', detail: 'Pockit suggests budgets from your spending' },
+] as const;
+type Experience = (typeof EXPERIENCE)[number]['value'];
 
 /** Top-level categories, by the slug every new workspace's categories use. */
 const SPEND = [
@@ -54,9 +67,12 @@ const CADENCES = [
   { value: 'weekly', label: 'Every week' },
   { value: 'biweekly', label: 'Every 2 weeks' },
   { value: 'semimonthly', label: 'Twice a month' },
-  { value: 'monthly', label: 'Monthly' },
+  { value: 'monthly', label: 'Once a month' },
+  { value: 'irregular', label: 'It varies' },
 ] as const;
 type Cadence = (typeof CADENCES)[number]['value'];
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+const dayLabel = (d: number) => (d === 31 ? 'Last day' : `${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`);
 
 const GOALS = [
   { kind: 'emergency_fund', label: 'Emergency fund' },
@@ -71,8 +87,9 @@ const GOALS = [
 
 const BILL_SUGGESTIONS = ['Rent', 'Phone', 'Internet', 'Car payment', 'Insurance', 'Streaming'];
 
-type Step = 'intro' | 'why' | 'who' | 'income' | 'bills' | 'spending' | 'savings' | 'goals' | 'alerts' | 'summary';
-const QUESTIONS: Step[] = ['why', 'who', 'income', 'bills', 'spending', 'savings', 'goals', 'alerts'];
+type Step = 'intro' | 'feel' | 'why' | 'experience' | 'income' | 'bills' | 'debt' | 'spending' | 'savings' | 'goals' | 'summary';
+const QUESTIONS: Step[] = ['feel', 'why', 'experience', 'income', 'bills', 'debt', 'spending', 'savings', 'goals'];
+interface Debt { name: string; amount: string; day: string }
 
 interface Bill { name: string; amount: string; day: string }
 interface Picture { monthlyIncomeMinor: number | null; monthlyCommitmentsMinor: number | null; flexibleMinor: number | null; savingsMinor: number | null; goalCount: number }
@@ -94,6 +111,7 @@ function nextOnDay(day: number): string {
 function toMonthly(minor: number, cadence: Cadence) {
   return cadence === 'weekly' ? Math.round((minor * 52) / 12) : cadence === 'biweekly' ? Math.round((minor * 26) / 12) : cadence === 'semimonthly' ? minor * 2 : minor;
 }
+const todayIso = () => iso(new Date());
 
 export default function Setup() {
   const c = useColors();
@@ -110,7 +128,54 @@ export default function Setup() {
   const [chequing, setChequing] = useState('');
   const [goals, setGoals] = useState<string[]>([]);
   const [intents, setIntents] = useState<Intent[]>([]);
-  const [household, setHousehold] = useState<Household | null>(null);
+  const [comfort, setComfort] = useState<Comfort | null>(null);
+  const [experience, setExperience] = useState<Experience | null>(null);
+  const [payDays, setPayDays] = useState<[number, number]>([15, 31]);
+  const [payDay, setPayDay] = useState(1);
+  const [debts, setDebts] = useState<Debt[]>([]);
+  const [reminders, setReminders] = useState(false);
+
+  // Come back to setup (a reload, the app closed halfway) and your answers are still here.
+  useEffect(() => {
+    if (PREVIEW) return;
+    void api<{ answers?: Record<string, unknown> }>('/api/onboarding/state').then(({ answers: a }) => {
+      if (!a) return;
+      if (Array.isArray(a.intents)) setIntents(a.intents as Intent[]);
+      if (typeof a.comfort === 'string') setComfort(a.comfort as Comfort);
+      if (typeof a.experience === 'string') setExperience(a.experience as Experience);
+      if (typeof a.incomeMinor === 'number') setIncome(String(a.incomeMinor / 100));
+      if (a.incomeIrregular === true) setCadence('irregular');
+      else if (typeof a.incomeCadence === 'string' && a.incomeCadence !== 'yearly') setCadence(a.incomeCadence as Cadence);
+      if (typeof a.incomeNextDate === 'string') setPayday(a.incomeNextDate);
+      if (Array.isArray(a.incomeDays) && a.incomeDays.length === 2) setPayDays([a.incomeDays[0] as number, a.incomeDays[1] as number]);
+      if (Array.isArray(a.incomeDays) && a.incomeDays.length === 1) setPayDay(a.incomeDays[0] as number);
+      if (Array.isArray(a.recurring)) setBills((a.recurring as { name: string; amountMinor: number; nextDate?: string }[]).map((r) => ({ name: r.name, amount: String(r.amountMinor / 100), day: r.nextDate ? String(Number(r.nextDate.slice(8, 10))) : '1' })));
+      if (Array.isArray(a.debts)) setDebts((a.debts as { name: string; amountMinor: number; day: number }[]).map((d) => ({ name: d.name, amount: String(d.amountMinor / 100), day: String(d.day) })));
+      if (typeof a.chequingMinor === 'number') setChequing(String(a.chequingMinor / 100));
+      if (typeof a.savingsMinor === 'number') setSavings(String(a.savingsMinor / 100));
+      if (Array.isArray(a.goals)) setGoals((a.goals as { kind: string }[]).map((g) => g.kind));
+    }).catch(() => {});
+  }, []);
+
+  // In a browser, the Back button goes to the previous question rather than leaving setup.
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onPop = () => {
+      const at = QUESTIONS.indexOf(stepRef.current);
+      if (stepRef.current === 'intro' || stepRef.current === 'summary') return;
+      setStep(at <= 0 ? 'intro' : QUESTIONS[at - 1]!);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const go = (next: Step) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && QUESTIONS.includes(next) && QUESTIONS.indexOf(next) > QUESTIONS.indexOf(stepRef.current)) {
+      try { window.history.pushState({ setup: next }, ''); } catch { /* history is a nicety */ }
+    }
+    setStep(next);
+  };
   const [spend, setSpend] = useState<Record<string, string>>({});
   const [skipped, setSkipped] = useState<string[]>([]);
   const [picture, setPicture] = useState<Picture | null>(null);
@@ -123,7 +188,7 @@ export default function Setup() {
     setBusy(true); setError(null);
     try {
       if (!PREVIEW) await api('/api/onboarding/state', { method: 'PATCH', body: { stage: 'financial_setup_started', answers } });
-      setStep(next);
+      go(next);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That could not be saved.');
     } finally { setBusy(false); }
@@ -146,12 +211,13 @@ export default function Setup() {
       } else {
         await api('/api/onboarding/state', {
           method: 'PATCH',
-          body: { stage: 'financial_setup_completed', answers: { goals: goals.map((kind) => ({ kind, name: GOALS.find((g) => g.kind === kind)?.label ?? kind })), intents, ...(household ? { household } : {}) } },
+          body: { stage: 'financial_setup_completed', answers: { goals: goals.map((kind) => ({ kind, name: GOALS.find((g) => g.kind === kind)?.label ?? kind })), intents, ...(comfort ? { comfort } : {}), ...(experience ? { experience } : {}) } },
         });
         const res = await api<{ picture: Picture }>('/api/onboarding/apply', { method: 'POST' });
         setPicture(res.picture);
       }
       setStep('summary');
+      if (reminders && !PREVIEW && (await askForNotifications())) { await setPref('billReminders', true); await setPref('budgetAlerts', true); }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That could not be saved.');
     } finally { setBusy(false); }
@@ -159,7 +225,8 @@ export default function Setup() {
 
   const progress = index >= 0 ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <Pressable hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" onPress={() => setStep(index === 0 ? 'intro' : QUESTIONS[index - 1]!)}>
+      <Pressable hitSlop={12} accessibilityRole="button" accessibilityLabel="Back to the previous question" onPress={() => setStep(index === 0 ? 'intro' : QUESTIONS[index - 1]!)}
+        style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface }}>
         <Icon name="chevron.left" size={22} color={c.section.home.accent} />
       </Pressable>
       <View style={{ flex: 1, flexDirection: 'row', gap: 6 }}>
@@ -167,7 +234,7 @@ export default function Setup() {
           <View key={q} style={{ flex: 1, height: 4, borderRadius: 4, backgroundColor: i <= index ? c.section.home.accent : c.surface2 }} />
         ))}
       </View>
-      <Text style={[type.caption, { color: c.textMuted }]}>{index + 1} of {QUESTIONS.length}</Text>
+      <Text style={[type.caption, { color: c.textMuted }]} accessibilityLabel={`Question ${index + 1} of ${QUESTIONS.length}`}>{index + 1} of {QUESTIONS.length}</Text>
     </View>
   ) : undefined;
 
@@ -181,14 +248,14 @@ export default function Setup() {
       screen = (
         <StepScreen
           title={name ? `Let’s set up your Pockit, ${name}.` : 'Let’s set up your Pockit.'}
-          subtitle="A few quick questions, about two minutes, so what you see is really yours. Tap to answer, and skip anything you’re not sure about."
+          subtitle="About two minutes. Every answer changes what you see, and you can skip anything or go back."
           footer={<>
-            <Button label="Let’s go" onPress={() => setStep('why')} />
+            <Button label="Let’s go" onPress={() => go('feel')} />
             <Button label="Skip setup for now" variant="plain" onPress={async () => { if (!PREVIEW) await api('/api/onboarding/apply', { method: 'POST' }).catch(() => null); await refresh(); router.replace('/'); }} />
           </>}
         >
           <View style={{ backgroundColor: c.section.home.soft, borderRadius: radius.card, padding: space.xl, gap: space.md }}>
-            {['What you want from Pockit', 'How you get paid, and your bills', 'Where your money goes', 'What you’re saving for'].map((t, i) => (
+            {['How you feel about money, and what you want help with', 'How you get paid, your bills and any debt', 'Where your money goes', 'What you’re saving for'].map((t, i) => (
               <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
                 <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
                   <Text style={{ fontFamily: font.semibold, fontSize: 13, color: c.section.home.accent }}>{i + 1}</Text>
@@ -205,11 +272,11 @@ export default function Setup() {
       screen = (
         <StepScreen
           top={progress}
-          title="What brings you to Pockit?"
-          subtitle="Pick everything that fits. It shapes what Pockit shows you first."
+          title="What would you most like help with?"
+          subtitle="Pick any that fit. What you pick comes first on your Home screen."
           footer={<>
-            <Button label="Continue" loading={busy} disabled={intents.length === 0} onPress={() => save({ intents }, 'who')} />
-            {skipButton('intents', 'who')}
+            <Button label="Continue" loading={busy} disabled={intents.length === 0} onPress={() => save({ intents }, 'experience')} />
+            {skipButton('intents', 'experience')}
           </>}
         >
           <View style={{ gap: space.sm }}>
@@ -223,26 +290,83 @@ export default function Setup() {
       );
       break;
 
-    case 'who':
+    case 'feel':
       screen = (
         <StepScreen
           top={progress}
-          title="Who are you budgeting for?"
-          subtitle="Shared money can live in a shared space, and you can keep your own space private."
+          title="How do you feel about managing your money?"
+          subtitle="There’s no wrong answer. It changes how much Pockit explains along the way."
           footer={<>
-            <Button label="Continue" loading={busy} disabled={!household} onPress={() => save({ household: household! }, 'income')} />
-            {skipButton('household', 'income')}
+            <Button label="Continue" loading={busy} disabled={!comfort} onPress={() => save({ comfort: comfort! }, 'why')} />
+            {skipButton('comfort', 'why')}
           </>}
         >
+          <StressStat />
           <View style={{ gap: space.sm }}>
-            {HOUSEHOLDS.map((o) => (
-              <Choice key={o.value} icon={o.icon} title={o.title} detail={o.detail} selected={household === o.value} onPress={() => setHousehold(o.value)} />
-            ))}
+            {COMFORT.map((o) => <Choice key={o.value} title={o.title} selected={comfort === o.value} onPress={() => setComfort(o.value)} />)}
           </View>
           <FormError message={error} />
         </StepScreen>
       );
       break;
+
+    case 'experience':
+      screen = (
+        <StepScreen
+          top={progress}
+          title="How would you describe your budgeting?"
+          footer={<>
+            <Button label="Continue" loading={busy} disabled={!experience} onPress={() => save({ experience: experience! }, 'income')} />
+            {skipButton('experience', 'income')}
+          </>}
+        >
+          <View style={{ gap: space.sm }}>
+            {EXPERIENCE.map((o) => <Choice key={o.value} title={o.title} detail={o.detail} selected={experience === o.value} onPress={() => setExperience(o.value)} />)}
+          </View>
+          <FormError message={error} />
+        </StepScreen>
+      );
+      break;
+
+    case 'debt': {
+      const valid = debts.filter((d) => d.name.trim() && toMinor(d.amount) !== null && Number(d.day) >= 1);
+      const update = (i: number, patch: Partial<Debt>) => setDebts(debts.map((d, j) => (j === i ? { ...d, ...patch } : d)));
+      screen = (
+        <StepScreen
+          top={progress}
+          title="Any debt payments to include?"
+          subtitle="A car loan, student loan or line of credit. Credit card purchases are already counted, so leave cards out."
+          footer={<>
+            <Button label={valid.length ? 'Continue' : 'No debt payments'} loading={busy} onPress={() => save({ debts: valid.map((d) => ({ name: d.name.trim(), amountMinor: toMinor(d.amount)!, day: Math.max(1, Math.min(31, Number(d.day) || 1)) })) }, 'spending')} />
+            {skipButton('debts', 'spending')}
+          </>}
+        >
+          <ChipRow>
+            {['Car loan', 'Student loan', 'Line of credit', 'Personal loan'].filter((n) => !debts.some((d) => d.name === n)).map((n) => (
+              <Chip key={n} label={`+ ${n}`} selected={false} onPress={() => setDebts([...debts, { name: n, amount: '', day: '1' }])} />
+            ))}
+            <Chip label="+ Other" selected={false} onPress={() => setDebts([...debts, { name: '', amount: '', day: '1' }])} />
+          </ChipRow>
+          {debts.map((d, i) => (
+            <View key={i} style={{ backgroundColor: c.surface, borderRadius: radius.card, borderWidth: 1, borderColor: c.border, padding: space.lg, gap: space.md }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={[type.headline, { color: c.text }]}>{d.name || 'New debt'}</Text>
+                <Pressable onPress={() => setDebts(debts.filter((_, j) => j !== i))} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove ${d.name || 'debt'}`}>
+                  <Text style={[type.footnote, { color: c.textMuted }]}>Remove</Text>
+                </Pressable>
+              </View>
+              {!['Car loan', 'Student loan', 'Line of credit', 'Personal loan'].includes(d.name) ? <Field label="Name" value={d.name} onChangeText={(t) => update(i, { name: t })} placeholder="Family loan" /> : null}
+              <View style={{ flexDirection: 'row', gap: space.md }}>
+                <View style={{ flex: 3 }}><Field label="Monthly payment" prefix="$" value={d.amount} onChangeText={(t) => update(i, { amount: t })} keyboardType="decimal-pad" placeholder="0" /></View>
+                <View style={{ flex: 2 }}><Field label="Due on the" value={d.day} onChangeText={(t) => update(i, { day: t.replace(/\D/g, '').slice(0, 2) })} keyboardType="number-pad" placeholder="1" /></View>
+              </View>
+            </View>
+          ))}
+          <FormError message={error} />
+        </StepScreen>
+      );
+      break;
+    }
 
     case 'spending': {
       const picked = SPEND.filter((s) => spend[s.slug] !== undefined);
@@ -275,61 +399,61 @@ export default function Setup() {
       break;
     }
 
-    case 'alerts':
-      screen = (
-        <StepScreen
-          top={progress}
-          title="Want a heads-up before bills are due?"
-          subtitle="A reminder at 9am the day before each bill, and a nudge when a budget gets close. Nothing else, and you can turn it off in Settings."
-          footer={<>
-            <Button label="Yes, remind me" loading={busy} onPress={async () => {
-              if (!PREVIEW && (await askForNotifications())) { await setPref('billReminders', true); await setPref('budgetAlerts', true); }
-              void finish();
-            }} />
-            <Button label="Not now" variant="plain" onPress={() => void finish()} />
-          </>}
-        >
-          <View style={{ backgroundColor: c.section.home.soft, borderRadius: radius.card, padding: space.xl, gap: 6 }}>
-            <Text style={[type.bodyStrong, { color: c.text }]}>Tomorrow: Rent, $1,650</Text>
-            <Text style={[type.footnote, { color: c.textMuted }]}>You’ll have about $412 left until payday on Friday.</Text>
-          </View>
-          <FormError message={error} />
-        </StepScreen>
-      );
-      break;
-
     case 'income': {
       const minor = toMinor(income);
-      const days = Array.from({ length: 21 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return d; });
+      const irregular = cadence === 'irregular';
+      // What gets saved depends on the schedule: an exact next date for weekly and every
+      // two weeks, the actual days of the month for twice a month and monthly, and no
+      // dates at all for pay that varies (so none are ever invented).
+      const ready = minor !== null && (irregular || cadence === 'semimonthly' || cadence === 'monthly' || Boolean(payday));
+      const answers = (): Record<string, unknown> => irregular
+        ? { incomeMinor: minor!, incomeCadence: 'monthly', incomeIrregular: true }
+        : cadence === 'semimonthly' ? { incomeMinor: minor!, incomeCadence: 'semimonthly', incomeIrregular: false, incomeDays: payDays }
+        : cadence === 'monthly' ? { incomeMinor: minor!, incomeCadence: 'monthly', incomeIrregular: false, incomeDays: [payDay] }
+        : { incomeMinor: minor!, incomeCadence: cadence, incomeIrregular: false, incomeNextDate: payday! };
+      const dayPicker = (value: number, onPick: (d: number) => void, label: string) => (
+        <View>
+          <Text style={[type.footnote, { color: c.textMuted, marginBottom: 8 }]}>{label}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {DAYS.map((d) => {
+              const on = value === d;
+              return (
+                <Pressable key={d} onPress={() => onPick(d)} accessibilityRole="button" accessibilityLabel={`${label}: ${dayLabel(d)}`} accessibilityState={{ selected: on }}
+                  style={{ minWidth: d === 31 ? 76 : 46, height: 44, paddingHorizontal: 10, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.section.home.accent : c.surface, borderWidth: 1, borderColor: on ? c.section.home.accent : c.border }}>
+                  <Text style={{ fontFamily: font.semibold, fontSize: 14, color: on ? '#fff' : c.text }}>{dayLabel(d)}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      );
       screen = (
         <StepScreen
           top={progress}
-          title="How much do you get paid?"
-          subtitle="After tax — what actually lands in your account."
+          title="How do you get paid?"
+          subtitle="After tax: what actually lands in your account."
           footer={<>
-            <Button label="Continue" loading={busy} disabled={minor === null || !payday} onPress={() => save({ incomeMinor: minor!, incomeCadence: cadence, incomeNextDate: payday! }, 'bills')} />
-            {skipButton('income', 'bills')}
+            <Button label="Continue" loading={busy} disabled={!ready} onPress={() => save(answers(), 'bills')} />
+            {skipButton('income', 'bills', 'I’m not sure yet')}
           </>}
         >
-          <Field label="Each paycheque" prefix="$" value={income} onChangeText={setIncome} keyboardType="decimal-pad" placeholder="2,400" autoFocus />
           <ChipRow>{CADENCES.map((o) => <Chip key={o.value} label={o.label} selected={cadence === o.value} onPress={() => setCadence(o.value)} />)}</ChipRow>
-          {minor !== null ? <Text style={[type.footnote, { color: c.textMuted }]}>That’s about {formatMoney(toMonthly(minor, cadence), { cents: false })} a month.</Text> : null}
-          <View>
-            <Text style={[type.footnote, { color: c.textMuted, marginBottom: 8 }]}>When’s your next payday?</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {days.map((d) => {
-                const v = iso(d), on = payday === v;
-                return (
-                  <Pressable key={v} onPress={() => setPayday(v)} accessibilityRole="button" accessibilityState={{ selected: on }}
-                    style={{ width: 58, paddingVertical: 10, borderRadius: 14, alignItems: 'center', backgroundColor: on ? c.section.home.accent : c.surface, borderWidth: 1.5, borderColor: on ? c.section.home.accent : c.border }}>
-                    <Text style={{ fontFamily: font.medium, fontSize: 11, color: on ? c.bg : c.textMuted }}>{d.toLocaleDateString('en-CA', { weekday: 'short' })}</Text>
-                    <Text style={{ fontFamily: font.bold, fontSize: 20, color: on ? c.bg : c.text, marginTop: 2 }}>{d.getDate()}</Text>
-                    <Text style={{ fontFamily: font.medium, fontSize: 11, color: on ? c.bg : c.textMuted }}>{d.toLocaleDateString('en-CA', { month: 'short' })}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
+          <Field label={irregular ? 'About how much in a typical month' : cadence === 'semimonthly' ? 'Each payday' : 'Each paycheque'} prefix="$" value={income} onChangeText={setIncome} keyboardType="decimal-pad" placeholder={irregular ? '3,500' : '2,400'} />
+          {minor !== null && !irregular ? <Text style={[type.footnote, { color: c.textMuted }]}>That’s about {formatMoney(toMonthly(minor, cadence as Exclude<Cadence, 'irregular'>), { cents: false })} a month.</Text> : null}
+          {irregular ? <Text style={[type.footnote, { color: c.textMuted }]}>Pockit uses this as an estimate and won’t guess paydays. Add pay as it arrives and your plan adjusts.</Text> : null}
+          {cadence === 'weekly' || cadence === 'biweekly' ? (
+            <DatePicker label="Your next payday" value={payday ?? ''} onChange={setPayday} min={todayIso()} />
+          ) : null}
+          {cadence === 'biweekly' && payday ? <Text style={[type.footnote, { color: c.textMuted }]}>Then every 14 days after that.</Text> : null}
+          {cadence === 'semimonthly' ? (
+            <View style={{ gap: space.md }}>
+              {dayPicker(payDays[0], (d) => setPayDays([d, payDays[1]]), 'First payday of the month')}
+              {dayPicker(payDays[1], (d) => setPayDays([payDays[0], d]), 'Second payday of the month')}
+              {payDays[0] === payDays[1] ? <Text style={[type.footnote, { color: c.warning }]}>Pick two different days.</Text> : null}
+            </View>
+          ) : null}
+          {cadence === 'monthly' ? dayPicker(payDay, setPayDay, 'Payday each month') : null}
+          {cadence === 'semimonthly' || cadence === 'monthly' ? <Text style={[type.footnote, { color: c.textMuted }]}>In shorter months, “Last day” lands on the 28th, 29th or 30th.</Text> : null}
           <FormError message={error} />
         </StepScreen>
       );
@@ -347,8 +471,8 @@ export default function Setup() {
           footer={<>
             <Button label="Continue" loading={busy} disabled={valid.length === 0} onPress={() => save({
               recurring: valid.map((b) => ({ name: b.name.trim(), amountMinor: toMinor(b.amount)!, cadence: 'monthly', nextDate: nextOnDay(Math.max(1, Math.min(31, Number(b.day) || 1))) })),
-            }, 'spending')} />
-            {skipButton('recurring', 'spending', 'I’ll add these later')}
+            }, 'debt')} />
+            {skipButton('recurring', 'debt', 'I’ll add these later')}
           </>}
         >
           <ChipRow>
@@ -410,8 +534,7 @@ export default function Setup() {
           title="What are you saving for?"
           subtitle="Pick as many as you like. You can add amounts and dates later."
           footer={<>
-            <Button label="Continue" loading={busy} disabled={goals.length === 0} onPress={() => save({ goals: goals.map((kind) => ({ kind, name: GOALS.find((g) => g.kind === kind)?.label ?? kind })) }, 'alerts')} />
-            <Button label="Not right now" variant="plain" onPress={() => skip('goals', 'alerts')} />
+            <Button label="Finish" loading={busy} onPress={() => void finish()} />
           </>}
         >
           <ChipRow>
@@ -419,20 +542,31 @@ export default function Setup() {
               <Chip key={g.kind} label={g.label} selected={goals.includes(g.kind)} onPress={() => setGoals(goals.includes(g.kind) ? goals.filter((k) => k !== g.kind) : [...goals, g.kind])} />
             ))}
           </ChipRow>
+          <Pressable onPress={() => setReminders(!reminders)} accessibilityRole="checkbox" accessibilityState={{ checked: reminders }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: space.lg, borderRadius: radius.card, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
+            <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: reminders ? c.section.home.accent : c.border, backgroundColor: reminders ? c.section.home.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+              {reminders ? <Icon name="checkmark" size={13} color="#fff" /> : null}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[type.bodyStrong, { color: c.text }]}>Remind me before bills are due</Text>
+              <Text style={[type.footnote, { color: c.textMuted }]}>9am the day before, and when a budget gets close</Text>
+            </View>
+          </Pressable>
           <FormError message={error} />
         </StepScreen>
       );
       break;
-
     case 'summary': {
       const p = picture;
       // What to do first, from what they said they want.
       const nextSteps: { title: string; detail: string; href: string }[] = [];
-      if (household === 'partner' || household === 'family' || intents.includes('together')) nextSteps.push({ title: household === 'family' ? 'Invite your family' : 'Invite your partner', detail: 'A shared space for the money you share', href: '/spaces' });
-      if (intents.includes('track')) nextSteps.push({ title: 'Connect your bank', detail: 'Purchases arrive on their own', href: '/accounts' });
+      if (intents.includes('together')) nextSteps.push({ title: 'Share a budget', detail: 'With a partner, roommates or family', href: '/together' });
+      if (intents.includes('spending') || experience === 'struggle') nextSteps.push({ title: 'Set your category budgets', detail: 'Pockit warns you before one runs out', href: '/budget' });
+      if (intents.includes('emergency') && !goals.includes('emergency_fund')) nextSteps.push({ title: 'Start an emergency fund', detail: 'Pockit works out how much a month', href: '/new-goal' });
+      if ((intents.includes('save') || intents.includes('purchase')) && !(p && p.goalCount > 0)) nextSteps.push({ title: 'Set a savings goal', detail: 'Pockit works out how much a month', href: '/new-goal' });
       if (intents.includes('debt')) nextSteps.push({ title: 'Plan your debt payoff', detail: 'A goal with a date to be debt-free', href: '/new-goal' });
-      if (intents.includes('invest')) nextSteps.push({ title: 'Start learning to invest', detail: 'Short lessons, at your level', href: '/learn' });
-      if (intents.includes('save') && !(p && p.goalCount > 0)) nextSteps.push({ title: 'Set a savings goal', detail: 'Pockit works out how much a month', href: '/new-goal' });
+      if (intents.includes('track')) nextSteps.push({ title: 'Connect your bank', detail: 'Purchases arrive on their own (optional)', href: '/accounts' });
+      if (intents.includes('invest') && me?.admin) nextSteps.push({ title: 'Start learning to invest', detail: 'Short lessons, at your level', href: '/learn' });
       const line = (label: string, value: number | null, tone?: string) => (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 0.5, borderBottomColor: c.border }}>
           <Text style={[type.body, { color: c.textMuted }]}>{label}</Text>
@@ -480,22 +614,57 @@ export default function Setup() {
 }
 
 /** A big tappable answer, like a card in a conversation. */
-function Choice({ icon, title, detail, selected, onPress, multi = false }: { icon: string; title: string; detail: string; selected: boolean; onPress: () => void; multi?: boolean }) {
+function Choice({ icon, title, detail, selected, onPress, multi = false }: { icon?: string; title: string; detail?: string; selected: boolean; onPress: () => void; multi?: boolean }) {
   const c = useColors();
   const a = c.section.home;
   return (
     <Pressable onPress={() => { void Haptics.selectionAsync(); onPress(); }} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.card, borderWidth: 1.5, borderColor: selected ? a.accent : c.border, backgroundColor: selected ? a.soft : c.surface, opacity: pressed ? 0.8 : 1 })}>
-      <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: selected ? c.surface : a.soft, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} size={20} color={a.accent} />
-      </View>
+      {icon ? (
+        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: selected ? c.surface : a.soft, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icon} size={20} color={a.accent} />
+        </View>
+      ) : null}
       <View style={{ flex: 1 }}>
         <Text style={[type.bodyStrong, { color: c.text }]}>{title}</Text>
-        <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]}>{detail}</Text>
+        {detail ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]}>{detail}</Text> : null}
       </View>
       <View style={{ width: 22, height: 22, borderRadius: multi ? 6 : 11, borderWidth: 2, borderColor: selected ? a.accent : c.border, backgroundColor: selected ? a.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
         {selected ? <Icon name="checkmark" size={13} color="#ffffff" /> : null}
       </View>
     </Pressable>
+  );
+}
+
+/**
+ * One real statistic, shown as people: 43 of 100 light up, one after another.
+ * Source: FP Canada, 2026 Financial Stress Index (Leger online survey of 2,002
+ * Canadians, January 2026): money is the top source of stress for 43%.
+ */
+function StressStat() {
+  const c = useColors();
+  const a = c.section.home;
+  const [lit, setLit] = useState(0);
+  useEffect(() => {
+    let n = 0;
+    const t = setInterval(() => { n += 3; setLit(Math.min(43, n)); if (n >= 43) clearInterval(t); }, 40);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <View accessible accessibilityLabel="43 out of 100 Canadians say money is their top source of stress. Source: FP Canada, 2026 Financial Stress Index."
+      style={{ backgroundColor: c.surface, borderRadius: radius.card, padding: space.lg, gap: space.md, borderWidth: 1, borderColor: c.border }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 4 }}>
+        {Array.from({ length: 100 }, (_, i) => (
+          <View key={i} style={{ width: '5%', aspectRatio: 0.7, alignItems: 'center' }}>
+            <View style={{ width: '46%', aspectRatio: 1, borderRadius: 99, backgroundColor: i < lit ? a.accent : c.surface2 }} />
+            <View style={{ width: '80%', flex: 1, marginTop: 1, borderTopLeftRadius: 99, borderTopRightRadius: 99, backgroundColor: i < lit ? a.accent : c.surface2 }} />
+          </View>
+        ))}
+      </View>
+      <Animated2.View entering={FadeIn.delay(600)}>
+        <Text style={[type.bodyStrong, { color: c.text }]}>You’re not alone. 43% of Canadians say money is their top source of stress.</Text>
+        <Text style={[type.caption, { color: c.textMuted, marginTop: 4 }]}>FP Canada, 2026 Financial Stress Index (Leger survey of 2,002 Canadians)</Text>
+      </Animated2.View>
+    </View>
   );
 }
