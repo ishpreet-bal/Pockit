@@ -8,8 +8,23 @@ const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'O
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoOf = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 export const todayIso = () => { const t = new Date(); return isoOf(t.getFullYear(), t.getMonth(), t.getDate()); };
-/** "Nov 16, 2026" (the year only when it isn't this year). */
-export function niceDate(iso: string) {
+
+/**
+ * A real calendar date in a sensible range. Anything else (empty, malformed,
+ * 2026-02-31) counts as "no date": an empty string split into numbers is year 0,
+ * month -1, which JavaScript turns into December 1899.
+ */
+export function isRealIso(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number) as [number, number, number];
+  if (y < 1970 || y > 2200) return false;
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
+
+/** "Nov 16, 2026" (the year only when it isn't this year); empty for anything that isn't a date. */
+export function niceDate(iso: string | null | undefined) {
+  if (!isRealIso(iso)) return '';
   const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
   return `${SHORT[m - 1]} ${d}${y !== new Date().getFullYear() ? `, ${y}` : ''}`;
 }
@@ -26,6 +41,8 @@ export function DatePicker({ label, value, onChange, min, max, clearable = false
   const c = useColors();
   const a = c.section.home;
   const [open, setOpen] = useState(false);
+  // Whatever arrives, only a real date is a date; otherwise the calendar opens on today.
+  value = isRealIso(value) ? value : null;
   const start = value ?? todayIso();
   const [view, setView] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 });
   const first = new Date(view.y, view.m, 1).getDay();

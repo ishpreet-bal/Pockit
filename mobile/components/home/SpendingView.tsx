@@ -80,12 +80,18 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
       <Animated.View entering={FadeInDown.delay(120).duration(380)}>
       <TourTarget id="spendTools">
         <Card style={{ paddingTop: 18, paddingBottom: 8 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          {/* The whole header opens the budget, not just the word on the right. */}
+          <Pressable onPress={() => router.push('/budget')} accessibilityRole="button" accessibilityLabel={planned.length ? 'Open your budget' : 'Set up your budget'}
+            style={({ pressed }) => ({ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
             <Text style={[type.headline, { color: c.text }]}>Budgets</Text>
-            <Pressable onPress={() => router.push('/budget')} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: a.accent }]}>{planned.length ? 'Edit' : 'Set budgets'}</Text></Pressable>
-          </View>
+            <Text style={[type.label, { color: a.accent }]}>{planned.length ? 'Open ›' : 'Set up ›'}</Text>
+          </Pressable>
           {cats === null ? <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 14 }]}>Loading…</Text>
-            : !planned.length && !used.length ? <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 14 }]}>No budgets yet. Set an amount for a category and it shows here.</Text>
+            : !planned.length && !used.length ? (
+              <Pressable onPress={() => router.push('/budget')} accessibilityRole="button">
+                <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 14 }]}>No budget yet. Pockit can suggest one from your pay, bills and savings.</Text>
+              </Pressable>
+            )
             : [...planned, ...used.filter((x) => !planned.includes(x)).slice(0, 4)].map((x, i, all) => {
               const plan = x.planMinor ?? 0;
               const over = plan > 0 && x.spentMinor > plan;

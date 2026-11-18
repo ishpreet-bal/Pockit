@@ -48,7 +48,7 @@ export async function GET() {
   return NextResponse.json({
     today,
     yours: mine.map((m) => ({
-      id: m.id, name: m.name, amountMinor: Math.abs(Number(m.amountMinor)), cadence: m.cadence, interval: m.interval,
+      id: m.id, name: m.name, amountMinor: Math.abs(Number(m.amountMinor)), cadence: m.cadence, interval: m.interval, dayOfMonth: m.dayOfMonth ?? null,
       direction: m.direction, type: m.type, next: nextOccurrence(m, today), category: m.categoryId ? catName.get(m.categoryId) ?? null : null,
       monthlyMinor: lineMonthly({ amountMinor: Math.abs(Number(m.amountMinor)), intervalDays: manualScheduleToSeries(m, today).intervalDays, cadence: m.cadence }),
     })),

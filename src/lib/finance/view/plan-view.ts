@@ -76,7 +76,7 @@ export function planView(d: Overview, contribRows: { goalId: string; amountMinor
     for (const id of [r.categoryId!, parentOf.get(r.categoryId!) ?? null]) if (id) covered.set(id, (covered.get(id) ?? 0) + m);
   }
   const budgetLines = (d.budgetStatus?.lines ?? []).filter((l) => l.categoryId).map((l) => ({ categoryId: l.categoryId!, name: l.label, planMinor: Number(l.targetMinor), spentMinor: Number(l.spentMinor), coveredMinor: covered.get(l.categoryId!) ?? 0 }));
-  const plan = monthlyPlan({ recurring, budgets: budgetLines, goals: goalLines });
+  const plan = monthlyPlan({ recurring, budgets: budgetLines, goals: goalLines, savingsTargetMinor: d.savingsTargetMinor });
   const spendingMoney = d.position.cashParts.filter((p) => p.role === 'spending').reduce((t, p) => t + Number(p.minor), 0);
   const allow = allowance({
     bankMinor: spendingMoney, cardsMinor: Number(d.position.cardsOwedMinor),

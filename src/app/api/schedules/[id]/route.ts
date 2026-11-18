@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { realDate } from '@/lib/http/ids';
 import { z } from 'zod';
 import { eq, and } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
@@ -11,7 +12,7 @@ const patchSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   amount: z.string().optional(),
   dayOfMonth: z.coerce.number().int().min(1).max(31).nullable().optional(),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  endDate: realDate.nullable().optional(),
   status: z.enum(['active', 'paused', 'cancelled']).optional(),
   isWanted: z.boolean().optional(),
   categoryId: z.string().uuid().nullable().optional(),

@@ -96,9 +96,9 @@ export default async function RecurringPage() {
                             {m.direction === 'inflow' ? <Badge tone="positive">income</Badge> : null}
                           </p>
                           <p className="truncate text-xs text-[var(--text-subtle)]">
-                            {CADENCE_LABELS[m.cadence]}
-                            {m.dayOfMonth && (m.cadence === 'monthly' || m.cadence === 'quarterly' || m.cadence === 'annual')
-                              ? ` on the ${ordinal(m.dayOfMonth)}` : ''}
+                            {m.dayOfMonth && m.cadence === 'monthly'
+                              ? `${m.direction === 'inflow' ? 'Paid' : 'Due'} on the ${m.dayOfMonth >= 31 ? 'last day' : ordinal(m.dayOfMonth)} of each month`
+                              : `${CADENCE_LABELS[m.cadence]}${m.dayOfMonth && (m.cadence === 'quarterly' || m.cadence === 'annual') ? ` on the ${m.dayOfMonth >= 31 ? 'last day' : ordinal(m.dayOfMonth)}` : ''}`}
                             {m.categoryId ? ` · ${categoryById.get(m.categoryId)?.name ?? ''}` : ''}
                           </p>
                         </div>

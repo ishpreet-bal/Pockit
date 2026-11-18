@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { realDate } from '@/lib/http/ids';
 import { z } from 'zod';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
@@ -15,8 +16,8 @@ const schema = z.object({
   cadence: z.enum(['weekly', 'biweekly', 'semimonthly', 'monthly', 'quarterly', 'annual', 'custom']),
   interval: z.coerce.number().int().min(1).max(365).default(1),
   dayOfMonth: z.coerce.number().int().min(1).max(31).nullable().optional(),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  startDate: realDate,
+  endDate: realDate.nullable().optional(),
   direction: z.enum(['outflow', 'inflow']).default('outflow'),
   /** Money moved to savings each time (a plan's "save each payday"): set aside, not spent. */
   saving: z.boolean().optional(),

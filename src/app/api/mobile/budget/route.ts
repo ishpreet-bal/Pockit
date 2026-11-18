@@ -5,7 +5,9 @@ import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
 import { budgets, budgetAllocations } from '@/lib/db/schema';
 import { WorkspaceRepo } from '@/lib/data/repository';
-import { buildOverview } from '@/lib/finance/view/overview';
+import { buildOverview, savingsTarget } from '@/lib/finance/view/overview';
+import { cardsFrom, loadPlanInputs, planView } from '@/lib/finance/view/plan-view';
+import { planBudget } from '@/lib/finance/adaptive-budget';
 import { startOfMonth, todayIn } from '@/lib/finance/period';
 
 export const dynamic = 'force-dynamic';
@@ -29,14 +31,30 @@ async function paySchedule(repo: WorkspaceRepo, timezone: string) {
   return { period, periodStart: start.toISOString().slice(0, 10), name: pay.name } as const;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
   const [d, active, pay] = await Promise.all([buildOverview(repo, ctx.user.timezone, ctx.user.locale), repo.getActiveBudget(), paySchedule(repo, ctx.user.timezone)]);
+  const inputs = await loadPlanInputs(ctx.user.id, ctx.workspace.id, startOfMonth(d.today));
+  const { plan } = planView(d, inputs.contribRows, inputs.cardRows, cardsFrom(inputs.cardRows, d.today));
   const status = d.budgetStatus;
   const lines = new Map((status?.lines ?? []).filter((l) => l.categoryId).map((l) => [l.categoryId!, l]));
   const calendar = !active || (active.budget.period === 'monthly' && active.budget.periodStart.slice(8, 10) === '01');
+
+  // "What if I saved $X?" — a preview of another target, without saving it.
+  const asked = new URL(request.url).searchParams.get('target');
+  const previewTarget = asked !== null && /^\d{1,9}$/.test(asked) ? Number(asked) : undefined;
+  const target = previewTarget !== undefined ? previewTarget : d.savingsTargetMinor;
+  const committed = plan.goals.reduce((t, g) => t + g.monthlyMinor, 0) + plan.bills.filter((b) => b.kind === 'saving').reduce((t, b) => t + b.monthlyMinor, 0);
+  const flex = d.expenseCategories.filter((c) => c.flexible);
+  const adaptive = planBudget({
+    incomeMinor: plan.incomeMinor, billsMinor: plan.billsMinor, debtMinor: plan.debtMinor,
+    goalsMinor: committed, savingsTargetMinor: target,
+    categories: flex.map((c) => ({ id: c.id, name: c.name, slug: c.slug, historyMinor: c.averageMinor })),
+  });
+  const suggested = new Map(adaptive.suggestions.map((x) => [x.categoryId, x.amountMinor]));
+
   return NextResponse.json({
     currency: d.currency,
     hasPlan: lines.size > 0,
@@ -44,23 +62,36 @@ export async function GET() {
     resetsOn: calendar ? 'month' : 'payday',
     payday: pay ? { name: pay.name, period: pay.period } : null,
     period: status ? status.period : { start: d.period.start, end: d.period.end },
+    // How the month adds up: what's left for everyday spending, and why.
+    plan: {
+      ...adaptive,
+      incomeKnown: plan.incomeMinor > 0,
+      income: plan.income,
+      bills: plan.bills.filter((b) => b.kind !== 'saving'),
+      goals: plan.goals.filter((g) => g.monthlyMinor > 0),
+      preview: previewTarget !== undefined,
+    },
     categories: d.expenseCategories
       .map((c) => {
         const l = lines.get(c.id);
         return {
-          id: c.id, name: c.name, icon: c.icon,
+          id: c.id, name: c.name, icon: c.icon, flexible: c.flexible,
           // On a payday budget, spent is counted over the budget's own dates.
           spentMinor: l ? Number(l.spentMinor) : calendar ? Number(c.amountMinor) : 0,
           planMinor: l ? Number(l.targetMinor - l.carriedMinor) : null,
           carriedMinor: l ? Number(l.carriedMinor) : 0,
+          averageMinor: c.averageMinor,
+          suggestedMinor: suggested.get(c.id) ?? null,
         };
       })
-      .sort((a, b) => Number(b.planMinor !== null) - Number(a.planMinor !== null) || b.spentMinor - a.spentMinor),
+      .sort((a, b) => Number(b.flexible) - Number(a.flexible) || Number(b.planMinor !== null) - Number(a.planMinor !== null) || (b.planMinor ?? b.suggestedMinor ?? 0) - (a.planMinor ?? a.suggestedMinor ?? 0)),
   });
 }
 
 const schema = z.object({
   lines: z.array(z.object({ categoryId: z.string().uuid(), amount: z.number().nonnegative().max(1_000_000) })).max(60),
+  /** Monthly savings target in dollars; null clears it, absent keeps it. */
+  savingsTarget: z.number().nonnegative().max(1_000_000).nullable().optional(),
   rollover: z.boolean().optional(),
   resetsOn: z.enum(['month', 'payday']).optional(),
 });
@@ -77,10 +108,14 @@ export async function POST(request: Request) {
   const pay = parsed.data.resetsOn === 'payday' ? await paySchedule(repo, ctx.user.timezone) : null;
   if (parsed.data.resetsOn === 'payday' && !pay) return NextResponse.json({ error: 'Add your pay under Bills first, so Pockit knows when payday is.' }, { status: 400 });
 
+  // The savings target lives with the budget; keep the current one unless a new one is sent.
+  const current = await repo.getActiveBudget();
+  const target = parsed.data.savingsTarget === undefined ? savingsTarget(current?.budget.setupAnswers) : parsed.data.savingsTarget === null ? null : Math.round(parsed.data.savingsTarget * 100);
+
   await withUser(ctx.user.id, async (tx) => {
     await tx.update(budgets).set({ isActive: false })
       .where(and(eq(budgets.workspaceId, ctx.workspace.id), eq(budgets.isActive, true)));
-    if (lines.length === 0) return;
+    if (lines.length === 0 && target === null) return;
     const made = await tx.insert(budgets).values({
       workspaceId: ctx.workspace.id,
       name: 'Monthly budget',
@@ -88,9 +123,10 @@ export async function POST(request: Request) {
       period: pay?.period ?? 'monthly',
       periodStart: pay?.periodStart ?? startOfMonth(today),
       rollover: parsed.data.rollover ?? false,
-      setupAnswers: { createdFrom: 'app' },
+      setupAnswers: { createdFrom: 'app', ...(target !== null ? { savingsTargetMinor: target } : {}) },
       isActive: true,
     }).returning({ id: budgets.id });
+    if (!lines.length) return;
     await tx.insert(budgetAllocations).values(lines.map((l, i) => ({
       workspaceId: ctx.workspace.id,
       budgetId: made[0]!.id,

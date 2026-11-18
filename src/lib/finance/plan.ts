@@ -80,8 +80,15 @@ export interface MonthlyPlan {
   billsMinor: number;
   debtMinor: number;
   budgetsMinor: number;
-  /** Savings and goal contributions together: the goals, plus any saving schedule. */
+  /**
+   * Savings for the month: the larger of the savings target and what goals and
+   * saving schedules commit (goal contributions count toward the target).
+   */
   savingsMinor: number;
+  /** The target, when one is set. */
+  savingsTargetMinor: number | null;
+  /** Part of the target not yet given to a goal. */
+  unassignedSavingsMinor: number;
   /** What's left for everything unplanned. Negative means the plan spends more than comes in. */
   freeMinor: number;
   income: { name: string; monthlyMinor: number }[];
@@ -89,7 +96,7 @@ export interface MonthlyPlan {
   goals: { id: string; name: string; monthlyMinor: number; paused: boolean }[];
 }
 
-export function monthlyPlan(input: { recurring: RecurringLine[]; budgets: BudgetLine[]; goals: GoalLine[] }): MonthlyPlan {
+export function monthlyPlan(input: { recurring: RecurringLine[]; budgets: BudgetLine[]; goals: GoalLine[]; savingsTargetMinor?: number | null }): MonthlyPlan {
   const income = input.recurring.filter((r) => r.kind === 'income').map((r) => ({ name: r.name, monthlyMinor: lineMonthly(r) }));
   const bills = input.recurring.filter((r) => r.kind !== 'income').map((r) => ({ name: r.name, monthlyMinor: lineMonthly(r), kind: r.kind as 'bill' | 'debt' | 'saving' }));
   const goals = input.goals.map((g) => ({ id: g.id, name: g.name, monthlyMinor: g.paused ? 0 : Math.max(0, g.monthlyMinor), paused: g.paused }));
@@ -98,9 +105,12 @@ export function monthlyPlan(input: { recurring: RecurringLine[]; budgets: Budget
   const billsMinor = sum(bills.filter((b) => b.kind === 'bill').map((b) => b.monthlyMinor));
   const debtMinor = sum(bills.filter((b) => b.kind === 'debt').map((b) => b.monthlyMinor));
   const budgetsMinor = sum(input.budgets.map(beyondBills));
-  const savingsMinor = sum(goals.map((g) => g.monthlyMinor)) + sum(bills.filter((b) => b.kind === 'saving').map((b) => b.monthlyMinor));
+  const committed = sum(goals.map((g) => g.monthlyMinor)) + sum(bills.filter((b) => b.kind === 'saving').map((b) => b.monthlyMinor));
+  const target = input.savingsTargetMinor ?? null;
+  const savingsMinor = Math.max(committed, target ?? 0);
   return {
     incomeMinor, billsMinor, debtMinor, budgetsMinor, savingsMinor,
+    savingsTargetMinor: target, unassignedSavingsMinor: target !== null ? Math.max(0, target - committed) : 0,
     freeMinor: incomeMinor - billsMinor - debtMinor - budgetsMinor - savingsMinor,
     income, bills, goals,
   };

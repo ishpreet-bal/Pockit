@@ -2,7 +2,7 @@ import 'server-only';
 import { sumMinor, absMinor } from '@/lib/money';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { spendingByCategory, rollUpCategories, monthlySeries, periodTotals, countsAsSpending, spendingAmount } from '@/lib/finance/ledger';
-import { todayIn, startOfMonth, endOfMonth, addMonths, previousPeriod } from '@/lib/finance/period';
+import { todayIn, startOfMonth, endOfMonth, addMonths, addDays, previousPeriod } from '@/lib/finance/period';
 import { detectRecurring, mergeRecurring } from '@/lib/finance/recurring';
 import { normalizeMerchant } from '@/lib/finance/duplicates';
 import { manualScheduleToSeries } from '@/lib/finance/schedule';
@@ -78,6 +78,18 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
     (t) => t.postedDate >= period.start && t.postedDate <= period.end && !isScheduled(t, today),
   );
   const leafSpend = spendingByCategory(postedThisPeriod);
+  // Average monthly spend per top-level category over the last three full months
+  // (only months that have any spending count, so someone new isn't averaged down).
+  const averages = (() => {
+    const range: DateRange = { start: startOfMonth(addMonths(today, -3)), end: addDays(startOfMonth(today), -1) };
+    const past = allTxns.filter((t) => t.postedDate >= range.start && t.postedDate <= range.end && countsAsSpending(t));
+    const months = new Set(past.map((t) => t.postedDate.slice(0, 7))).size;
+    const out = new Map<string, number>();
+    if (!months) return out;
+    for (const [id, minor] of rollUpCategories(spendingByCategory(past), categories)) out.set(id, Math.round(Number(minor) / months));
+    return out;
+  })();
+
   const rolled = rollUpCategories(leafSpend, categories);
   const categoryById = new Map(categories.map((c) => [c.id, c]));
 
@@ -195,7 +207,15 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
     /** Every top-level expense category with this month's spend, including $0 — what a budget is planned over. */
     expenseCategories: categories
       .filter((c) => c.parentId === null && c.kind === 'expense')
-      .map((c) => ({ id: c.id, name: c.name, icon: c.icon, amountMinor: rolled.get(c.id) ?? 0n })),
+      .map((c) => ({
+        id: c.id, name: c.name, icon: c.icon, slug: c.slug, amountMinor: rolled.get(c.id) ?? 0n,
+        // Fixed categories (housing, bills, subscriptions, debt) are paid by bills;
+        // variable ones are what an everyday budget is spread over.
+        flexible: c.classification === 'variable',
+        averageMinor: averages.get(c.id) ?? 0,
+      })),
+    /** The monthly savings target, kept with the budget. Null when not set. */
+    savingsTargetMinor: savingsTarget(budgetBundle?.budget.setupAnswers),
 
     upcoming,
     /** This month's remaining bills — the figure the headline subtracts. */
@@ -257,3 +277,9 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
 }
 
 export type OverviewData = Awaited<ReturnType<typeof buildOverview>>;
+
+/** The savings target stored with the budget ({ savingsTargetMinor }), if it's a sensible number. */
+export function savingsTarget(answers: unknown): number | null {
+  const v = (answers as { savingsTargetMinor?: unknown } | null | undefined)?.savingsTargetMinor;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
+}

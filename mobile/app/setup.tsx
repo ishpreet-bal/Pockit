@@ -7,6 +7,7 @@ import { PockMark } from '@/components/Pock';
 import { Icon } from '@/components/Icon';
 import { Card, formatMoney, Row } from '@/components/ui';
 import { DatePicker } from '@/components/DatePicker';
+import { DayChips } from '@/components/DayChips';
 import Animated2, { FadeIn } from 'react-native-reanimated';
 import { askForNotifications } from '@/lib/reminders';
 import { setPref } from '@/lib/prefs';
@@ -71,8 +72,6 @@ const CADENCES = [
   { value: 'irregular', label: 'It varies' },
 ] as const;
 type Cadence = (typeof CADENCES)[number]['value'];
-const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
-const dayLabel = (d: number) => (d === 31 ? 'Last day' : `${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`);
 
 const GOALS = [
   { kind: 'emergency_fund', label: 'Emergency fund' },
@@ -356,10 +355,8 @@ export default function Setup() {
                 </Pressable>
               </View>
               {!['Car loan', 'Student loan', 'Line of credit', 'Personal loan'].includes(d.name) ? <Field label="Name" value={d.name} onChangeText={(t) => update(i, { name: t })} placeholder="Family loan" /> : null}
-              <View style={{ flexDirection: 'row', gap: space.md }}>
-                <View style={{ flex: 3 }}><Field label="Monthly payment" prefix="$" value={d.amount} onChangeText={(t) => update(i, { amount: t })} keyboardType="decimal-pad" placeholder="0" /></View>
-                <View style={{ flex: 2 }}><Field label="Due on the" value={d.day} onChangeText={(t) => update(i, { day: t.replace(/\D/g, '').slice(0, 2) })} keyboardType="number-pad" placeholder="1" /></View>
-              </View>
+              <Field label="Monthly payment" prefix="$" value={d.amount} onChangeText={(t) => update(i, { amount: t })} keyboardType="decimal-pad" placeholder="0" />
+              <DayChips label="Payment day" value={Number(d.day) || 1} onPick={(day) => update(i, { day: String(day) })} />
             </View>
           ))}
           <FormError message={error} />
@@ -411,22 +408,7 @@ export default function Setup() {
         : cadence === 'semimonthly' ? { incomeMinor: minor!, incomeCadence: 'semimonthly', incomeIrregular: false, incomeDays: payDays }
         : cadence === 'monthly' ? { incomeMinor: minor!, incomeCadence: 'monthly', incomeIrregular: false, incomeDays: [payDay] }
         : { incomeMinor: minor!, incomeCadence: cadence, incomeIrregular: false, incomeNextDate: payday! };
-      const dayPicker = (value: number, onPick: (d: number) => void, label: string) => (
-        <View>
-          <Text style={[type.footnote, { color: c.textMuted, marginBottom: 8 }]}>{label}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {DAYS.map((d) => {
-              const on = value === d;
-              return (
-                <Pressable key={d} onPress={() => onPick(d)} accessibilityRole="button" accessibilityLabel={`${label}: ${dayLabel(d)}`} accessibilityState={{ selected: on }}
-                  style={{ minWidth: d === 31 ? 76 : 46, height: 44, paddingHorizontal: 10, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.section.home.accent : c.surface, borderWidth: 1, borderColor: on ? c.section.home.accent : c.border }}>
-                  <Text style={{ fontFamily: font.semibold, fontSize: fs(14), color: on ? '#fff' : c.text }}>{dayLabel(d)}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      );
+      const dayPicker = (value: number, onPick: (d: number) => void, label: string) => <DayChips value={value} onPick={onPick} label={label} say={false} />;
       screen = (
         <StepScreen
           top={progress}
@@ -442,7 +424,7 @@ export default function Setup() {
           {minor !== null && !irregular ? <Text style={[type.footnote, { color: c.textMuted }]}>That’s about {formatMoney(toMonthly(minor, cadence as Exclude<Cadence, 'irregular'>), { cents: false })} a month.</Text> : null}
           {irregular ? <Text style={[type.footnote, { color: c.textMuted }]}>Pockit uses this as an estimate and won’t guess paydays. Add pay as it arrives and your plan adjusts.</Text> : null}
           {cadence === 'weekly' || cadence === 'biweekly' ? (
-            <DatePicker label="Your next payday" value={payday ?? ''} onChange={setPayday} min={todayIso()} />
+            <DatePicker label="Your next payday" value={payday ?? null} onChange={setPayday} min={todayIso()} />
           ) : null}
           {cadence === 'biweekly' && payday ? <Text style={[type.footnote, { color: c.textMuted }]}>Then every 14 days after that.</Text> : null}
           {cadence === 'semimonthly' ? (
@@ -490,10 +472,8 @@ export default function Setup() {
                 </Pressable>
               </View>
               {!BILL_SUGGESTIONS.includes(b.name) ? <Field label="Name" value={b.name} onChangeText={(t) => update(i, { name: t })} placeholder="Gym" /> : null}
-              <View style={{ flexDirection: 'row', gap: space.md }}>
-                <View style={{ flex: 3 }}><Field label="Amount" prefix="$" value={b.amount} onChangeText={(t) => update(i, { amount: t })} keyboardType="decimal-pad" placeholder="0" /></View>
-                <View style={{ flex: 2 }}><Field label="Due on the" value={b.day} onChangeText={(t) => update(i, { day: t.replace(/\D/g, '').slice(0, 2) })} keyboardType="number-pad" placeholder="1" /></View>
-              </View>
+              <Field label="Amount each month" prefix="$" value={b.amount} onChangeText={(t) => update(i, { amount: t })} keyboardType="decimal-pad" placeholder="0" />
+              <DayChips label="Due day" value={Number(b.day) || 1} onPick={(day) => update(i, { day: String(day) })} />
             </View>
           ))}
           <FormError message={error} />

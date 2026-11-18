@@ -1,4 +1,4 @@
-import { DatePicker } from '@/components/DatePicker';
+import { DatePicker, todayIso } from '@/components/DatePicker';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -62,7 +62,7 @@ export default function NewGoal() {
             const d = new Date(); d.setMonth(d.getMonth() + m); const iso = m ? d.toISOString().slice(0, 10) : null;
             return <Chip section="goals" key={label} label={label} selected={by === iso} onPress={() => setBy(iso)} />;
           })}</ChipRow>
-          <DatePicker label="Or pick a date" value={by} onChange={setBy} min={new Date().toISOString().slice(0, 10)} clearable placeholder="No date" />
+          <DatePicker label="Or pick a date" value={by} onChange={setBy} min={todayIso()} clearable placeholder="No date" />
         </View>
         <Field section="goals" label="Already saved (optional)" prefix="$" value={saved} onChangeText={setSaved} keyboardType="decimal-pad" placeholder="0" />
         {monthly ? (

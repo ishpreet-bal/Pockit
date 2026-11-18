@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { ofEachMonth, scheduleLine } from '@/lib/words';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -13,7 +14,7 @@ import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
 import { font, space, type, useColors, fs } from '@/theme/tokens';
 
-interface Yours { id: string; name: string; amountMinor: number; cadence: string; interval: number; direction: 'inflow' | 'outflow'; type: string; next: string | null; category: string | null; monthlyMinor: number }
+interface Yours { id: string; name: string; amountMinor: number; cadence: string; interval: number; dayOfMonth?: number | null; direction: 'inflow' | 'outflow'; type: string; next: string | null; category: string | null; monthlyMinor: number }
 interface Found { key: string; name: string; amountMinor: number; cadence: string; next: string; kind: string; type: string; times: number; category: string | null; monthlyMinor: number }
 interface CardDue { id: string; name: string; dueDate: string; daysLeft: number; statementMinor: number | null; minimumMinor: number | null; paid: boolean; source: string }
 interface Debt { id: string; name: string; balanceMinor: number; minPaymentMinor: number | null; paymentDay: number | null }
@@ -126,7 +127,7 @@ export default function Bills() {
             <SectionHeader title="Debts" />
             <Card>
               {d.debts.map((x, i) => row(x.id, <CategoryIcon name="debt" size={36} />, x.name,
-                `${money(x.balanceMinor)} left${x.paymentDay ? ` · due on the ${x.paymentDay}${['th', 'st', 'nd', 'rd'][x.paymentDay % 10 > 3 || [11, 12, 13].includes(x.paymentDay % 100) ? 0 : x.paymentDay % 10]}` : ''}`,
+                `${money(x.balanceMinor)} left${x.paymentDay ? ` · due ${ofEachMonth(x.paymentDay)}` : ''}`,
                 <Text style={[type.body, { color: c.text }]}>{x.minPaymentMinor ? `${money(x.minPaymentMinor)}/mo` : '—'}</Text>, i === d.debts.length - 1))}
             </Card>
           </View>
@@ -136,7 +137,7 @@ export default function Bills() {
           <SectionHeader title="Yours" />
           <Card>
             {d.yours.length ? d.yours.map((y, i) => row(y.id, <CategoryIcon name={y.category ?? y.name} size={36} />, y.name,
-              `${CADENCE[y.cadence] ?? 'Repeats'}${y.next ? ` · next ${shortDate(y.next)}` : ''}${y.category ? ` · ${y.category}` : ''}`,
+              `${scheduleLine(y.cadence, y.next, y.direction === 'inflow', y.dayOfMonth)}${y.next ? ` · next ${shortDate(y.next)}` : ''}${y.category ? ` · ${y.category}` : ''}`,
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[type.body, { color: y.direction === 'inflow' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{money(y.amountMinor)}</Text>
                 {y.cadence !== 'monthly' ? <Text style={[type.footnote, { color: c.textMuted }]}>{money(y.monthlyMinor)}/mo</Text> : null}
@@ -154,7 +155,7 @@ export default function Bills() {
                     <CategoryIcon name={f.category ?? f.name} size={36} />
                     <View style={{ flex: 1 }}>
                       <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{f.name}</Text>
-                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{CADENCE[f.cadence] ?? 'Repeats'} · seen {f.times} times · next {shortDate(f.next)}</Text>
+                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{scheduleLine(f.cadence, f.next, f.kind === 'income')} · seen {f.times} times · next {shortDate(f.next)}</Text>
                     </View>
                     <Text style={[type.body, { color: f.kind === 'income' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{money(f.monthlyMinor)}/mo</Text>
                   </View>

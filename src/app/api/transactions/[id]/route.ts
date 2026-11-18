@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { realDate } from '@/lib/http/ids';
 import { z } from 'zod';
 import { eq, and, isNull, ne, sql } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
@@ -10,7 +11,7 @@ import { normalizeMerchant } from '@/lib/finance/duplicates';
 import { audit } from '@/lib/auth/session';
 
 const patchSchema = z.object({
-  postedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  postedDate: realDate.optional(),
   description: z.string().trim().min(1).max(300).optional(),
   amount: z.string().min(1).optional(),
   type: z.enum(['expense', 'income', 'transfer', 'refund', 'investment', 'debt_payment']).optional(),

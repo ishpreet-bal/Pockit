@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { realDate } from '@/lib/http/ids';
 import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
@@ -36,7 +37,7 @@ const body = z.object({
   description: z.string().trim().min(1, 'What was it for?').max(200),
   amount: z.number().positive('Enter your part.').max(1_000_000),
   categoryId: z.string().uuid().nullable().optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  date: realDate.nullable().optional(),
 });
 
 /** "Someone paid; I owe them my part." */

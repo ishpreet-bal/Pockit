@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     case 'set_budget': {
       const a = p.data as z.infer<typeof ACTION_PARAMS.set_budget>;
       // The plan is saved whole: keep every other category as it is, change this one.
-      const current = await (await getBudget()).json() as { categories: { id: string; planMinor: number | null }[]; rollover?: boolean; resetsOn?: 'month' | 'payday' };
+      const current = await (await getBudget(new Request('http://pockit.local/api/mobile/budget'))).json() as { categories: { id: string; planMinor: number | null }[]; rollover?: boolean; resetsOn?: 'month' | 'payday' };
       const lines = (current.categories ?? []).filter((l) => l.planMinor && l.id !== a.categoryId).map((l) => ({ categoryId: l.id, amount: l.planMinor! / 100 }));
       lines.push({ categoryId: a.categoryId, amount: a.amount });
       res = await call(saveBudget, { lines, rollover: current.rollover, resetsOn: current.resetsOn });

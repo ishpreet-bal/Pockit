@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { realDate } from '@/lib/http/ids';
 import { z } from 'zod';
 import { requireAuthApi } from '@/lib/auth/api';
 import { WorkspaceRepo } from '@/lib/data/repository';
@@ -12,7 +13,7 @@ const schema = z.object({
     status: z.enum(['pending', 'accepted', 'rejected', 'duplicate']).optional(),
     categoryId: z.string().uuid().nullable().optional(),
     accountId: z.string().uuid().nullable().optional(),
-    postedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    postedDate: realDate.optional(),
     description: z.string().max(300).optional(),
     merchantName: z.string().max(200).optional(),
     amountMinor: z.string().regex(/^-?\d+$/).optional(),

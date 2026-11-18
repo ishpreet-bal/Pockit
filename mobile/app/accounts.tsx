@@ -153,7 +153,7 @@ export default function Accounts() {
           {accounts.length === 0 ? <EmptyCard title="No accounts yet" body="Add your everyday balance below, or connect a bank, to start tracking your money." /> : <Card>
             {accounts.map((acc, i) => (
               <Row key={acc.id} icon="building.columns" title={acc.name}
-                detail={`${KIND[acc.type] ?? acc.type}${acc.type === 'credit_card' ? (acc.paymentDueDay ? ` · due the ${ordinal(acc.paymentDueDay)}` : ' · tap to add the due day') : ` · ${acc.currency}`}${acc.normalBalance === 'credit' ? ' · owed' : ''}`}
+                detail={`${KIND[acc.type] ?? acc.type}${acc.type === 'credit_card' ? (acc.paymentDueDay ? ` · payment due on the ${ordinal(acc.paymentDueDay)}` : ' · tap to add the due day') : ` · ${acc.currency}`}${acc.normalBalance === 'credit' ? ' · owed' : ''}`}
                 value={acc.balanceFormatted} valueColor={acc.normalBalance === 'credit' || acc.balanceMinor < 0 ? c.negative : c.text}
                 last={i === accounts.length - 1}
                 onPress={acc.type === 'credit_card' ? () => { setDueFor(dueFor === acc.id ? null : acc.id); setDueDay(acc.paymentDueDay ? String(acc.paymentDueDay) : ''); } : undefined} />
