@@ -13,6 +13,8 @@ import { todayIn, startOfMonth, endOfMonth } from '@/lib/finance/period';
 import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/ui/cn';
 import { MonthPlan } from './month-plan';
+import { MoneyIn } from './money-in';
+import { buildOverview } from '@/lib/finance/view/overview';
 
 export const metadata: Metadata = { title: 'Budget' };
 export const dynamic = 'force-dynamic';
@@ -24,10 +26,11 @@ export default async function BudgetPage() {
   const cur = workspace.baseCurrency;
   const period = { start: startOfMonth(today), end: endOfMonth(today) };
 
-  const [bundle, categories, txns, accounts, manual] = await Promise.all([
+  const [bundle, categories, txns, accounts, manual, overview] = await Promise.all([
     repo.getActiveBudget(), repo.listCategories(), repo.listTransactions(),
-    repo.listAccounts(), repo.listManualSchedules(),
+    repo.listAccounts(), repo.listManualSchedules(), buildOverview(repo, user.timezone, user.locale),
   ]);
+  const moneyIn = overview.incomeMonth ? <MoneyIn m={overview.incomeMonth} currency={cur} /> : null;
 
   if (!bundle) {
     return (
@@ -35,6 +38,7 @@ export default async function BudgetPage() {
         <PageHeader title="Budget" />
         <div className="mx-auto max-w-2xl space-y-6 px-4 py-6 sm:px-6">
           <MonthPlan />
+          {moneyIn}
           <Card>
             <CardBody className="pt-6">
               <h2 className="text-lg font-semibold">Or build it step by step</h2>
@@ -99,6 +103,7 @@ export default async function BudgetPage() {
 
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
         <MonthPlan />
+        {moneyIn}
         {/* One sentence, not a wall of numbers. */}
         <section data-tour="budget-pace">
           <p className="text-sm text-[var(--text-muted)]">
