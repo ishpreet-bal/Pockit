@@ -10,6 +10,9 @@ export interface Me {
   email: string | null;
   /** Looking around with sample money on a temporary account. */
   guest?: boolean;
+  /** The time zone dates are worked out in, and the currency money is shown in. */
+  timezone?: string;
+  currency?: string;
   /** The AI company Pock's answers come from (null: no AI configured), and whether this person allowed it. */
   aiProvider?: string | null;
   aiConsent?: boolean;

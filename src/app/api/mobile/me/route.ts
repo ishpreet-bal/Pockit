@@ -23,6 +23,9 @@ export async function GET() {
     // A guest's address is a placeholder; never show it.
     email: ctx.user.isGuest ? null : ctx.user.email,
     guest: ctx.user.isGuest,
+    /** Dates (what "today" is, when a month starts) are worked out in this time zone. */
+    timezone: ctx.user.timezone,
+    currency: ctx.user.baseCurrency,
     /** Who Pock's answers come from, and whether this person has allowed it. */
     aiProvider: aiCompany(),
     aiConsent: await hasAiConsent(ctx.user.id),

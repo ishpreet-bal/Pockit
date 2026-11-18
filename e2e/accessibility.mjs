@@ -27,7 +27,7 @@ const home = await p.getByText('Available to spend').first().evaluate(e=>Number(
 ok(`the size is remembered and used on Home (${home}px)`, home >= after-1);
 ok('no horizontal scrolling at extra large', await p.evaluate(()=>document.documentElement.scrollWidth<=375));
 
-await p.goto(B+'/app/settings?section=security'); await p.waitForTimeout(4000);
+await p.goto(B+'/app/settings?section=password'); await p.waitForTimeout(4000);
 await p.getByLabel('Current password').fill('wrongpassword1'); await p.getByLabel('New password').fill('anothergood1');
 await p.getByText('Change password',{exact:true}).last().click();
 ok('a wrong current password is refused, clearly', await p.getByText('That isn’t your current password.').first().waitFor({ timeout: 10000 }).then(() => true, () => false));
