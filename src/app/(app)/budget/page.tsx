@@ -12,6 +12,7 @@ import { manualScheduleToSeries } from '@/lib/finance/schedule';
 import { todayIn, startOfMonth, endOfMonth } from '@/lib/finance/period';
 import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/ui/cn';
+import { MonthPlan } from './month-plan';
 
 export const metadata: Metadata = { title: 'Budget' };
 export const dynamic = 'force-dynamic';
@@ -32,10 +33,11 @@ export default async function BudgetPage() {
     return (
       <>
         <PageHeader title="Budget" />
-        <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
+        <div className="mx-auto max-w-2xl space-y-6 px-4 py-6 sm:px-6">
+          <MonthPlan />
           <Card>
             <CardBody className="pt-6">
-              <h2 className="text-lg font-semibold">Let Pockit suggest a budget</h2>
+              <h2 className="text-lg font-semibold">Or build it step by step</h2>
               <p className="mt-1.5 text-sm text-[var(--text-muted)]">
                 You won&rsquo;t be handed a blank form. Answer what you&rsquo;re trying to achieve, check two
                 numbers, and Pockit builds a plan from your income and the bills it already knows about —
@@ -96,6 +98,7 @@ export default async function BudgetPage() {
       />
 
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
+        <MonthPlan />
         {/* One sentence, not a wall of numbers. */}
         <section data-tour="budget-pace">
           <p className="text-sm text-[var(--text-muted)]">

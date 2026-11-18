@@ -133,6 +133,9 @@ jobs:
       - name: Reset sign-up limits (every suite signs up from the same address)
         run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
       - run: node e2e/profile.mjs
+      - name: Reset sign-up limits (every suite signs up from the same address)
+        run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
+      - run: node e2e/web-parity.mjs
       - name: Server log on failure
         if: failure()
         run: tail -n 200 next.log; tail -n 50 plaid.log
