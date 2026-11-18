@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import Svg, { Circle } from 'react-native-svg';
 import Animated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -100,11 +100,18 @@ export function Donut({ parts, size = 132, stroke = 22, bg }: { parts: { key: st
   const r = (size - stroke) / 2;
   const len = 2 * Math.PI * r;
   // A cover the colour of the card unwinds clockwise, so the ring fills in on arrival.
-  const reveal = useSharedValue(0);
-  const key = parts.map((p) => `${p.key}:${p.value}`).join('|');
-  useEffect(() => { reveal.value = 0; reveal.value = withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }); }, [key]);
-  const cover = useAnimatedProps(() => ({ strokeDashoffset: -len * reveal.value }));
+  // It runs once, when there is first something to show: not on an empty ring while
+  // the numbers load (which then snapped back and started again, the "hesitation"),
+  // and not again when fresher numbers arrive, which just redraw the slices.
   const total = parts.reduce((t, p) => t + Math.max(0, p.value), 0);
+  const reveal = useSharedValue(0);
+  const revealed = useRef(false);
+  useEffect(() => {
+    if (total <= 0 || revealed.current) return;
+    revealed.current = true;
+    reveal.value = withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) });
+  }, [total > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cover = useAnimatedProps(() => ({ strokeDashoffset: -len * reveal.value }));
   let offset = 0;
   const gap = parts.length > 1 ? 3 : 0;
   return (
@@ -119,8 +126,11 @@ export function Donut({ parts, size = 132, stroke = 22, bg }: { parts: { key: st
         offset += seg;
         return el;
       }) : null}
-      <AnimatedCircle cx={size / 2} cy={size / 2} r={r} stroke={bg ?? c.surface} strokeWidth={stroke + 2} fill="none"
-        strokeDasharray={`${len} ${len}`} animatedProps={cover} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      {/* Only over coloured slices: an empty month keeps its plain track visible. */}
+      {total > 0 ? (
+        <AnimatedCircle cx={size / 2} cy={size / 2} r={r} stroke={bg ?? c.surface} strokeWidth={stroke + 2} fill="none"
+          strokeDasharray={`${len} ${len}`} animatedProps={cover} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      ) : null}
     </Svg>
   );
 }

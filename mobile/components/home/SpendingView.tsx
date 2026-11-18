@@ -5,8 +5,8 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Bar, Card, EmptyCard, formatMoney, useAccent } from '@/components/ui';
 import { CategoryIcon, Donut } from '@/components/CategoryIcon';
 import { Habits } from '@/components/Outlook';
-import { api } from '@/lib/api';
-import { PREVIEW } from '@/lib/session';
+import { api, getActiveSpace } from '@/lib/api';
+import { PREVIEW, useSession } from '@/lib/session';
 import type { Summary } from '@/lib/summary';
 import { TourTarget } from '@/lib/tour';
 import { OTHER, useChartTints } from '@/theme/palette';
@@ -16,6 +16,8 @@ import { Insights } from './Overview';
 interface BudgetCat { id: string; name: string; icon: string | null; spentMinor: number; planMinor: number | null }
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const money = (m: number) => formatMoney(m, { cents: false });
+// Kept for the session, per person and space, so it never shows across accounts.
+let lastCats: { owner: string; cats: BudgetCat[] } | null = null;
 
 /**
  * Spending: where this month's money went, against the plan for each category,
@@ -27,11 +29,19 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
   const a = useAccent();
   const dark = useIsDark();
   const tints = useChartTints();
-  const [cats, setCats] = useState<BudgetCat[] | null>(PREVIEW ? d.spending.categories.map((x) => ({ id: x.id, name: x.name, icon: x.icon, spentMinor: x.amountMinor, planMinor: x.budgetMinor })) : null);
+  // The last categories seen are kept for the session, so coming back to Spending
+  // draws the wheel straight away; the fresh numbers then update it in place.
+  const { me } = useSession();
+  const owner = `${me?.email ?? ''}:${getActiveSpace() ?? ''}`;
+  const [cats, setCats] = useState<BudgetCat[] | null>(PREVIEW ? d.spending.categories.map((x) => ({ id: x.id, name: x.name, icon: x.icon, spentMinor: x.amountMinor, planMinor: x.budgetMinor })) : lastCats?.owner === owner ? lastCats.cats : null);
   const load = useCallback(async () => {
     if (PREVIEW) return;
-    try { setCats((await api<{ categories: BudgetCat[] }>('/api/mobile/budget')).categories); } catch { setCats([]); }
-  }, []);
+    try {
+      const next = (await api<{ categories: BudgetCat[] }>('/api/mobile/budget')).categories;
+      lastCats = { owner, cats: next };
+      setCats(next);
+    } catch { setCats((was) => was ?? []); }
+  }, [owner]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const spent = d.spending.spentMinor;
@@ -60,7 +70,13 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
             </View>
           </View>
           <View style={{ flex: 1, gap: 7 }}>
-            {top.length ? top.map((x) => (
+            {cats === null ? [0, 1, 2, 3].map((i) => (
+              // Still loading: quiet placeholder rows, not "nothing spent".
+              <View key={i} accessible={false} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 18 }}>
+                <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.surface2 }} />
+                <View style={{ height: 9, borderRadius: 5, backgroundColor: c.surface2, width: `${70 - i * 12}%` }} />
+              </View>
+            )) : top.length ? top.map((x) => (
               <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: color.get(x.name) }} />
                 <Text style={[type.footnote, { color: c.text, flex: 1 }]} numberOfLines={1}>{x.name}</Text>

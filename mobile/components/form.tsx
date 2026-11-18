@@ -71,7 +71,13 @@ export const Field = forwardRef<TextInput, TextInputProps & { label: string; err
     const c = useColors();
     const [focused, setFocused] = useState(false);
     // A password can be shown while typing it: fewer typos, fewer locked-out people.
+    // The button only appears once there's something to show; its space is always
+    // kept, so the field doesn't shift when the first character is typed. Emptying
+    // the field hides the password again.
     const [reveal, setReveal] = useState(false);
+    const [typed, setTyped] = useState(String(rest.value ?? rest.defaultValue ?? '').length > 0);
+    const filled = rest.value !== undefined ? String(rest.value).length > 0 : typed;
+    const shown = reveal && filled;
     return (
       <View>
         <Text style={[type.label, { color: c.textMuted, marginBottom: 2 }]}>{label}</Text>
@@ -88,16 +94,25 @@ export const Field = forwardRef<TextInput, TextInputProps & { label: string; err
             onBlur={() => setFocused(false)}
             // The field's own border shows focus; the browser outline (web previews only) would double it.
             style={[{ flex: 1, fontFamily: font.regular, fontSize: fs(18), color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object), style]}
-            secureTextEntry={secureTextEntry && !reveal}
+            secureTextEntry={secureTextEntry && !shown}
             accessibilityLabel={label}
             accessibilityHint={error ?? hint}
             {...rest}
+            onChangeText={(t) => {
+              setTyped(t.length > 0);
+              if (!t) setReveal(false);
+              rest.onChangeText?.(t);
+            }}
           />
           {secureTextEntry ? (
-            <Pressable onPress={() => setReveal(!reveal)} hitSlop={10} accessibilityRole="button" accessibilityLabel={reveal ? 'Hide password' : 'Show password'}
-              style={{ minWidth: 52, height: 44, alignItems: 'flex-end', justifyContent: 'center' }}>
-              <Text style={[type.label, { color: c.section[section].accent }]}>{reveal ? 'Hide' : 'Show'}</Text>
-            </Pressable>
+            <View style={{ minWidth: 52, height: 44, alignItems: 'flex-end', justifyContent: 'center' }}>
+              {filled ? (
+                <Pressable onPress={() => setReveal(!shown)} hitSlop={10} accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+                  style={{ height: 44, justifyContent: 'center' }}>
+                  <Text style={[type.label, { color: c.section[section].accent }]}>{shown ? 'Hide' : 'Show'}</Text>
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
         </View>
         {error ? <Text accessibilityRole="alert" style={[type.footnote, { color: c.negative, marginTop: 6 }]}>{error}</Text> : hint ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 6 }]}>{hint}</Text> : null}

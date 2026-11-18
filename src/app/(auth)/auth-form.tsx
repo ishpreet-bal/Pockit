@@ -102,13 +102,17 @@ export function AuthForm({
                 id="password" name="password" type={reveal ? 'text' : 'password'} required
                 autoComplete={isSignUp ? 'new-password' : 'current-password'}
                 minLength={isSignUp ? 10 : undefined}
-                value={password} onChange={(e) => setPassword(e.target.value)}
+                value={password} onChange={(e) => { setPassword(e.target.value); if (!e.target.value) setReveal(false); }}
                 className="pr-16"
               />
-              <button type="button" onClick={() => setReveal(!reveal)} aria-label={reveal ? 'Hide password' : 'Show password'} aria-pressed={reveal}
-                className="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-[var(--accent)] hover:underline">
-                {reveal ? 'Hide' : 'Show'}
-              </button>
+              {/* Only once there's something to show. The input keeps its right padding
+                  either way, so typing the first character doesn't move anything. */}
+              {password ? (
+                <button type="button" onClick={() => setReveal(!reveal)} aria-label={reveal ? 'Hide password' : 'Show password'} aria-pressed={reveal}
+                  className="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-[var(--accent)] hover:underline">
+                  {reveal ? 'Hide' : 'Show'}
+                </button>
+              ) : null}
             </div>
           </Field>
           {!isSignUp ? (
