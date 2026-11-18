@@ -6,6 +6,7 @@ import { PockMark } from '@/components/brand/pock-mark';
 import { LivePhone } from './live-phone';
 import { Reveal } from './motion';
 import { TabTour } from './tab-tour';
+import { Breakdown, GrowBar } from './breakdown';
 
 export const metadata: Metadata = {
   title: 'Pockit: budgeting app',
@@ -78,20 +79,20 @@ function Nav({ guest }: { guest: boolean }) {
 
 function Hero({ guest }: { guest: boolean }) {
   return (
-    <section className="relative isolate overflow-hidden">
-      {/* Soft colour behind the hero, drifting slowly. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        <div className="pk-orb left-[-12%] top-[-20%] h-[42rem] w-[42rem] bg-[var(--accent-fill)] opacity-[0.16]" />
-        <div className="pk-orb right-[-10%] top-[10%] h-[34rem] w-[34rem] bg-[var(--hue-sky)] opacity-[0.14]" style={{ animationDelay: '-6s' }} />
-        <div className="pk-orb bottom-[-30%] left-[30%] h-[30rem] w-[30rem] bg-[var(--hue-violet)] opacity-[0.12]" style={{ animationDelay: '-11s' }} />
-      </div>
+    <section className="relative isolate">
+      {/* Soft colour behind the hero. It runs past the section and fades to nothing,
+          so there's no edge where it stops; the page clips anything sideways. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-16 -z-10 h-[150%]"
+        style={{
+          background: 'radial-gradient(42% 46% at 14% 18%, color-mix(in srgb, var(--accent-fill) 13%, transparent), transparent 72%), radial-gradient(38% 42% at 88% 30%, color-mix(in srgb, var(--hue-sky) 11%, transparent), transparent 72%), radial-gradient(46% 38% at 46% 82%, color-mix(in srgb, var(--hue-violet) 9%, transparent), transparent 75%)',
+        }} />
       <div className={`${wrap} grid items-center gap-14 pb-20 pt-14 md:grid-cols-[1.05fr_1fr] md:pt-20`}>
         <div className="pk-assemble flex flex-col">
           <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-[13px] font-semibold text-[var(--text-muted)] shadow-[var(--shadow-sm)]">
             <span className="h-2 w-2 rounded-full bg-[var(--positive)]" /> Budgeting app for iPhone and web
           </span>
           <h1 className="mt-5 text-[2.75rem] font-extrabold leading-[1.04] tracking-[-0.035em] sm:text-[4rem]">
-            Know what you can <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--hue-violet)] bg-clip-text text-transparent">spend</span> this month.
+            Know what you can <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--hue-violet)] bg-clip-text pb-[0.08em] text-transparent">spend</span> this month.
           </h1>
           <p className="mt-5 max-w-lg text-lg text-[var(--text-muted)] sm:text-xl">
             Bills, card payments, savings goals and budgets in one place, with what&rsquo;s left to spend worked out for you.
@@ -149,12 +150,6 @@ function Check() {
 
 /** The headline number, built up the way the app builds it. */
 function HowItWorks() {
-  const steps: { label: string; amount: string; share: number; color: string }[] = [
-    { label: 'Card balances', amount: '−$1,868', share: 17, color: 'var(--hue-coral)' },
-    { label: 'Bills before payday', amount: '−$1,192', share: 11, color: 'var(--hue-gold)' },
-    { label: 'Savings to set aside', amount: '−$550', share: 5, color: 'var(--hue-violet)' },
-    { label: 'Budgets not spent yet', amount: '−$1,532', share: 14, color: 'var(--hue-sky)' },
-  ];
   return (
     <section id="how" className={`${wrap} scroll-mt-20 py-20`}>
       <div className="grid items-center gap-12 lg:grid-cols-[1fr_1.15fr]">
@@ -165,29 +160,7 @@ function HowItWorks() {
             Pockit takes what&rsquo;s in your accounts and subtracts what&rsquo;s already spoken for. Tap any line in the app to see what&rsquo;s in it and change it.
           </p>
         </Reveal>
-        <Reveal delay={120} className="rounded-[28px] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow-md)] sm:p-8">
-          <div className="flex items-baseline justify-between">
-            <span className="text-[var(--text-muted)]">In your accounts</span>
-            <span className="text-xl font-bold tabular-nums">$10,880</span>
-          </div>
-          <div className="mt-4 flex h-4 overflow-hidden rounded-full bg-[var(--surface-2)]" aria-hidden>
-            {steps.map((s) => <span key={s.label} style={{ width: `${s.share}%`, background: s.color }} className="border-r-2 border-[var(--surface)]" />)}
-            <span className="flex-1 bg-[var(--positive)]" />
-          </div>
-          <ul className="mt-5 space-y-3">
-            {steps.map((s) => (
-              <li key={s.label} className="flex items-center gap-3">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
-                <span className="flex-1 text-[15px]">{s.label}</span>
-                <span className="tabular-nums text-[var(--text-muted)]">{s.amount}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-5 flex items-baseline justify-between border-t border-[var(--border)] pt-5">
-            <span className="font-semibold">Available to spend</span>
-            <span className="text-3xl font-extrabold tabular-nums text-[var(--positive)]">$5,738</span>
-          </div>
-        </Reveal>
+        <Breakdown />
       </div>
     </section>
   );
@@ -227,7 +200,7 @@ function Features() {
             {[['Emergency fund', 0.83, 'var(--hue-sky)'], ['Japan trip', 0.26, 'var(--hue-leaf)'], ['New car', 0.13, 'var(--hue-violet)']].map(([n, v, c]) => (
               <div key={n as string}>
                 <div className="flex justify-between text-sm"><span>{n as string}</span><span className="font-semibold">{Math.round((v as number) * 100)}%</span></div>
-                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--bg)]"><div className="h-full rounded-full" style={{ width: `${(v as number) * 100}%`, background: c as string }} /></div>
+                <GrowBar value={v as number} color={c as string} />
               </div>
             ))}
           </div>
@@ -291,8 +264,8 @@ function Security() {
     ['Delete any time', 'Removing your account deletes your data and disconnects your banks.'],
   ];
   return (
-    <section id="security" className="scroll-mt-20 bg-[#14152a] text-white">
-      <div className={`${wrap} py-20`}>
+    <section id="security" className={`${wrap} scroll-mt-20 py-10`}>
+      <Reveal className="rounded-[32px] bg-[#14152a] px-6 py-14 text-white sm:px-12">
         <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/10">
@@ -304,14 +277,14 @@ function Security() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             {points.map(([t, b]) => (
-              <div key={t} className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+              <div key={t} data-stagger className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
                 <h3 className="font-semibold">{t}</h3>
-                <p className="mt-1.5 text-[15px] text-white/65">{b}</p>
+                <p className="mt-1.5 text-[15px] text-white/70">{b}</p>
               </div>
             ))}
           </div>
         </div>
-      </div>
+      </Reveal>
     </section>
   );
 }

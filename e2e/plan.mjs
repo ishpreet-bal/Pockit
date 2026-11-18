@@ -15,7 +15,8 @@ const api = async (path, { method, body } = {}) => {
   const res = await fetch(`${base}${path}`, { method: method ?? (body ? 'POST' : 'GET'), headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, ...(await res.json().catch(() => ({}))) };
 };
-const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+// Dates in the account's time zone (Toronto), so the suite passes at any hour.
+const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
 
 token = (await api('/api/mobile/auth/sign-up', { body: { firstName: 'Plan', email: `plan-${Date.now()}@example.com`, password: 'correcthorse1' } })).token;
 await api('/api/onboarding', { body: { accounts: [{ name: 'Chequing', type: 'chequing', balance: '3000' }] } });

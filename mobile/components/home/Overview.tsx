@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Bar, Card, formatMoney, friendlyDate, Shortcuts, useAccent } from '@/components/ui';
+import { Bar, Card, formatMoney, friendlyDate, Shortcuts, useAccent, useWide } from '@/components/ui';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { Icon } from '@/components/Icon';
 import { TourTarget } from '@/lib/tour';
@@ -36,10 +36,10 @@ export function Overview({ d, onSeeActivity }: { d: Summary; onSeeActivity: () =
   const { me } = useSession();
   const guest = Boolean(me?.guest);
   const tool = useToolTint();
-  return (
-    <View style={{ gap: space.lg }}>
+  const wide = useWide();
+  const left = (
+    <>
       <TourTarget id="hero"><AllowanceCard d={d} /></TourTarget>
-
       <TourTarget id="shortcuts">
         <Shortcuts items={[
           { icon: 'plus', label: 'Add', color: tool('add'), onPress: () => router.push('/add') },
@@ -48,15 +48,32 @@ export function Overview({ d, onSeeActivity }: { d: Summary; onSeeActivity: () =
           { icon: 'car', label: 'Trip', color: tool('trip'), onPress: () => router.push('/trip') },
         ]} />
       </TourTarget>
-
       {!guest && !PREVIEW ? <Checklist d={d} /> : !d.home.nextIncome && !PREVIEW ? <PlanPrompt /> : null}
       <FocusCards d={d} />
       {d.bank?.available && !d.bank.connected && !PREVIEW && !guest ? <ConnectBankCard /> : !d.hasBalance && !PREVIEW ? <BalanceCard /> : null}
-
       <Animated.View entering={FadeInDown.delay(80).duration(380)}><ThisMonth d={d} /></Animated.View>
+    </>
+  );
+  const right = (
+    <>
       <Animated.View entering={FadeInDown.delay(160).duration(380)}><TourTarget id="upcoming"><ComingUp d={d} /></TourTarget></Animated.View>
       <Animated.View entering={FadeInDown.delay(240).duration(380)}><Recent d={d} onSeeAll={onSeeActivity} /></Animated.View>
       <Animated.View entering={FadeInDown.delay(320).duration(380)}><Insights d={d} /></Animated.View>
+    </>
+  );
+  // A wide screen gets two columns: the number and this month on the left, what's coming and recent on the right.
+  if (wide) {
+    return (
+      <View style={{ flexDirection: 'row', gap: space.xl, alignItems: 'flex-start' }}>
+        <View style={{ flex: 1.15, gap: space.lg, minWidth: 0 }}>{left}</View>
+        <View style={{ flex: 1, gap: space.lg, minWidth: 0 }}>{right}</View>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: space.lg }}>
+      {left}
+      {right}
     </View>
   );
 }

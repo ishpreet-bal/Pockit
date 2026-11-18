@@ -56,6 +56,16 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self)' },
         ],
       },
+      {
+        // The app's code and fonts have a content hash in their names, so a new
+        // release gets new names: safe to keep forever, and repeat visits skip the download.
+        source: '/app/_expo/static/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/app/assets/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
     ];
   },
   async rewrites() {

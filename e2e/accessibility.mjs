@@ -15,25 +15,25 @@ const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.mess
 const ok=(n,c)=>{ console.log((c?'  ✓ ':'  ✗ ')+n); if(!c) fails++; };
 await p.goto(B+'/app/me'); await p.waitForTimeout(5000); 
 await p.goto(B+'/app/settings?section=accessibility'); await p.waitForTimeout(4000);
-const before = await p.getByText('Available to spend').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
+const before = await p.getByText('Available to spend').first().evaluate(e=>Number(getComputedStyle(e).fontSize.replace('px', '')));
 await p.getByText('Largest',{exact:true}).click(); await p.waitForTimeout(500);
-const after = await p.getByText('Available to spend').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
+const after = await p.getByText('Available to spend').first().evaluate(e=>Number(getComputedStyle(e).fontSize.replace('px', '')));
 ok(`text size applies at once (${before}px → ${after}px)`, after > before*1.25);
 await p.getByRole('switch',{name:'High contrast'}).click(); await p.waitForTimeout(400);
 await p.getByText('Off',{exact:true}).click(); await p.waitForTimeout(400);
 
 await p.goto(B+'/app/'); await p.waitForTimeout(5000);
-const home = await p.getByText('Available to spend').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
+const home = await p.getByText('Available to spend').first().evaluate(e=>Number(getComputedStyle(e).fontSize.replace('px', '')));
 ok(`the size is remembered and used on Home (${home}px)`, home >= after-1);
 ok('no horizontal scrolling at extra large', await p.evaluate(()=>document.documentElement.scrollWidth<=375));
 
 await p.goto(B+'/app/settings?section=security'); await p.waitForTimeout(4000);
 await p.getByLabel('Current password').fill('wrongpassword1'); await p.getByLabel('New password').fill('anothergood1');
-await p.getByText('Change password',{exact:true}).last().click(); await p.waitForTimeout(1500);
-ok('a wrong current password is refused, clearly', await p.getByText('That isn’t your current password.').count()>0);
+await p.getByText('Change password',{exact:true}).last().click();
+ok('a wrong current password is refused, clearly', await p.getByText('That isn’t your current password.').first().waitFor({ timeout: 10000 }).then(() => true, () => false));
 await p.getByLabel('Current password').fill('correcthorse1');
-await p.getByText('Change password',{exact:true}).last().click(); await p.waitForTimeout(1500);
-ok('the password can be changed', await p.getByText(/Password changed/).count()>0);
+await p.getByText('Change password',{exact:true}).last().click();
+ok('the password can be changed', await p.getByText(/Password changed/).first().waitFor({ timeout: 10000 }).then(() => true, () => false));
 const login = await ctx.request.post(B+'/api/mobile/auth/sign-in',{data:{email:(await (await ctx.request.get(B+'/api/mobile/me',{headers:h})).json()).email,password:'anothergood1'}});
 ok('and the new one signs in', login.status()===200);
 ok('no browser errors', errs.length===0); await b.close(); console.log(fails ? fails+' failed.' : 'Settings and accessibility: all checks passed.'); process.exit(fails ? 1 : 0);

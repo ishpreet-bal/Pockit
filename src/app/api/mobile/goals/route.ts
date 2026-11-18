@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { todayIn } from '@/lib/finance/period';
 import { isRealDate } from '@/lib/http/ids';
 import { z } from 'zod';
 import { requireAuthApi } from '@/lib/auth/api';
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
     }).returning({ id: goals.id });
     // What's already saved shows in the history as a starting balance, not as this month's saving.
     if (input.saved) {
-      await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: made[0]!.id, occurredOn: new Date().toISOString().slice(0, 10), amountMinor: toMinor(input.saved), source: 'opening', note: 'Already saved' });
+      await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: made[0]!.id, occurredOn: todayIn(ctx.user.timezone), amountMinor: toMinor(input.saved), source: 'opening', note: 'Already saved' });
     }
     return made;
   });

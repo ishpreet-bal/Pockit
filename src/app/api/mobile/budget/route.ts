@@ -16,12 +16,12 @@ export const dynamic = 'force-dynamic';
  * Read from the same overview the website uses, so "spent" here matches Spending.
  */
 /** The pay schedule a "resets on payday" budget follows: the first active income. */
-async function paySchedule(repo: WorkspaceRepo) {
+async function paySchedule(repo: WorkspaceRepo, timezone: string) {
   const pay = (await repo.listManualSchedules()).find((m) => m.direction === 'inflow' && m.isActive && m.cadence !== 'custom' && m.cadence !== 'quarterly' && m.cadence !== 'annual');
   if (!pay) return null;
   const period = pay.cadence === 'weekly' ? 'weekly' : pay.cadence === 'biweekly' ? 'biweekly' : pay.cadence === 'semimonthly' ? 'semimonthly' : 'monthly';
   // Anchor on the most recent payday, so the current period has already begun.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIn(timezone);
   let start = new Date(`${pay.startDate}T12:00:00Z`);
   const step = (d: Date, dir: 1 | -1) => period === 'monthly' ? new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + dir, d.getUTCDate(), 12))
     : new Date(d.getTime() + dir * (period === 'weekly' ? 7 : period === 'biweekly' ? 14 : 15) * 86_400_000);
@@ -33,7 +33,7 @@ export async function GET() {
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
-  const [d, active, pay] = await Promise.all([buildOverview(repo, ctx.user.timezone, ctx.user.locale), repo.getActiveBudget(), paySchedule(repo)]);
+  const [d, active, pay] = await Promise.all([buildOverview(repo, ctx.user.timezone, ctx.user.locale), repo.getActiveBudget(), paySchedule(repo, ctx.user.timezone)]);
   const status = d.budgetStatus;
   const lines = new Map((status?.lines ?? []).filter((l) => l.categoryId).map((l) => [l.categoryId!, l]));
   const calendar = !active || (active.budget.period === 'monthly' && active.budget.periodStart.slice(8, 10) === '01');
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
   const lines = parsed.data.lines.filter((l) => l.amount > 0);
   const today = todayIn(ctx.user.timezone);
   const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
-  const pay = parsed.data.resetsOn === 'payday' ? await paySchedule(repo) : null;
+  const pay = parsed.data.resetsOn === 'payday' ? await paySchedule(repo, ctx.user.timezone) : null;
   if (parsed.data.resetsOn === 'payday' && !pay) return NextResponse.json({ error: 'Add your pay under Bills first, so Pockit knows when payday is.' }, { status: 400 });
 
   await withUser(ctx.user.id, async (tx) => {

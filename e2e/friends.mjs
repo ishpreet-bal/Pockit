@@ -15,7 +15,8 @@ async function api(path, { method, body } = {}) {
 }
 const step = (s) => console.log(`\n▸ ${s}`);
 const ok = (s) => console.log(`  ✓ ${s}`);
-const today = new Date().toISOString().slice(0, 10);
+// The account's own day (Toronto), not UTC's: after 7pm Eastern they differ.
+const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
 const spent = async () => (await api('/api/mobile/summary')).spending.spentMinor;
 
 step('A new person with an everyday account');

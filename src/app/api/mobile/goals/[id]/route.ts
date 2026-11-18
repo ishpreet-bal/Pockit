@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { todayIn } from '@/lib/finance/period';
 import { isRealDate, isUuid } from '@/lib/http/ids';
 import { z } from 'zod';
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -24,7 +25,6 @@ const patchSchema = z.object({
 });
 
 const toMinor = (n: number) => BigInt(Math.round(n * 100));
-const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Change a goal: add money to it, or edit its name, amount or date.
@@ -49,7 +49,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     if (input.add !== undefined) {
       const amount = toMinor(input.add);
-      await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: id, occurredOn: today(), amountMinor: amount, source: input.alreadyHad ? 'opening' : 'manual' });
+      await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: id, occurredOn: todayIn(ctx.user.timezone), amountMinor: amount, source: input.alreadyHad ? 'opening' : 'manual' });
       await tx.update(goals).set({ currentMinor: sql`greatest(0, ${goals.currentMinor} + ${amount})`, updatedAt: new Date() }).where(where);
     }
     if (input.monthly !== undefined || input.paused !== undefined) {

@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, desc, eq, gte, isNull, sql as dsql } from 'drizzle-orm';
 import { withUser } from '@/lib/db/client';
+import { todayIn } from '@/lib/finance/period';
 import { accounts, categories, iouDebts, transactions } from '@/lib/db/schema';
 import { absMinor, minorFromDb } from '@/lib/money';
 import { listShares } from './cost-shares';
@@ -16,7 +17,8 @@ import { perPerson, personKey } from '@/lib/finance/friends';
  *    from your bank is linked so it is not counted a second time.
  */
 
-type Scope = { userId: string; workspaceId: string };
+// timezone: the person's own, so "today" is their day rather than UTC's.
+type Scope = { userId: string; workspaceId: string; timezone?: string };
 const n = (v: unknown) => minorFromDb(v as string);
 
 export interface FriendItem {
@@ -76,7 +78,7 @@ export async function addIou(scope: Scope, input: { person: string; description:
   if (!person || person.length > 80) return { ok: false, error: 'Who do you owe?', status: 400 };
   if (!description || description.length > 200) return { ok: false, error: 'What was it for?', status: 400 };
   if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) return { ok: false, error: 'Enter your part.', status: 400 };
-  const date = input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : new Date().toISOString().slice(0, 10);
+  const date = input.date && /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : todayIn(scope.timezone ?? 'UTC');
 
   return withUser(scope.userId, async (tx) => {
     // Your everyday account: the money leaves from there when you pay them back.

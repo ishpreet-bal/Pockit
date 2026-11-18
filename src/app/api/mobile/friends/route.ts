@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   if ('response' in ctx) return ctx.response;
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Check the details.' }, { status: 400 });
-  const r = await addIou({ userId: ctx.user.id, workspaceId: ctx.workspace.id }, { ...parsed.data, amountMinor: Math.round(parsed.data.amount * 100) });
+  const r = await addIou({ userId: ctx.user.id, workspaceId: ctx.workspace.id, timezone: ctx.user.timezone }, { ...parsed.data, amountMinor: Math.round(parsed.data.amount * 100) });
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
   return NextResponse.json({ ok: true, id: r.id }, { status: 201 });
 }

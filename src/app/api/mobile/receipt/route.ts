@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { todayIn } from '@/lib/finance/period';
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import OpenAI from 'openai';
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'That photo couldn’t be read. Try a clearer one.' }, { status: 400 });
   const { image, mediaType, categories } = parsed.data;
-  const prompt = `Read this receipt. Categories to choose from: ${categories.join(', ') || 'none given'}. Today is ${new Date().toISOString().slice(0, 10)}.`;
+  const prompt = `Read this receipt. Categories to choose from: ${categories.join(', ') || 'none given'}. Today is ${todayIn(ctx.user.timezone)}.`;
 
   try {
     const r = provider === 'openai'

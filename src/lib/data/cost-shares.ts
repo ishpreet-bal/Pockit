@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, desc, eq, gte, inArray, isNull, sql as dsql } from 'drizzle-orm';
 import { withUser } from '@/lib/db/client';
+import { todayIn } from '@/lib/finance/period';
 import { costRepayments, costShares, transactions } from '@/lib/db/schema';
 import { minorFromDb, absMinor } from '@/lib/money';
 import { describeShare, owedMinor, shareAmounts, type CostShareChoice, type CostShareKind } from '@/lib/finance/cost-share';
@@ -11,7 +12,8 @@ import { describeShare, owedMinor, shareAmounts, type CostShareChoice, type Cost
  * WorkspaceRepo, so spending totals never depend on this module.
  */
 
-type Scope = { userId: string; workspaceId: string };
+// timezone: the person's own, so "today" is their day rather than UTC's.
+type Scope = { userId: string; workspaceId: string; timezone?: string };
 const n = (v: unknown) => minorFromDb(v as string);
 
 export interface ShareView {
@@ -162,7 +164,7 @@ export async function recordPayback(scope: Scope, shareId: string, input: { amou
   if (!before) return { ok: false, error: 'That split could not be found.', status: 404 };
   if (!before.expectBack) return { ok: false, error: 'This one isn’t marked as coming back.', status: 400 };
 
-  let receivedOn = input.receivedOn && /^\d{4}-\d{2}-\d{2}$/.test(input.receivedOn) ? input.receivedOn : new Date().toISOString().slice(0, 10);
+  let receivedOn = input.receivedOn && /^\d{4}-\d{2}-\d{2}$/.test(input.receivedOn) ? input.receivedOn : todayIn(scope.timezone ?? 'UTC');
   let amount = input.amountMinor ?? null;
 
   if (input.transactionId) {

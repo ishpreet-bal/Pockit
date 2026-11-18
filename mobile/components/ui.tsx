@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Press } from './Press';
@@ -28,6 +28,12 @@ export function useAccent() {
  * A page. A big friendly title across the top with an optional line under it,
  * content below, clear of the notch and the tab bar.
  */
+/** Desktop and tablet: wide enough for a sidebar and two columns. */
+export const WIDE = 1024;
+export function useWide() { return useWindowDimensions().width >= WIDE; }
+/** Content never stretches edge to edge on a big screen: one readable column, centred. */
+const MAX_CONTENT = 1080;
+
 export function Screen({
   section, eyebrow, title, right, children, onRefresh, refreshing = false, back, small = false, floating,
 }: { floating?: ReactNode; section: Section; eyebrow?: string; title: string; right?: ReactNode; children: ReactNode; onRefresh?: () => void; refreshing?: boolean; back?: boolean;
@@ -41,12 +47,16 @@ export function Screen({
     scrollBy: (dy) => ref.current?.scrollTo({ y: Math.max(0, offset.current + dy), animated: true }),
   }), []);
   const [scrolled, setScrolled] = useState(false);
+  const { width } = useWindowDimensions();
+  // On a wide window the column is centred, with the same edges for header and content.
+  // Tab screens sit beside the sidebar; detail screens (with Back) are a narrower reading column.
+  const gutter = Math.max(space.xl, (width - (width >= WIDE && !back ? 232 : 0) - (back ? 760 : MAX_CONTENT)) / 2);
   return (
     <SectionContext.Provider value={section}>
      <ScrollContext.Provider value={scroll}>
       <View style={{ flex: 1, backgroundColor: c.bg }}>
         {/* The header stays put while the page scrolls under it: back and actions are always one tap away. */}
-        <View style={[s.titleRow, { paddingTop: insets.top + space.md, paddingHorizontal: space.xl, paddingBottom: space.md, marginBottom: 0, backgroundColor: c.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: scrolled ? c.border : 'transparent', zIndex: 2 }]}>
+        <View style={[s.titleRow, { paddingTop: insets.top + space.md, paddingHorizontal: gutter, paddingBottom: space.md, marginBottom: 0, backgroundColor: c.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: scrolled ? c.border : 'transparent', zIndex: 2 }]}>
           {back ? (
             <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back"
               style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginRight: space.md, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
@@ -64,7 +74,7 @@ export function Screen({
           onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; const past = offset.current > 4; if (past !== scrolled) setScrolled(past); }}
           scrollEventThrottle={32}
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingTop: space.sm, paddingBottom: 120, paddingHorizontal: space.xl }}
+          contentContainerStyle={{ paddingTop: space.sm, paddingBottom: width >= WIDE ? 48 : 120, paddingHorizontal: gutter }}
           contentInsetAdjustmentBehavior="never"
           refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.section[section].accent} /> : undefined}
         >

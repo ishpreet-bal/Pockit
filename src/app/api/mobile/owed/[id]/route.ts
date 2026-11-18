@@ -23,7 +23,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const parsed = body.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: 'Check the amount and try again.' }, { status: 400 });
   const { amount, ...rest } = parsed.data;
-  const result = await recordPayback({ userId: ctx.user.id, workspaceId: ctx.workspace.id }, id, {
+  const result = await recordPayback({ userId: ctx.user.id, workspaceId: ctx.workspace.id, timezone: ctx.user.timezone }, id, {
     ...rest,
     amountMinor: amount === null || amount === undefined ? null : Math.round(amount * 100),
   });
