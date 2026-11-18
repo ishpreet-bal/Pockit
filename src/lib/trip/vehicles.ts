@@ -73,12 +73,47 @@ export async function models(year: number, make: string): Promise<string[]> {
   return uniq(items(await epa<Menu>(`/menu/model?year=${year}&make=${encodeURIComponent(make)}`)).map((i) => i.text));
 }
 
+/**
+ * The versions of a model, each listed once. The EPA data often has the same
+ * label more than once: sometimes the very same car under two IDs (shown once),
+ * sometimes different cars it doesn't name apart, like a regular and a turbo
+ * engine (each keeps its own line, labelled with its rated fuel use so the
+ * difference is visible).
+ */
 export async function versions(year: number, make: string, model: string): Promise<{ id: number; detail: string }[]> {
   if (year <= BUNDLED_TO) {
-    return ROWS.filter((r) => r[1] === year && r[2] === make && r[3] === model).map((r) => ({ id: r[0], detail: r[4] }));
+    return distinctVersions(ROWS.filter((r) => r[1] === year && r[2] === make && r[3] === model).map(fromRow));
   }
-  return items(await epa<Menu>(`/menu/options?year=${year}&make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}`))
+  const menu = items(await epa<Menu>(`/menu/options?year=${year}&make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}`))
     .map((i) => ({ id: Number(i.value), detail: i.text }));
+  const count = new Map<string, number>();
+  return menu.map((v) => {
+    const n = (count.get(v.detail) ?? 0) + 1;
+    count.set(v.detail, n);
+    const total = menu.filter((m) => m.detail === v.detail).length;
+    return total > 1 ? { id: v.id, detail: `${v.detail} (version ${n} of ${total})` } : v;
+  });
+}
+
+/** One line per real version: exact repeats folded together, look-alikes told apart by fuel use. */
+export function distinctVersions(cars: Vehicle[]): { id: number; detail: string }[] {
+  const unit = (v: Vehicle) => (v.electric ? 'kWh' : 'L');
+  const figures = (v: Vehicle) => `${v.city.toFixed(1)}|${v.highway.toFixed(1)}|${v.fuel}`;
+  const out: { id: number; detail: string }[] = [];
+  const groups = new Map<string, Vehicle[]>();
+  for (const v of cars) groups.set(v.detail, [...(groups.get(v.detail) ?? []), v]);
+  for (const [detail, group] of groups) {
+    // Keep the first ID of exact repeats, so a car someone already chose still resolves the same way.
+    const unique: Vehicle[] = [];
+    for (const v of group) if (!unique.some((u) => figures(u) === figures(v))) unique.push(v);
+    if (unique.length === 1) { out.push({ id: unique[0]!.id, detail }); continue; }
+    const cityAlone = new Set(unique.map((v) => v.city.toFixed(1))).size === unique.length;
+    for (const v of unique.sort((x, y) => x.city - y.city)) {
+      const use = cityAlone ? `${v.city.toFixed(1)} ${unit(v)}/100 km city` : `${v.city.toFixed(1)} city, ${v.highway.toFixed(1)} highway ${unit(v)}/100 km`;
+      out.push({ id: v.id, detail: `${detail} · ${use}${v.fuel === 'premium' ? ' · premium' : ''}` });
+    }
+  }
+  return out;
 }
 
 interface EpaVehicle {

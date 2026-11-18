@@ -48,18 +48,59 @@ export async function searchPlaces(q: string, near?: { lat: number; lon: number 
       city: part(p.addressComponents, 'locality')?.longText ?? null,
     }));
   }
+  // Free OpenStreetMap search: Photon first; if it's down, busy or finds nothing,
+  // Nominatim (the OpenStreetMap Foundation's own geocoder) gets a turn.
+  let photonError: unknown = null;
+  try {
+    const found = await photon(q, near);
+    if (found.length) return found;
+  } catch (e) { photonError = e; }
+  try {
+    return await nominatim(q);
+  } catch (e) {
+    throw photonError ?? e;
+  }
+}
+
+/** Photon search. "Near me" is a gentle nudge (bias scale 0.1), so a city across the border still comes first when you type its name. */
+export async function photon(q: string, near?: { lat: number; lon: number }): Promise<Place[]> {
   const url = new URL('https://photon.komoot.io/api/');
-  url.searchParams.set('q', q); url.searchParams.set('limit', '6');
-  if (near) { url.searchParams.set('lat', String(near.lat)); url.searchParams.set('lon', String(near.lon)); }
-  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(10_000) });
+  url.searchParams.set('q', q); url.searchParams.set('limit', '6'); url.searchParams.set('lang', 'en');
+  if (near) { url.searchParams.set('lat', String(near.lat)); url.searchParams.set('lon', String(near.lon)); url.searchParams.set('location_bias_scale', '0.1'); }
+  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(8_000) });
   if (!res.ok) throw new Error(`photon ${res.status}`);
-  const j = (await res.json()) as { features: { geometry: { coordinates: [number, number] }; properties: Record<string, string | undefined> }[] };
-  return j.features.map((f) => {
+  return fromPhoton((await res.json()) as PhotonResponse, q);
+}
+
+export interface PhotonResponse { features?: { geometry: { coordinates: [number, number] }; properties: Record<string, string | undefined> }[] }
+export function fromPhoton(j: PhotonResponse, q: string): Place[] {
+  return (j.features ?? []).map((f) => {
     const p = f.properties;
     const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || q;
     const address = [p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.street, p.city, p.state, p.country].filter((x) => x && x !== name).join(', ');
     return { name, address, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], country: p.countrycode?.toUpperCase() ?? null, region: p.state ?? null, city: p.city ?? (p.type === 'city' ? p.name : null) ?? null };
   });
+}
+
+/** Nominatim search (OpenStreetMap). Used sparingly, as its usage policy asks. */
+export async function nominatim(q: string): Promise<Place[]> {
+  const url = new URL('https://nominatim.openstreetmap.org/search');
+  url.searchParams.set('q', q); url.searchParams.set('format', 'jsonv2'); url.searchParams.set('limit', '6'); url.searchParams.set('addressdetails', '1');
+  const res = await fetch(url, { headers: { ...UA, 'accept-language': 'en' }, signal: AbortSignal.timeout(8_000) });
+  if (!res.ok) throw new Error(`nominatim ${res.status}`);
+  return fromNominatim((await res.json()) as NominatimResult[]);
+}
+
+export interface NominatimResult { lat: string; lon: string; name?: string; display_name: string; address?: Record<string, string | undefined> }
+export function fromNominatim(rows: NominatimResult[]): Place[] {
+  return rows.map((r) => {
+    const a = r.address ?? {};
+    const street = a.house_number && a.road ? `${a.house_number} ${a.road}` : a.road;
+    const city = a.city ?? a.town ?? a.village ?? null;
+    const name = r.name || street || city || r.display_name.split(',')[0]!;
+    const address = [street, city, a.state, a.country].filter((x) => x && x !== name).join(', ');
+    return { name, address, lat: Number(r.lat), lon: Number(r.lon), country: a.country_code?.toUpperCase() ?? null, region: a.state ?? null, city };
+  }).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
 }
 
 export async function reverse(lat: number, lon: number): Promise<Place> {
@@ -94,7 +135,12 @@ export async function drivingRoute(from: { lat: number; lon: number }, to: { lat
     });
     if (!res.ok) throw new Error(`routes ${res.status}`);
     const j = (await res.json()) as GoogleRoutes;
-    return fromGoogle(j, avoid);
+    if (j.routes?.length) return fromGoogle(j, avoid);
+    if (avoid.tolls || avoid.highways) {
+      const plain = await drivingRoute(from, to, {});
+      return { ...plain, note: unmet(avoid, plain) };
+    }
+    throw new RouteError('none', 'no route');
   }
   // OpenStreetMap: the car profile can leave out toll roads or motorways (one at a time on the public server).
   const base = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=simplified&geometries=polyline&steps=true`;
@@ -102,18 +148,37 @@ export async function drivingRoute(from: { lat: number; lon: number }, to: { lat
   const tries = wanted.length === 2 ? [wanted, ['motorway'], ['toll']] : [wanted];
   let note: string | null = null;
   for (const [i, ex] of tries.entries()) {
-    const res = await fetch(ex.length ? `${base}&exclude=${ex.join(',')}` : base, { headers: UA, signal: AbortSignal.timeout(10_000), next: { revalidate: 3600 } });
+    const res = await fetch(ex.length ? `${base}&exclude=${ex.join(',')}` : base, { headers: UA, signal: AbortSignal.timeout(10_000), next: { revalidate: 3600 } })
+      .catch((e) => { throw new RouteError('unavailable', String(e)); });
     const j = (await res.json().catch(() => null)) as OsrmResponse | null;
     if (res.ok && j?.code === 'Ok' && j.routes?.[0]) {
       if (i > 0) note = `This map service can’t leave out tolls and highways together, so this route only avoids ${ex[0] === 'toll' ? 'tolls' : 'highways'}.`;
       return { ...fromOsrm(j), note };
     }
     if (i === tries.length - 1) {
-      if (ex.length && j?.code === 'NoRoute') throw new Error('no route avoiding');
-      throw new Error(`osrm ${res.status} ${j?.code ?? ''}`);
+      // The road network can't meet the preference (or this server won't take it):
+      // show the best route there is and say so, rather than "no route".
+      if (ex.length) {
+        const plain = await drivingRoute(from, to, {});
+        return { ...plain, note: unmet(avoid, plain) };
+      }
+      if (j?.code === 'NoRoute') throw new RouteError('none', 'no route');
+      throw new RouteError('unavailable', `osrm ${res.status} ${j?.code ?? ''}`);
     }
   }
-  throw new Error('no route');
+  throw new RouteError('none', 'no route');
+}
+
+/** Why a route couldn't be shown: no road connects the places, or the map service didn't answer. */
+export class RouteError extends Error {
+  constructor(public kind: 'none' | 'unavailable', message: string) { super(message); }
+}
+
+/** The note shown when an avoid option couldn't be honoured. */
+export function unmet(avoid: Avoid, route: Pick<Route, 'tolls' | 'highways'>): string {
+  const wanted = [avoid.tolls ? 'tolls' : null, avoid.highways ? 'highways' : null].filter(Boolean).join(' and ');
+  const uses = [avoid.tolls && route.tolls !== false ? 'toll roads' : null, avoid.highways && route.highways !== false ? 'highways' : null].filter(Boolean).join(' and ');
+  return `There’s no route that avoids ${wanted} between these places, so this is the best one${uses ? `, and it uses ${uses}` : ''}.`;
 }
 
 /* ---------- response shapes, and turning them into a Route (exported for tests) ---------- */

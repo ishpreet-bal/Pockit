@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuthApi } from '@/lib/auth/api';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
-import { drivingRoute } from '@/lib/trip/routing';
+import { drivingRoute, RouteError } from '@/lib/trip/routing';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const avoid = { tolls: p.get('tolls') === 'avoid', highways: p.get('highways') === 'avoid' };
     return NextResponse.json({ route: await drivingRoute(from, to, avoid) });
   } catch (e) {
-    if (e instanceof Error && e.message === 'no route avoiding') return NextResponse.json({ error: 'There’s no way to drive there without those roads. Turn an option off to see a route.' }, { status: 404 });
-    return NextResponse.json({ error: 'Couldn’t find a driving route between those places.' }, { status: 502 });
+    if (e instanceof RouteError && e.kind === 'none') return NextResponse.json({ error: 'There’s no road route between these places. Check that both are reachable by car.' }, { status: 404 });
+    return NextResponse.json({ error: 'The map service didn’t answer just now. Try again in a moment.' }, { status: 502 });
   }
 }

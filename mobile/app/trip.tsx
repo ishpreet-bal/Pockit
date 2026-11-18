@@ -50,6 +50,8 @@ export default function Trip() {
   const [saved, setSaved] = useState<string | null>(null);
   const [budget, setBudget] = useState<{ planMinor: number; spentMinor: number } | null>(null);
   const [avoid, setAvoid] = useState<Avoid>({ tolls: false, highways: false });
+  const [home, setHome] = useState<Place | null>(null);
+  const saveHome = (p: Place | null) => { setHome(p); void saveSettings({ home: p }); };
   // Where the price comes from: the start of the trip, or a city they type.
   const [priceCity, setPriceCity] = useState('');
   const [priceCityApplied, setPriceCityApplied] = useState('');
@@ -59,7 +61,7 @@ export default function Trip() {
 
   // The car is chosen on its own screen; pick it up whenever we come back.
   useFocusEffect(useCallback(() => {
-    void loadSettings().then((s) => { setVehicle(s.vehicle); setOwn(s.own); setPrice(s.priceCurrency === currency || (!s.priceCurrency && currency === 'CAD') ? s.price : ''); setTank(s.tank); });
+    void loadSettings().then((s) => { setHome(s.home ?? null); setVehicle(s.vehicle); setOwn(s.own); setPrice(s.priceCurrency === currency || (!s.priceCurrency && currency === 'CAD') ? s.price : ''); setTank(s.tank); });
   }, [currency]));
 
   useEffect(() => {
@@ -180,10 +182,10 @@ export default function Trip() {
 
       <SectionHeader title={mode === 'Commute' ? 'Your commute' : 'Where to?'} />
       <View style={{ gap: space.sm }}>
-        <PlaceField label={mode === 'Commute' ? 'Home' : 'From'} value={from} onChange={setFrom} near={to} offerHere />
-        <PlaceField label={mode === 'Commute' ? 'Work' : 'To'} value={to} onChange={setTo} near={from} />
+        <PlaceField label={mode === 'Commute' ? 'Home' : 'From'} value={from} onChange={setFrom} near={to} offerHere home={home} onSaveHome={saveHome} />
+        <PlaceField label={mode === 'Commute' ? 'Work' : 'To'} value={to} onChange={setTo} near={from} home={home} onSaveHome={saveHome} />
       </View>
-      {from && to ? <View style={{ marginTop: space.md }}><TripMap from={from} to={to} route={route} color={a.accent} /></View> : null}
+      {from || to ? <View style={{ marginTop: space.md }}><TripMap from={from} to={to} route={route} color={a.accent} /></View> : null}
       {from && to ? (
         <View style={{ marginTop: space.md }}>
           <ChipRow>
@@ -192,11 +194,13 @@ export default function Trip() {
           </ChipRow>
           {route && !routing ? (
             <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>
-              {Math.round(route.distanceKm).toLocaleString()} km · {hours(route.durationMin)}
+              {Math.round(route.distanceKm).toLocaleString()} km · about {hours(route.durationMin)} driving
               {route.tolls === true ? (route.tollCost ? ` · about ${money(Math.round(route.tollCost.amount * 100), { currency: route.tollCost.currency })} in tolls` : ' · uses toll roads') : route.tolls === false ? ' · no tolls' : ''}
               {route.highways === false ? ' · no highways' : ''}
-              {route.note ? `\n${route.note}` : ''}
             </Text>
+          ) : null}
+          {route?.note && !routing ? (
+            <Text style={[type.footnote, { color: c.warning, marginTop: 6, lineHeight: 18 }]}>{route.note}</Text>
           ) : null}
         </View>
       ) : null}
@@ -265,7 +269,7 @@ export default function Trip() {
         {!electric ? (
           <NumberRow label="Tank size" suffix="L" value={tank} placeholder={String(typicalTank(vehicle?.vehicleClass))} onChange={(v) => { setTank(v); remember({ tank: v }); }} />
         ) : null}
-        <NumberRow label="Your real use (optional)" hint="From your dashboard — the most accurate figure" suffix={`${unit}/100 km`} value={own}
+        <NumberRow label="Your car’s real use" hint="Optional. The figure on your dashboard is the most accurate." suffix={`${unit}/100 km`} value={own}
           placeholder={vehicle ? ((vehicle.city + vehicle.highway) / 2).toFixed(1) : '—'} onChange={(v) => { setOwn(v); remember({ own: v }); }} last />
       </Card>
       <FormError message={inputError} />
@@ -364,11 +368,9 @@ function Stat({ label, value }: { label: string; value: string }) {
 function NumberRow({ label, hint, prefix, suffix, value, placeholder, onChange, last }: { label: string; hint?: string; prefix?: string; suffix: string; value: string; placeholder: string; onChange: (v: string) => void; last?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.border }}>
-      <View style={{ flex: 1 }}>
-        <Text style={[type.body, { color: c.text }]}>{label}</Text>
-        {hint ? <Text style={[type.footnote, { color: c.textMuted }]}>{hint}</Text> : null}
-      </View>
+    <View style={{ paddingVertical: 10, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.border }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      <Text style={[type.body, { color: c.text, flex: 1, minWidth: 0 }]}>{label}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', width: 150, height: 42, borderRadius: 12, borderWidth: 1, borderColor: c.border, paddingHorizontal: 10, backgroundColor: c.bg }}>
         {prefix ? <Text style={{ fontFamily: font.medium, color: c.textMuted }}>{prefix}</Text> : null}
         <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.textSubtle} keyboardType="decimal-pad"
@@ -376,11 +378,13 @@ function NumberRow({ label, hint, prefix, suffix, value, placeholder, onChange, 
         <Text style={[type.footnote, { color: c.textMuted, marginLeft: 4 }]}>{suffix}</Text>
       </View>
     </View>
+    {hint ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 4 }]}>{hint}</Text> : null}
+    </View>
   );
 }
 
 /** A place box: tap to search; "From" can also use where you are now. */
-function PlaceField({ label, value, onChange, near, offerHere }: { label: string; value: Place | null; onChange: (p: Place | null) => void; near: Place | null; offerHere?: boolean }) {
+function PlaceField({ label, value, onChange, near, offerHere, home, onSaveHome }: { label: string; value: Place | null; onChange: (p: Place | null) => void; near: Place | null; offerHere?: boolean; home: Place | null; onSaveHome: (p: Place | null) => void }) {
   const c = useColors();
   const a = c.section.spending;
   const [editing, setEditing] = useState(false);
@@ -397,7 +401,7 @@ function PlaceField({ label, value, onChange, near, offerHere }: { label: string
     if (!editing || q.trim().length < 2) return;
     setSearching(true);
     const t = setTimeout(() => {
-      searchPlaces(q.trim(), near).then((r) => { if (id === seq.current) { setResults(r); if (!r.length) setNote('No places found. Try a nearby city or a fuller address.'); } }).catch(() => { if (id === seq.current) setNote('Search isn’t working right now. Try again.'); }).finally(() => { if (id === seq.current) setSearching(false); });
+      searchPlaces(q.trim(), near).then((r) => { if (id === seq.current) { setResults(r); if (!r.length) setNote('Nothing found for that. Try a street and city, like “100 Queen St W, Toronto”, or a city name.'); } }).catch((e) => { if (id === seq.current) setNote(e instanceof Error && /Lots of searches/.test(e.message) ? e.message : 'The map search service didn’t answer. Try again in a moment.'); }).finally(() => { if (id === seq.current) setSearching(false); });
     }, 300);
     return () => { clearTimeout(t); seq.current++; };
   }, [q, editing, near?.lat, near?.lon]);
@@ -424,6 +428,11 @@ function PlaceField({ label, value, onChange, near, offerHere }: { label: string
             <Text style={[type.body, { color: value ? c.text : c.textSubtle }]} numberOfLines={1}>{value?.name ?? 'Search for a place'}</Text>
             {value?.address ? <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{value.address}</Text> : null}
           </View>
+          {offerHere && value && (!home || home.lat !== value.lat || home.lon !== value.lon) && value.name !== 'Current location' ? (
+            <Pressable onPress={() => onSaveHome(value)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Save ${value.name} as home`}>
+              <Text style={[type.label, { color: a.accent }]}>Save as home</Text>
+            </Pressable>
+          ) : value && home && home.lat === value.lat && home.lon === value.lon ? <Icon name="house.fill" size={16} color={a.accent} /> : null}
         </View>
       </Card>
     );
@@ -442,6 +451,18 @@ function PlaceField({ label, value, onChange, near, offerHere }: { label: string
           <Icon name="location" size={18} color={a.accent} />
           <Text style={[type.bodyStrong, { color: a.accent }]}>{busy ? 'Finding you…' : 'Use my current location'}</Text>
         </Pressable>
+      ) : null}
+      {home && !q.trim() ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.lg, borderBottomWidth: 0.5, borderBottomColor: c.border }}>
+          <Pressable style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md }} accessibilityRole="button" accessibilityLabel={`Use your home address, ${home.address || home.name}`} onPress={() => { onChange(home); setEditing(false); }}>
+            <Icon name="house.fill" size={18} color={a.accent} />
+            <View style={{ flex: 1 }}>
+              <Text style={[type.bodyStrong, { color: c.text }]}>Home</Text>
+              <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{home.address || home.name}</Text>
+            </View>
+          </Pressable>
+          <Pressable onPress={() => onSaveHome(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Forget home"><Text style={[type.footnote, { color: c.textMuted }]}>Forget</Text></Pressable>
+        </View>
       ) : null}
       {searching ? <ActivityIndicator accessibilityLabel="Searching places" color={a.accent} style={{ padding: space.md }} /> : null}
       {results.map((p, i) => (

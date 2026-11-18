@@ -34,7 +34,8 @@ async function write(key: string, v: string) {
   try { globalThis.localStorage?.setItem(`pockit.trip.${key}`, v); } catch { /* private browsing uses memory */ }
 }
 
-export interface TripSettings { vehicle: Vehicle | null; own: string; price: string; tank: string; priceCurrency?: string }
+/** Kept on this device only (the phone's secure storage, or this browser): never sent to Pockit's servers. */
+export interface TripSettings { vehicle: Vehicle | null; own: string; price: string; tank: string; priceCurrency?: string; home?: Place | null }
 export async function loadSettings(): Promise<TripSettings> {
   try { const raw = await read(PREVIEW ? 'settings.demo' : 'settings'); if (raw) return { vehicle: null, own: '', price: '', tank: '', ...JSON.parse(raw) }; } catch { /* first time */ }
   return { vehicle: PREVIEW ? DEMO_CAR : null, own: '', price: '', tank: '' };
