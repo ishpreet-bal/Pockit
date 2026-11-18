@@ -9,6 +9,8 @@ import { chromium } from 'playwright';
 
 const B = process.env.APP_URL ?? 'http://localhost:3000';
 let fails = 0;
+// Same place and size, to within half a pixel (sub-pixel rounding isn't movement).
+const same = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 0.5);
 const ok = (m, c, extra = '') => { console.log(`  ${c ? '✓' : '✗'} ${m}${c ? '' : ` — ${extra}`}`); if (!c) fails++; };
 const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
 
@@ -22,13 +24,14 @@ console.log('\n▸ Password Show button, website');
     if (path === '/sign-up') { await p.locator('#firstName').fill('Wren'); await p.getByRole('button', { name: 'Continue' }).click(); }
     const field = p.locator('#password');
     await field.waitFor();
+    await p.waitForTimeout(600); // let the step's entrance (a short slide up) finish before measuring
     const show = p.getByRole('button', { name: 'Show password' });
     ok(`${path}: no Show button on an empty field`, await show.count() === 0);
     const before = await field.boundingBox();
     await field.type('x');
     ok(`${path}: it appears with the first character`, await show.count() === 1);
     const after = await field.boundingBox();
-    ok(`${path}: the field doesn't move or resize`, JSON.stringify(before) === JSON.stringify(after), `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+    ok(`${path}: the field doesn't move or resize`, same(before, after), `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
     await show.click();
     ok(`${path}: it shows the password`, await field.getAttribute('type') === 'text');
     await field.fill('');
@@ -50,7 +53,7 @@ console.log('\n▸ Password Show button, app');
   await show.waitFor({ timeout: 3000 }).catch(() => {});
   ok('sign in: it appears with the first character', await show.count() === 1);
   const after = await field.boundingBox();
-  ok('sign in: the field doesn’t move or resize', JSON.stringify(before) === JSON.stringify(after), `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+  ok('sign in: the field doesn’t move or resize', same(before, after), `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
   await show.click();
   ok('sign in: it shows the password', await field.getAttribute('type') !== 'password');
   await field.fill('');

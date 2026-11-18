@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AddFab, HeaderActions, Loading, PreviewBadge, Screen, SegmentedPill, StaleNote } from '@/components/ui';
 import { GuestBanner, SampleDataBanner } from '@/components/GuestBanner';
 import { Overview } from '@/components/home/Overview';
@@ -40,14 +40,19 @@ export default function Home() {
     if (v) setView(v);
   }, [params.view]);
 
+  // Only while Home is the screen in front. In the browser Home stays mounted
+  // under a screen opened directly (a link to /app/budget), and the tour used to
+  // dim that screen instead, covering its buttons.
+  const [focused, setFocused] = useState(false);
+  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   useEffect(() => {
-    if (tourOffered || !me || !data) return;
+    if (tourOffered || !me || !data || !focused) return;
     if (demo || me.tourDone === false) {
       tourOffered = true;
       const t = setTimeout(() => tour.offer(), 900);
       return () => clearTimeout(t);
     }
-  }, [me, demo, data]);
+  }, [me, demo, data, focused]);
   // A bank connection was started and Pockit reloaded while they were at the bank: finish it.
   useEffect(() => {
     if (!me || me.guest || !pendingBank()) return;
