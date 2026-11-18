@@ -56,14 +56,19 @@ export async function PATCH(request: Request) {
     const rows = await tx.select({
       stage: userProfiles.onboardingStage,
       answers: userProfiles.onboardingAnswers,
-    }).from(userProfiles).where(eq(userProfiles.userId, ctx.user.id)).limit(1);
+    // Locked for the rest of this transaction: two saves in quick succession (setup
+    // fires one per screen, and "Let's go" doesn't wait) used to read the same old
+    // answers, and the second write erased the first one's answer.
+    }).from(userProfiles).where(eq(userProfiles.userId, ctx.user.id)).limit(1).for('update');
 
     const existing = parseAnswers(rows[0]?.answers);
-    const merged = { ...existing, ...(parsed.data.answers ?? {}) };
+    const patch = parsed.data.answers ?? {};
+    const merged = { ...existing, ...patch };
+    const writeAnswers = Object.keys(patch).length > 0;
 
     await tx.update(userProfiles).set({
       ...(parsed.data.stage ? { onboardingStage: parsed.data.stage } : {}),
-      ...(parsed.data.answers ? { onboardingAnswers: merged } : {}),
+      ...(writeAnswers ? { onboardingAnswers: merged } : {}),
       ...(parsed.data.tourCompleted ? { tourCompletedAt: new Date() } : {}),
       // The legacy completion timestamp is kept in step with the stage, so any code
       // still reading it — the app shell's redirect, among others — agrees.

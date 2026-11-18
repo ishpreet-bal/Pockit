@@ -13,16 +13,16 @@ import { useRef } from 'react';
 import { motion, useTransform, type MotionValue } from 'framer-motion';
 import { useProgress } from './scroll';
 
-const ACCOUNTS = 10880;
+const ACCOUNTS = 4750;
 // The four amounts that come off, in two steps of two: what's already spoken for
 // (cards, then bills), and what's set aside (savings, then budgets).
 const STEPS = [
-  { key: 'cards', step: 1, label: 'Card balances', amount: 1868, color: 'var(--hue-coral)' },
-  { key: 'bills', step: 1, label: 'Bills before payday', amount: 1192, color: 'var(--hue-gold)' },
-  { key: 'savings', step: 2, label: 'Savings to set aside', amount: 550, color: 'var(--hue-violet)' },
-  { key: 'budgets', step: 2, label: 'Budgets not spent yet', amount: 1532, color: 'var(--hue-sky)' },
+  { key: 'cards', step: 1, label: 'Card balances', amount: 540, color: 'var(--hue-coral)' },
+  { key: 'bills', step: 1, label: 'Bills before payday', amount: 1420, color: 'var(--hue-gold)' },
+  { key: 'savings', step: 2, label: 'Savings to set aside', amount: 200, color: 'var(--hue-violet)' },
+  { key: 'budgets', step: 2, label: 'Budgets not spent yet', amount: 1240, color: 'var(--hue-sky)' },
 ] as const;
-const AVAILABLE = ACCOUNTS - STEPS.reduce((t, s) => t + s.amount, 0); // 5,738
+const AVAILABLE = ACCOUNTS - STEPS.reduce((t, s) => t + s.amount, 0); // 1,350: an everyday month, not a wealthy one
 const DAYS = 12;
 
 const COPY = [
@@ -170,7 +170,7 @@ const tile = 'rounded-2xl bg-[var(--bg)] px-4 py-3';
 function Accounts() {
   return (
     <div className="grid h-full grid-cols-2 gap-3">
-      {[['Chequing', 3420, 'var(--hue-sky)'], ['Savings', 7460, 'var(--hue-leaf)']].map(([n, v, c]) => (
+      {[['Chequing', 2950, 'var(--hue-sky)'], ['Savings', 1800, 'var(--hue-leaf)']].map(([n, v, c]) => (
         <div key={n as string} className={`${tile} flex flex-col justify-between`}>
           <span className="flex items-center gap-2 text-sm text-[var(--text-muted)]"><span className="h-2 w-2 rounded-full" style={{ background: c as string }} />{n as string}</span>
           <span className="text-2xl font-bold tabular-nums">{money(v as number)}</span>
@@ -188,11 +188,11 @@ function Owed() {
         <span className="absolute right-3.5 top-3.5 h-5 w-8 rounded-md bg-white/25" />
         <span className="absolute bottom-3.5 left-3.5">
           <span className="block text-xs opacity-80">Owing</span>
-          <span className="block text-xl font-bold tabular-nums">{money(1868)}</span>
+          <span className="block text-xl font-bold tabular-nums">{money(540)}</span>
         </span>
       </div>
       <div className="flex flex-col justify-between gap-1.5">
-        {[['Rent', 1050, '6 days'], ['Phone', 95, '9 days'], ['Internet', 47, '11 days']].map(([n, v, d]) => (
+        {[['Rent', 1300, '6 days'], ['Phone', 65, '9 days'], ['Internet', 55, '11 days']].map(([n, v, d]) => (
           <div key={n as string} className={`${tile} flex flex-1 items-center justify-between py-1.5`}>
             <span className="text-sm">{n as string} <span className="text-[var(--text-muted)]">· {d as string}</span></span>
             <span className="text-sm tabular-nums">{money(v as number)}</span>
@@ -207,7 +207,7 @@ function SetAside() {
   return (
     <div className="grid h-full grid-cols-2 gap-3">
       <div className={`${tile} flex flex-col justify-between py-2.5`}>
-        {[['Emergency fund', 300, 0.83], ['Japan trip', 250, 0.26]].map(([n, v, f]) => (
+        {[['Emergency fund', 125, 0.42], ['Summer trip', 75, 0.3]].map(([n, v, f]) => (
           <div key={n as string}>
             <div className="flex items-baseline justify-between gap-2 text-sm"><span className="truncate">{n as string}</span><span className="font-semibold tabular-nums">{money(v as number)}</span></div>
             <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]"><span className="block h-full rounded-full bg-[var(--hue-violet)]" style={{ width: `${(f as number) * 100}%` }} /></span>
@@ -215,7 +215,7 @@ function SetAside() {
         ))}
       </div>
       <div className={`${tile} flex flex-col justify-between py-2.5`}>
-        {[['Groceries', 520], ['Dining out', 260], ['Transport', 190], ['Everything else', 562]].map(([n, v]) => (
+        {[['Groceries', 480], ['Eating out', 180], ['Transit', 140], ['Everything else', 440]].map(([n, v]) => (
           <div key={n as string} className="flex items-baseline justify-between gap-2 text-sm">
             <span className="truncate">{n as string}</span><span className="tabular-nums text-[var(--text-muted)]">{money(v as number)}</span>
           </div>

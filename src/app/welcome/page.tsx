@@ -11,7 +11,7 @@ import { Goals, Insights, More, Spending, Transactions } from './features';
 import { Together } from './together';
 import { Security } from './security';
 import { Closing, Questions } from './closing';
-import { Lines, Rise, Stage } from './scroll';
+import { Lines, Quiet, Rise, Stage } from './scroll';
 import { Ribbons } from './ribbons';
 
 export const metadata: Metadata = {
@@ -43,7 +43,7 @@ export default async function WelcomePage() {
     // without turning this into a scroll box, which would stop sticky working.
     <div className="relative isolate min-h-[100svh] overflow-x-clip">
       {/* Without JavaScript, everything is simply shown. */}
-      <noscript><style>{'.pk-site [style*="opacity"]{opacity:1!important;transform:none!important}'}</style></noscript>
+      <noscript><style>{'.pk-site [style*="opacity"],.pk-site .pk-quiet{opacity:1!important;transform:none!important}'}</style></noscript>
       <Aurora />
       <Nav guest={guest} />
       <main className="pk-site">
@@ -129,7 +129,7 @@ function Hero({ guest }: { guest: boolean }) {
             <Dot hue="coral" /><div><p className="text-xs text-[var(--text-muted)]">Due Friday</p><p className="text-sm font-semibold">Netflix · $20.99</p></div>
           </FloatCard>
           <FloatCard className="left-[-12%] top-[44%]" y={-40} x={-60} delay="-2s">
-            <Ring value={0.83} /><div><p className="text-xs text-[var(--text-muted)]">Emergency fund</p><p className="text-sm font-semibold">$12,400 of $15,000</p></div>
+            <Ring value={0.43} /><div><p className="text-xs text-[var(--text-muted)]">Rainy-day fund</p><p className="text-sm font-semibold">$860 of $2,000</p></div>
           </FloatCard>
           <FloatCard className="bottom-[12%] left-[-2%]" y={-140} x={-20} delay="-4s">
             <Dot hue="leaf" /><div><p className="text-xs text-[var(--text-muted)]">Priya paid you back</p><p className="text-sm font-semibold text-[var(--positive)]">+$45.00</p></div>
@@ -170,11 +170,11 @@ function Check() {
 function HowSection() {
   return (
     <section id="how" className={`${wrap} scroll-mt-16 pb-12 pt-12 lg:pt-16`}>
-      <Stage offset={['start 0.9', 'start 0.4']} className="max-w-3xl">
+      <Quiet><Stage offset={['start 0.9', 'start 0.4']} className="max-w-3xl">
         <Rise at={[0, 0.3]} y={14}><p className={eyebrow}>How it works</p></Rise>
         <Lines lines={['Your balance isn’t', 'what you can spend.']} at={[0.05, 0.55]} className={`mt-3 ${h2}`} />
         <Rise at={[0.35, 0.8]} y={16}><p className="mt-5 max-w-xl text-lg text-[var(--text-muted)]">Pockit starts with what&rsquo;s in your accounts and takes off what&rsquo;s already spoken for. Scroll through it, one step at a time.</p></Rise>
-      </Stage>
+      </Stage></Quiet>
       <div className="mt-10 lg:mt-6"><HowItWorks /></div>
     </section>
   );
@@ -186,7 +186,7 @@ function WorksWithSection() {
   return (
     <section id="works-with" aria-labelledby="works-with-title" className="scroll-mt-16 py-16 lg:py-20">
       <div className={wrap}>
-        <Stage offset={['start 0.9', 'start 0.45']} className="mx-auto max-w-2xl text-center">
+        <Quiet><Stage offset={['start 0.9', 'start 0.45']} className="mx-auto max-w-2xl text-center">
           <Rise at={[0, 0.3]} y={14}><p className={eyebrow}>Works with</p></Rise>
           <Lines lines={['Your bank in.', 'Your subscriptions found.']} at={[0.05, 0.55]} className={`mt-3 ${h2}`} id="works-with-title" />
           <Rise at={[0.35, 0.8]} y={16}>
@@ -194,9 +194,9 @@ function WorksWithSection() {
               Connect read-only through Plaid, which covers banks and credit unions across Canada and the US. Pockit then spots the subscriptions in your transactions, so you see what each one costs you a month.
             </p>
           </Rise>
-        </Stage>
+        </Stage></Quiet>
       </div>
-      <div className="mx-auto mt-10 max-w-[1600px]"><Ribbons /></div>
+      <div className="mt-10"><Ribbons /></div>
       <p className={`${wrap} mt-6 text-center text-xs text-[var(--text-subtle)]`}>
         Names and logos belong to their owners. Pockit isn&rsquo;t affiliated with or endorsed by these companies; subscriptions are recognised from your own transactions.
       </p>
@@ -211,11 +211,11 @@ function AppSection() {
       <div aria-hidden className="absolute inset-0 -z-10" style={{ background: 'linear-gradient(to bottom, transparent, var(--surface) 160px, var(--surface) calc(100% - 160px), transparent)' }} />
       <Glow className="left-1/2 top-1/2 h-[46rem] w-[60rem] -translate-x-1/2 -translate-y-1/2" color="var(--hue-violet)" strength={9} />
       <div className={wrap}>
-        <Stage offset={['start 0.9', 'start 0.45']} className="mx-auto max-w-2xl text-center">
+        <Quiet><Stage offset={['start 0.9', 'start 0.45']} className="mx-auto max-w-2xl text-center">
           <Rise at={[0, 0.3]} y={14}><p className={eyebrow}>The app</p></Rise>
           <Lines lines={['Three tabs.', 'Everything in reach.']} at={[0.05, 0.55]} className={`mt-3 ${h2}`} />
           <Rise at={[0.35, 0.8]} y={16}><p className="mx-auto mt-4 max-w-lg text-lg text-[var(--text-muted)]">Home has your overview, spending and activity. Goals and Together are one tap away. Tap a tab to jump to it.</p></Rise>
-        </Stage>
+        </Stage></Quiet>
         <div className="mt-14"><TabTour /></div>
       </div>
     </section>
@@ -226,17 +226,18 @@ function AppSection() {
 function FeaturesSection() {
   return (
     <section id="features" className={`${wrap} scroll-mt-16 pt-12 lg:pt-16`}>
-      <Stage offset={['start 0.9', 'start 0.4']} className="mx-auto max-w-3xl text-center">
+      <Quiet><Stage offset={['start 0.9', 'start 0.4']} className="mx-auto max-w-3xl text-center">
         <Rise at={[0, 0.3]} y={14}><p className={eyebrow}>Features</p></Rise>
         <Lines lines={['Everything your money needs,', <span key="l2">in <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--hue-violet)] bg-clip-text text-transparent">one app</span>.</span>]} at={[0.05, 0.55]} className={`mt-3 ${h2}`} />
-      </Stage>
+      </Stage></Quiet>
       <div className="mt-6 divide-y divide-[var(--border)]">
-        <Spending />
+        {/* One feature keeps its animation (saving toward a goal); the rest are shown finished. */}
+        <Quiet><Spending /></Quiet>
         <Goals />
-        <Transactions />
-        <Insights />
+        <Quiet><Transactions /></Quiet>
+        <Quiet><Insights /></Quiet>
       </div>
-      <More />
+      <Quiet><More /></Quiet>
     </section>
   );
 }
@@ -257,7 +258,7 @@ function SecuritySection() {
   return (
     <section id="security" className="relative scroll-mt-0 py-44">
       <div aria-hidden className="pk-night absolute inset-0 -z-10" />
-      <div className={wrap}><Security /></div>
+      <Quiet className={wrap}><Security /></Quiet>
     </section>
   );
 }
@@ -273,7 +274,7 @@ function FaqSection() {
   ];
   return (
     <section id="faq" className={`${wrap} scroll-mt-16 py-24 lg:py-28`}>
-      <Questions items={qs} />
+      <Quiet><Questions items={qs} /></Quiet>
     </section>
   );
 }
@@ -281,12 +282,12 @@ function FaqSection() {
 function FinalCall() {
   return (
     <section className={`${wrap} pb-20`}>
-      <Closing actions={
+      <Quiet><Closing actions={
         <>
           <Link href="/sign-up" className="pk-press inline-flex h-12 items-center justify-center rounded-[14px] bg-white px-6 font-semibold text-[#3d3db8] hover:opacity-95">Get started free</Link>
           <Link href="/demo" className="pk-press inline-flex h-12 items-center justify-center rounded-[14px] border border-white/30 px-6 font-semibold text-white hover:bg-white/10">Try the demo</Link>
         </>
-      } />
+      } /></Quiet>
     </section>
   );
 }

@@ -52,8 +52,9 @@ export async function signUp(
   // that only need AN ACCOUNT should not each re-implement stepping through it, and
   // a suite about imports has no business asserting onboarding copy.
   if (skipOnboarding && /onboarding/.test(page.url())) {
-    await page.waitForSelector('button:has-text("Skip for now")', { timeout: 30000 });
-    await page.click('button:has-text("Skip for now")');
+    const skip = page.getByRole('button', { name: /^Skip (setup )?for now$/ }).first();
+    await skip.waitFor({ timeout: 30000 });
+    await skip.click();
     await page.waitForURL(/overview/, { timeout: 40000 });
     // The tour now opens by itself after setup. A suite about imports should not
     // have to know that, so it is dismissed here — with Escape, as a person could.

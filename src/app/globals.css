@@ -392,13 +392,21 @@ details[open] > p { animation: pk-arrive 360ms cubic-bezier(0.16, 1, 0.3, 1) bot
   .pk-lift, .pk-lift:hover, .pk-press:hover, .pk-press:active { transform: none; }
 }
 
-/* Logo ribbons on the website (src/app/welcome/ribbons.tsx). Two copies of each
-   row slide by exactly one copy's width, so the loop never jumps. */
-.pk-ribbon { overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent); }
-.pk-ribbon-track { display: flex; width: max-content; animation: pk-ribbon 60s linear infinite; }
-.pk-ribbon[data-reverse] .pk-ribbon-track { animation-direction: reverse; animation-duration: 54s; }
+/* Logo ribbons on the website (src/app/welcome/ribbons.tsx): one dark band, two
+   rows drifting in opposite directions. Two copies of each row slide by exactly
+   one copy's width, so the loop never jumps. Slow on purpose: a display, not an ad. */
+.pk-ribbon-band {
+  --ribbon-bg: #13111d; --ribbon-fg: #ffffff; --ribbon-soft: #d6d2e6; --ribbon-muted: #9d97b8;
+  background:
+    radial-gradient(60% 120% at 15% 0%, color-mix(in oklab, var(--accent-fill) 22%, transparent), transparent 70%),
+    radial-gradient(50% 120% at 90% 100%, color-mix(in oklab, var(--hue-violet) 18%, transparent), transparent 70%),
+    var(--ribbon-bg);
+}
+.pk-ribbon { overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); }
+.pk-ribbon-track { display: flex; width: max-content; animation: pk-ribbon 90s linear infinite; will-change: transform; }
+.pk-ribbon[data-reverse] .pk-ribbon-track { animation-direction: reverse; animation-duration: 80s; }
 .pk-ribbon:hover .pk-ribbon-track { animation-play-state: paused; }
-.pk-ribbon-set { display: flex; gap: 12px; padding: 4px 6px; list-style: none; margin: 0; }
+.pk-ribbon-set { display: flex; align-items: center; padding: 0; list-style: none; margin: 0; }
 @keyframes pk-ribbon { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) {
   .pk-ribbon { -webkit-mask-image: none; mask-image: none; }
@@ -406,6 +414,9 @@ details[open] > p { animation: pk-arrive 360ms cubic-bezier(0.16, 1, 0.3, 1) bot
   .pk-ribbon-set { flex-wrap: wrap; justify-content: center; }
   .pk-ribbon-set + .pk-ribbon-set { display: none; }
 }
+:root[data-motion="reduced"] .pk-ribbon-track { animation: none; width: auto; }
+:root[data-motion="reduced"] .pk-ribbon-set { flex-wrap: wrap; justify-content: center; }
+:root[data-motion="reduced"] .pk-ribbon-set + .pk-ribbon-set { display: none; }
 
 /* Setup's answer moments (src/app/onboarding/flow.tsx): a check that pops, a
    line that opens, Pock hopping once, and a ring that fills. Reduced motion
@@ -418,3 +429,12 @@ details[open] > p { animation: pk-arrive 360ms cubic-bezier(0.16, 1, 0.3, 1) bot
 .pk-open { animation: pk-open 260ms ease-out both; }
 .pk-hop { animation: pk-hop 520ms ease-out both; }
 .pk-ring { animation: pk-ring 900ms 300ms cubic-bezier(.2,.8,.2,1) both; }
+
+/* Quiet sections on the website (Quiet in src/app/welcome/scroll.tsx): one gentle
+   fade-up the first time they come into view. Reduced motion: simply shown. */
+.pk-quiet { opacity: 0; transform: translateY(14px); transition: opacity 600ms ease, transform 700ms cubic-bezier(.2,.8,.2,1); }
+.pk-quiet.is-in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .pk-quiet { opacity: 1; transform: none; transition: none; } }
+:root[data-motion="reduced"] .pk-quiet { opacity: 1; transform: none; transition: none; }
+/* Inside a quiet section, status dots are simply on: no endless pulse. */
+.pk-quiet .pk-blip, .pk-quiet .pk-ping { animation: none; opacity: 0; }

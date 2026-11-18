@@ -79,9 +79,10 @@ export function Spending() {
 
 /* ---------- 2. Goals ---------- */
 const GOALS = [
-  { name: 'Emergency fund', saved: 12400, target: 15000, monthly: 300, eta: 'About 9 months to go', color: 'var(--hue-sky)', tilt: -3 },
-  { name: 'Japan trip', saved: 2080, target: 8000, monthly: 400, eta: 'About 15 months to go', color: 'var(--hue-leaf)', tilt: 2 },
-  { name: 'New car', saved: 1950, target: 15000, monthly: 250, eta: 'About 4½ years to go', color: 'var(--hue-violet)', tilt: -1.5 },
+  // Everyday goals and amounts. Months to go = (target − saved) ÷ monthly, rounded.
+  { name: 'Emergency fund', saved: 1850, target: 3000, monthly: 150, eta: 'About 8 months to go', color: 'var(--hue-sky)', tilt: -3 },
+  { name: 'Family trip', saved: 640, target: 2400, monthly: 220, eta: 'About 8 months to go', color: 'var(--hue-leaf)', tilt: 2 },
+  { name: 'Used car down payment', saved: 900, target: 5000, monthly: 200, eta: 'About 1½ years to go', color: 'var(--hue-violet)', tilt: -1.5 },
 ];
 export function Goals() {
   return (

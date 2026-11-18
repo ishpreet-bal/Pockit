@@ -43,6 +43,7 @@ export function useProgress(ref: RefObject<HTMLElement | null>, offset: Offset =
  * server drew it and then settles into its finished state.
  */
 export function useCalm() {
+  const quiet = useContext(QuietContext);
   const [calm, setCalm] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -52,7 +53,34 @@ export function useCalm() {
     mq.addEventListener?.('change', update);
     return () => mq.removeEventListener?.('change', update);
   }, []);
-  return calm;
+  return calm || quiet;
+}
+
+/**
+ * Animation is kept for a handful of sections where it explains something (the
+ * hero, How it works, the app tour, saving toward a goal, money shared with
+ * someone). Everything else is presentation, not performance: wrapped in Quiet,
+ * its pieces render finished from the first paint, and the block as a whole
+ * fades up once, gently, the first time it comes into view. No scrubbing, no
+ * replay, nothing to wait for.
+ */
+const QuietContext = createContext(false);
+export function Quiet({ children, className, as = 'div' }: { children: ReactNode; className?: string; as?: 'div' | 'section' }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setSeen(true); return; }
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { setSeen(true); io.disconnect(); } }, { rootMargin: '0px 0px -8% 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const Tag = as;
+  return (
+    <QuietContext.Provider value={true}>
+      <Tag ref={ref} className={`pk-quiet${seen ? ' is-in' : ''}${className ? ` ${className}` : ''}`}>{children}</Tag>
+    </QuietContext.Provider>
+  );
 }
 
 const Scene = createContext<MotionValue<number>>(DONE);

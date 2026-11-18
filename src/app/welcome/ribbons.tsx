@@ -1,71 +1,117 @@
-/**
- * Two slow ribbons: banks Pockit can connect to (through Plaid), and the kinds of
- * subscriptions it picks out of your transactions. Pure CSS: no script, paused on
- * hover, and still (wrapped into a plain list) for anyone who prefers less motion.
- *
- * Accuracy:
- * - Every bank listed is named by Plaid itself as supported: its Canadian coverage
- *   posts (RBC, TD, Scotiabank, BMO, CIBC, Tangerine, Desjardins, National Bank,
- *   Simplii) and its Trial-plan institution list (Chase, Bank of America, Wells
- *   Fargo, Capital One, Citi, U.S. Bank, PNC, American Express). Pockit requests
- *   Canada and US coverage (src/lib/bank/plaid.ts).
- * - Pockit has no partnership with any of these companies; the copy says so.
- *
- * Glyphs are from Simple Icons 16.38.0 (paths released under CC0); the marks are
- * their owners' trademarks. Brands without a glyph there are shown by name, never
- * with a redrawn logo; so are ones whose glyph is a boxed wordmark, unreadable at
- * this size (Wells Fargo, American Express, Uber, Duolingo). To use a company's official artwork, add its SVG path here.
- */
-const GLYPHS: Record<string, string> = {
-  chase: 'M0 15.415c0 .468.38.85.848.85h5.937V.575L0 7.72v7.695m15.416 8.582c.467 0 .846-.38.846-.849v-5.937H.573l7.146 6.785h7.697M24 8.587a.844.844 0 0 0-.847-.846h-5.938V23.43l6.782-7.148L24 8.586M8.585.003a.847.847 0 0 0-.847.847v5.94h15.688L16.282.003H8.585Z',
-  bankofamerica: 'M15.194 7.57c.487-.163 1.047-.307 1.534-.451-1.408-.596-3.176-1.227-4.764-1.625-.253.073-1.01.271-1.534.434.541.162 2.328.577 4.764 1.642zm-8.896 6.785c.577.343 1.19.812 1.786 1.209 3.952-3.068 7.85-5.432 12.127-6.767-.596-.307-1.119-.578-1.787-.902-2.562.65-6.947 2.4-12.126 6.46zm-.758-6.46c-2.112.974-4.331 2.31-5.54 3.085.433.199.866.361 1.461.65 2.671-1.805 4.764-2.905 5.594-3.266-.595-.217-1.154-.361-1.515-.47zm8.066.234c-.686-.379-3.068-1.263-4.71-1.642-.487.18-1.173.451-1.642.65.595.162 2.815.758 4.71 1.714.487-.235 1.173-.523 1.642-.722zm-3.374 1.552c-.56-.27-1.173-.523-1.643-.74-1.425.704-3.284 1.769-5.63 3.447.505.27 1.047.595 1.624.92 1.805-1.335 3.627-2.598 5.649-3.627zm1.732 8.825c3.79-3.249 9.113-6.407 12.036-7.544a48.018 48.018 0 00-1.949-1.155c-3.771 1.246-8.174 4.007-12.108 7.129.667.505 1.371 1.028 2.02 1.57zm2.851-.235h-.108l-.18-.27h-.109v.27h-.072v-.596h.27c.055 0 .109 0 .145.036.054.019.072.073.072.127 0 .108-.09.162-.198.162zm-.289-.343c.09 0 .199.018.199-.09 0-.072-.072-.09-.144-.09h-.163v.18zm-.523.036c0-.289.235-.523.541-.523.307 0 .542.234.542.523a.543.543 0 01-.542.542.532.532 0 01-.54-.542m.107 0c0 .235.199.433.451.433a.424.424 0 100-.848c-.27 0-.45.199-.45.415',
-  netflix: 'm5.398 0 8.348 23.602c2.346.059 4.856.398 4.856.398L10.113 0H5.398zm8.489 0v9.172l4.715 13.33V0h-4.715zM5.398 1.5V24c1.873-.225 2.81-.312 4.715-.398V14.83L5.398 1.5z',
-  spotify: 'M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z',
-  youtube: 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z',
-  appletv: 'M20.57 17.735h-1.815l-3.34-9.203h1.633l2.02 5.987c.075.231.273.9.586 2.012l.297-.997.33-1.006 2.094-6.004H24zm-5.344-.066a5.76 5.76 0 0 1-1.55.207c-1.23 0-1.84-.693-1.84-2.087V9.646h-1.063V8.532h1.121V7.081l1.476-.602v2.062h1.707v1.113H13.38v5.805c0 .446.074.75.214.932.14.182.396.264.75.264.207 0 .495-.041.883-.115zm-7.29-5.343c.017 1.764 1.55 2.358 1.567 2.366-.017.042-.248.842-.808 1.658-.487.71-.99 1.418-1.79 1.435-.783.016-1.03-.462-1.93-.462-.89 0-1.17.445-1.913.478-.758.025-1.344-.775-1.838-1.484-.998-1.451-1.765-4.098-.734-5.88.51-.89 1.426-1.451 2.416-1.46.75-.016 1.468.512 1.93.512.461 0 1.327-.627 2.234-.536.38.016 1.452.157 2.136 1.154-.058.033-1.278.743-1.27 2.219M6.468 7.988c.404-.495.685-1.18.61-1.864-.585.025-1.294.388-1.723.883-.38.437-.71 1.138-.619 1.806.652.05 1.328-.338 1.732-.825Z',
-  paramount: 'M16.347 21.373c.057-.084.151-.314-.025-.74l-.53-1.428c-.073-.182.084-.293.19-.173 0 0 1.004 1.157 1.264 1.64l.495.822c.425.028 1.6.06 2.732.06a3.26 3.26 0 0 1-.316-.364c-1.93-2.392-3.154-3.724-3.166-3.737-.391-.426-.572-.508-.87-.643a4.82 4.82 0 0 1-.138-.065v.364c0 .047-.057.073-.086.022l-2.846-5.001a1.598 1.598 0 0 0-.508-.587l-.277-.194-1.354 3.123c.212 0 .354.216.27.409l-1.25 2.893h1.147c.443 0 .883.087 1.294.255l.302.125s-.913 1.878-.913 2.867c0 .181.028.362.075.534h2.104l-.096-.595s1.266.294 2.502.413M12 2.437c-6.627 0-12 5.373-12 12 0 2.669.873 5.133 2.346 7.126.503-.218.783-.542.983-.791l2.234-2.858a.467.467 0 0 1 .179-.138l.336-.146 3.674-4.659.534-.417 1.094-1.524a.482.482 0 0 1 .101-.102l.478-.347a.34.34 0 0 1 .398-.004l.578.407c.308.216.557.504.726.84l2.322 4.077c.051.09.09.129.182.174.454.227.732.268 1.33.913.277.304 1.495 1.666 3.203 3.784.236.318.538.588.963.783A11.948 11.948 0 0 0 24 14.437c0-6.627-5.373-12-12-12M3.236 15.1l-.778-.253-.48.662v-.818l-.778-.253.778-.253v-.818l.48.662.778-.253-.48.662Zm-.185 2.676-.252.778-.253-.778h-.818l.661-.481-.253-.777.663.48.66-.48-.252.777.662.481Zm.156-6.195.253.778-.661-.48-.663.48.253-.778-.66-.48h.817l.253-.778.252.777h.818Zm1.314-1.76L4.04 9.16l-.778.253.48-.661-.48-.663.778.254.48-.662v.818l.778.253-.777.252Zm2.045-2.862-.253.777-.252-.777h-.818l.662-.48-.253-.778.661.48.661-.48-.252.777.662.48Zm2.577-1.313-.48.661V5.49l-.779-.254.778-.253v-.817l.48.66.78-.253-.481.663.48.66zm3.265-.75.253.778-.661-.48-.662.48.252-.777-.66-.481h.818L12 3.637l.252.778h.818zm2.93.595v.816l-.481-.661-.777.252.48-.662-.48-.662.777.253.48-.66v.817l.779.252zm5.426 8.285.778.253.48-.662v.818l.778.253-.778.253v.818l-.48-.662-.778.253.48-.662zm-3.077-6.04-.253-.777h-.818l.662-.48-.253-.778.662.48.662-.48-.254.778.662.48h-.818zm1.792 2.086v-.818l-.777-.252.777-.253V7.68l.481.662.777-.254-.48.663.48.66-.777-.252zm1.469 1.278.253-.777.254.777h.816l-.66.481.252.778-.662-.48-.661.48.253-.778-.662-.48zm.506 6.676-.253.778-.253-.778h-.817l.662-.481-.253-.777.66.48.663-.48-.253.777.661.481zm-12.08-.615.76-1.588c.024-.048-.032-.108-.067-.067l-.664.668c-.313.329-.847 1.25-.95 1.421l-.808 1.335a.109.109 0 0 1 .1.162l-.739 1.238c-.18.309.145.523.189.452 1.157-1.868 1.832-1.719 1.832-1.719l.387-.897c.022-.047-.001-.1-.05-.12-.12-.05-.316-.27.01-.885z',
-  playstation: 'M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z',
-  icloud: 'M13.762 4.29a6.51 6.51 0 0 0-5.669 3.332 3.571 3.571 0 0 0-1.558-.36 3.571 3.571 0 0 0-3.516 3A4.918 4.918 0 0 0 0 14.796a4.918 4.918 0 0 0 4.92 4.914 4.93 4.93 0 0 0 .617-.045h14.42c2.305-.272 4.041-2.258 4.043-4.589v-.009a4.594 4.594 0 0 0-3.727-4.508 6.51 6.51 0 0 0-6.511-6.27z',
-  audible: 'M12.008 17.362L24 9.885v2.028l-11.992 7.509L0 11.912V9.886l12.008 7.477zm0-9.378c-2.709 0-5.085 1.363-6.448 3.47.111-.111.175-.175.286-.254 3.374-2.804 8.237-2.17 10.883 1.362l1.758-1.124c-1.394-2.044-3.786-3.454-6.48-3.454m0 3.47a4.392 4.392 0 0 0-3.548 1.821 3.597 3.597 0 0 1 2.139-.697c1.299 0 2.455.666 3.232 1.79l1.679-1.045c-.729-1.157-2.028-1.87-3.501-1.87M3.897 8.412c4.943-3.897 11.929-2.836 15.652 2.344l.031.032 1.822-1.125a11.214 11.214 0 0 0-9.394-5.085c-3.897 0-7.366 1.996-9.394 5.085.364-.412.824-.903 1.283-1.251',
-  crunchyroll: 'M2.909 13.436C2.914 7.61 7.642 2.893 13.468 2.898c5.576.005 10.137 4.339 10.51 9.819q.021-.351.022-.706C24.007 5.385 18.64.006 12.012 0S.007 5.36 0 11.988 5.36 23.994 11.988 24q.412 0 .815-.027c-5.526-.338-9.9-4.928-9.894-10.538Zm16.284.155a4.1 4.1 0 0 1-4.095-4.103 4.1 4.1 0 0 1 2.712-3.855 8.95 8.95 0 0 0-4.187-1.037 9.007 9.007 0 1 0 8.997 9.016q-.001-.847-.15-1.651a4.1 4.1 0 0 1-3.278 1.63Z',
-};
+import fs from 'node:fs';
+import path from 'node:path';
+import { MARKS } from './brand-marks';
 
-type Brand = { name: string; glyph?: keyof typeof GLYPHS };
+/**
+ * Two slow ribbons in one dark band: banks Pockit can connect to through Plaid,
+ * and subscriptions it can spot in your transactions. One strip, no boxes: each
+ * company shown by its own mark at a consistent height, with room around it.
+ *
+ * Accuracy
+ * - Every bank is named by Plaid itself as supported: its Canadian coverage posts
+ *   (RBC, TD, Scotiabank, BMO, CIBC, Tangerine, Desjardins, National Bank, Simplii)
+ *   and its Trial-plan institution list (Chase, Bank of America, Wells Fargo,
+ *   Capital One, Citi, U.S. Bank, PNC, American Express). Pockit asks Plaid for
+ *   Canada and the US (src/lib/bank/plaid.ts).
+ * - Subscriptions are recognised from your own transactions (recurring detection).
+ * - No partnership is implied; the copy under the band says so.
+ *
+ * Artwork
+ * - Official marks come from brand-marks.ts (Simple Icons and gilbarbara/logos,
+ *   CC0 files of the companies' marks), drawn in the ribbon's colour.
+ * - Where no official file was available to Pockit, the company's name is set in
+ *   plain type; nothing is redrawn to look like a logo.
+ * - To use a company's own artwork, put it at public/brands/<id>.svg: it replaces
+ *   the name automatically, recoloured to match the strip.
+ */
+
+type Brand = { id: string; name: string; mark?: keyof typeof MARKS; show: 'wordmark' | 'mark+name' | 'name'; suffix?: string };
 
 const BANKS: Brand[] = [
-  { name: 'RBC' }, { name: 'TD' }, { name: 'Chase', glyph: 'chase' }, { name: 'Scotiabank' },
-  { name: 'Bank of America', glyph: 'bankofamerica' }, { name: 'BMO' }, { name: 'Wells Fargo' },
-  { name: 'CIBC' }, { name: 'Capital One' }, { name: 'National Bank' }, { name: 'Citi' }, { name: 'Desjardins' },
-  { name: 'American Express' }, { name: 'Tangerine' }, { name: 'U.S. Bank' }, { name: 'Simplii' }, { name: 'PNC' },
+  { id: 'rbc', name: 'RBC', show: 'name' },
+  { id: 'chase', name: 'Chase', mark: 'chase', show: 'mark+name' },
+  { id: 'td', name: 'TD', show: 'name' },
+  { id: 'bank-of-america', name: 'Bank of America', mark: 'bankofamerica', show: 'mark+name' },
+  { id: 'scotiabank', name: 'Scotiabank', show: 'name' },
+  { id: 'wells-fargo', name: 'Wells Fargo', show: 'name' }, // its mark is boxed text, unreadable this small
+  { id: 'bmo', name: 'BMO', show: 'name' },
+  { id: 'american-express', name: 'American Express', show: 'name' }, // likewise
+  { id: 'cibc', name: 'CIBC', show: 'name' },
+  { id: 'capital-one', name: 'Capital One', show: 'name' },
+  { id: 'national-bank', name: 'National Bank', show: 'name' },
+  { id: 'citi', name: 'Citi', show: 'name' },
+  { id: 'desjardins', name: 'Desjardins', show: 'name' },
+  { id: 'us-bank', name: 'U.S. Bank', show: 'name' },
+  { id: 'tangerine', name: 'Tangerine', show: 'name' },
+  { id: 'pnc', name: 'PNC', show: 'name' },
+  { id: 'simplii', name: 'Simplii', show: 'name' },
 ];
 
 const SERVICES: Brand[] = [
-  { name: 'Netflix', glyph: 'netflix' }, { name: 'Disney+' }, { name: 'Spotify', glyph: 'spotify' },
-  { name: 'YouTube Premium', glyph: 'youtube' }, { name: 'Apple TV+', glyph: 'appletv' }, { name: 'Crave' },
-  { name: 'Paramount+', glyph: 'paramount' }, { name: 'PlayStation Plus', glyph: 'playstation' }, { name: 'iCloud+', glyph: 'icloud' },
-  { name: 'Audible', glyph: 'audible' }, { name: 'Prime Video' }, { name: 'Crunchyroll', glyph: 'crunchyroll' },
-  { name: 'Duolingo' }, { name: 'Uber One' },
+  { id: 'netflix', name: 'Netflix', mark: 'netflix', show: 'wordmark' },
+  { id: 'spotify', name: 'Spotify', mark: 'spotify', show: 'wordmark' },
+  { id: 'disney-plus', name: 'Disney+', show: 'name' },
+  { id: 'youtube-premium', name: 'YouTube Premium', mark: 'youtube', show: 'wordmark', suffix: 'Premium' },
+  { id: 'apple-tv', name: 'Apple TV+', mark: 'appletv', show: 'wordmark', suffix: '+' },
+  { id: 'crave', name: 'Crave', show: 'name' },
+  { id: 'prime-video', name: 'Prime Video', mark: 'primevideo', show: 'wordmark' },
+  { id: 'paramount-plus', name: 'Paramount+', mark: 'paramount', show: 'mark+name' },
+  { id: 'playstation-plus', name: 'PlayStation Plus', mark: 'playstation', show: 'mark+name' },
+  { id: 'hulu', name: 'Hulu', mark: 'hulu', show: 'wordmark' },
+  { id: 'icloud', name: 'iCloud+', mark: 'icloud', show: 'mark+name' },
+  { id: 'audible', name: 'Audible', mark: 'audible', show: 'mark+name' },
+  { id: 'crunchyroll', name: 'Crunchyroll', mark: 'crunchyroll', show: 'mark+name' },
+  { id: 'duolingo', name: 'Duolingo', mark: 'duolingo', show: 'mark+name' },
+  { id: 'uber-one', name: 'Uber One', mark: 'uber', show: 'wordmark', suffix: 'One' },
 ];
 
-function Chip({ b }: { b: Brand }) {
-  const path = b.glyph ? GLYPHS[b.glyph] : undefined;
-  return (
-    <li className="flex h-12 shrink-0 items-center gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 text-[15px] font-semibold text-[var(--text-muted)] shadow-[var(--shadow-sm)]">
-      {path ? <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 fill-current text-[var(--text)]" aria-hidden><path d={path} /></svg> : null}
-      <span className="whitespace-nowrap">{b.name}</span>
-    </li>
-  );
+/** Official artwork someone has dropped into public/brands, by id. Read once per server start. */
+const DROPPED = (() => {
+  try { return new Set(fs.readdirSync(path.join(process.cwd(), 'public', 'brands')).filter((f) => f.endsWith('.svg')).map((f) => f.slice(0, -4))); }
+  catch { return new Set<string>(); }
+})();
+
+/** Wordmarks are sized by height, with wide ones a little shorter so they carry the same weight. */
+const HEIGHT = 26;
+function Mark({ id, height }: { id: keyof typeof MARKS; height: number }) {
+  const m = MARKS[id]!;
+  return <svg viewBox={m.viewBox} height={height} width={Math.round(height * m.ratio)} fill="currentColor" aria-hidden className="block shrink-0" dangerouslySetInnerHTML={{ __html: m.body }} />;
+}
+
+function Item({ b }: { b: Brand }) {
+  const label = 'text-[19px] font-semibold tracking-[-0.01em] whitespace-nowrap';
+  let inner: React.ReactNode;
+  if (DROPPED.has(b.id)) {
+    // The company's own file, made to match the strip. A plain img on purpose: a
+    // 26px SVG gains nothing from image optimisation.
+    // eslint-disable-next-line @next/next/no-img-element
+    inner = <img src={`/brands/${b.id}.svg`} alt="" height={HEIGHT} className="block h-[26px] w-auto brightness-0 invert" />;
+  } else if (b.mark && b.show === 'wordmark') {
+    const ratio = MARKS[b.mark]!.ratio;
+    inner = (
+      <span className={`flex items-center ${b.suffix === '+' ? 'gap-0.5' : 'gap-2'}`}>
+        <Mark id={b.mark} height={ratio > 3 ? 22 : HEIGHT} />
+        {b.suffix ? <span className={`${label} ${b.suffix.length > 1 ? 'text-[15px] font-medium opacity-80' : ''}`}>{b.suffix}</span> : null}
+      </span>
+    );
+  } else if (b.mark) {
+    inner = <span className="flex items-center gap-2.5"><Mark id={b.mark} height={24} /><span className={label}>{b.name}</span></span>;
+  } else {
+    inner = <span className={label}>{b.name}</span>;
+  }
+  return <li className="flex h-14 shrink-0 items-center px-7 text-[var(--ribbon-soft)] transition-colors duration-300 hover:text-[var(--ribbon-fg)] sm:px-9">{inner}</li>;
 }
 
 function Ribbon({ label, brands, reverse }: { label: string; brands: Brand[]; reverse?: boolean }) {
   return (
-    <div className="pk-ribbon" data-reverse={reverse ? '' : undefined}>
-      {/* Read once by screen readers; the moving copy is decoration. */}
-      <ul className="sr-only" aria-label={label}>{brands.map((b) => <li key={b.name}>{b.name}</li>)}</ul>
-      <div className="pk-ribbon-track" aria-hidden>
-        {[0, 1].map((copy) => (
-          <ul key={copy} className="pk-ribbon-set">{brands.map((b) => <Chip key={b.name} b={b} />)}</ul>
-        ))}
+    <div>
+      <p className="mb-1 px-4 text-center text-xs font-semibold uppercase tracking-[0.14em] text-[var(--ribbon-muted)]">{label}</p>
+      <div className="pk-ribbon" data-reverse={reverse ? '' : undefined}>
+        {/* Read once by screen readers; the moving copy is decoration. */}
+        <ul className="sr-only" aria-label={label}>{brands.map((b) => <li key={b.id}>{b.name}</li>)}</ul>
+        <div className="pk-ribbon-track" aria-hidden>
+          {[0, 1].map((copy) => <ul key={copy} className="pk-ribbon-set">{brands.map((b) => <Item key={b.id} b={b} />)}</ul>)}
+        </div>
       </div>
     </div>
   );
@@ -73,7 +119,7 @@ function Ribbon({ label, brands, reverse }: { label: string; brands: Brand[]; re
 
 export function Ribbons() {
   return (
-    <div className="space-y-4">
+    <div className="pk-ribbon-band space-y-7 py-10">
       <Ribbon label="Banks you can connect through Plaid" brands={BANKS} />
       <Ribbon label="Subscriptions Pockit can spot in your transactions" brands={SERVICES} reverse />
     </div>

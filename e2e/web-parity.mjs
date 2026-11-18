@@ -31,6 +31,19 @@ await p.fill('#email', EMAIL); await p.fill('#password', PASSWORD);
 await p.getByRole('button', { name: /sign in/i }).click();
 await p.waitForURL((u) => !/sign-in/.test(u.pathname), { timeout: 40000 });
 
+step('Setup answers saved at the same moment are all kept');
+{
+  const patch = (data) => ctx.request.patch(`${B}/api/onboarding/state`, { headers: H, data });
+  let lost = 0;
+  for (let i = 0; i < 5; i++) {
+    await Promise.all([patch({ answers: {}, stage: 'financial_setup_started' }), patch({ answers: { intents: ['save'] } }), patch({ answers: { comfort: 'stressful' } }), patch({ answers: { experience: 'new' } })]);
+    const a = (await (await ctx.request.get(`${B}/api/onboarding/state`, { headers: H })).json()).answers;
+    if (!(a.intents?.[0] === 'save' && a.comfort === 'stressful' && a.experience === 'new')) lost++;
+  }
+  ok('five rounds of four overlapping saves: nothing lost', lost === 0, `${lost} rounds lost an answer`);
+  await patch({ stage: 'done' }); // back to a finished setup, so Home opens
+}
+
 step('Home on the website follows the setup answers, as Pock promised');
 await ctx.request.patch(`${B}/api/onboarding/state`, { headers: H, data: { answers: { intents: ['spending'], comfort: 'stressful' } } });
 await p.goto(`${B}/overview`);

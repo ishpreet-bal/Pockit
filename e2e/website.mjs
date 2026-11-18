@@ -75,7 +75,7 @@ async function run(name, viewport, extra = {}) {
   await how.evaluate((el) => window.scrollTo({ top: scrollY + el.getBoundingClientRect().top - innerHeight * 0.3, behavior: 'instant' }));
   await settle(p);
   const amount = () => p.locator('#how [aria-hidden="true"]').filter({ hasText: /^\$[\d,]+$/ }).last().textContent();
-  ok('at the first step nothing is taken off yet', (await amount()) === '$10,880', await amount());
+  ok('at the first step nothing is taken off yet', (await amount()) === '$4,750', await amount());
   // Well into the steps, the breakdown has reached its place and stays there.
   await p.mouse.wheel(0, 700); await settle(p);
   const top1 = (await shown(card)).top;
@@ -92,15 +92,15 @@ async function run(name, viewport, extra = {}) {
   ok('one illustration at a time, wherever you stop', most === 1, `${most} at once`);
   await how.evaluate((el) => window.scrollTo({ top: scrollY + el.getBoundingClientRect().bottom - innerHeight * 0.5, behavior: 'instant' }));
   await settle(p);
-  ok('at the end, what’s left is $5,738', (await amount()) === '$5,738', await amount());
+  ok('at the end, what’s left is $1,350', (await amount()) === '$1,350', await amount());
   await how.evaluate((el) => window.scrollTo({ top: scrollY + el.getBoundingClientRect().top - innerHeight * 0.3, behavior: 'instant' }));
   await settle(p);
-  ok('scrolling back up takes it back to the start', (await amount()) === '$10,880', await amount());
+  ok('scrolling back up takes it back to the start', (await amount()) === '$4,750', await amount());
 
-  step('Leaving a section and coming back replays it, both ways');
-  const control = p.getByText('You’re in control', { exact: true });
+  step('A major section (Together) replays when you come back; a quiet one (Security) simply stays shown');
+  const control = p.getByText(/^Priya owes you/).first();
   await toCentre(p, control); await settle(p);
-  ok('a security card is shown when you reach it', (await shown(control)).o > 0.95, String((await shown(control)).o));
+  ok('the Together demo is shown when you reach it', (await shown(control)).o > 0.95, String((await shown(control)).o));
   await scrollTo(p, 0); await settle(p);
   ok('above it again, it has reset, ready to play again', (await shown(control)).o < 0.2, String((await shown(control)).o));
   await toCentre(p, control); await settle(p);
@@ -108,6 +108,16 @@ async function run(name, viewport, extra = {}) {
   await p.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })); await settle(p);
   await toCentre(p, control); await settle(p);
   ok('coming back up from below, it is shown', (await shown(control)).o > 0.95, String((await shown(control)).o));
+  const quiet = p.getByText('You’re in control', { exact: true });
+  await toCentre(p, quiet); await settle(p, 900);
+  await scrollTo(p, 0); await settle(p);
+  ok('a quiet section, once seen, stays shown: no replaying', (await shown(quiet)).o > 0.95, String((await shown(quiet)).o));
+  // Quiet means scroll-independent: scroll a little either way and nothing inside changes.
+  const snap = () => p.evaluate(() => [...document.querySelectorAll('.pk-quiet *')].map((el) => { const cs = getComputedStyle(el); return `${cs.transform}|${cs.opacity}`; }).join(';'));
+  await toCentre(p, quiet); await settle(p, 900);
+  const before = await snap();
+  await p.mouse.wheel(0, 240); await settle(p, 700); await p.mouse.wheel(0, -480); await settle(p, 700); await p.mouse.wheel(0, 240); await settle(p, 700);
+  ok('nothing inside a quiet section moves with scrolling', (await snap()) === before);
 
   step('Scrolling fast never strands anything');
   await scrollTo(p, 0); await settle(p, 600);
