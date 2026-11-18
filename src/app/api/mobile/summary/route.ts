@@ -131,6 +131,8 @@ export async function GET() {
     plan: { ...plan, goals: plan.goals },
     /** Next calendar month from what's scheduled in it, every line with what's in it. */
     nextMonth,
+    /** Money in this month, reconciled: what has arrived, what is still expected, nothing twice. */
+    incomeMonth: d.incomeMonth,
     /** Per card: owed at the bank, the statement, and purchases since it (tap to see them). */
     cardDetail,
     /** Right now, line by line. An estimate from real balances, never shown as bank money. */

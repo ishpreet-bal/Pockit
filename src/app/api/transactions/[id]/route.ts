@@ -98,7 +98,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       nextType === 'income' || nextType === 'refund'
         ? account.normalBalance === 'debit'
         : account.normalBalance === 'credit';
-    const signed = increasesAccount ? magnitude : -magnitude;
+    // A transfer (or an investment move) can go either way, so the type alone
+    // doesn't say which: changing just the type keeps the direction it already had.
+    // Without this, marking money that came IN as "from my own account" flipped it
+    // into money going out, and the balance dropped by twice the amount.
+    const keepDirection = (nextType === 'transfer' || nextType === 'investment') && input.amount === undefined && !input.accountId;
+    const currentSign = BigInt(current.amountMinor as unknown as string) < 0n ? -1n : 1n;
+    const signed = keepDirection ? magnitude * currentSign : increasesAccount ? magnitude : -magnitude;
     values.amountMinor = signed;
     values.baseAmountMinor = signed;
   }

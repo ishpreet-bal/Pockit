@@ -4,7 +4,7 @@ import { DatePicker } from '@/components/DatePicker';
 import { PickerSheet } from '@/components/PickerSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Card, formatMoney, friendlyDate, Loading, Row, Screen, SectionHeader } from '@/components/ui';
+import { Card, formatMoney, friendlyDate, Loading, Row, Screen, SectionHeader, useAccent } from '@/components/ui';
 import { Button, Chip, ChipRow, Field, FormError } from '@/components/form';
 import { SplitEditor, emptySplit, splitBody, type SplitChoice } from '@/components/SplitEditor';
 import { api } from '@/lib/api';
@@ -26,7 +26,7 @@ interface Detail {
   fromBank: boolean; canSplit: boolean; share: Share | null;
   isRecurring?: boolean; needsReview?: boolean; excluded?: boolean;
   parts?: { categoryId: string | null; category: string | null; amountMinor: number }[];
-  categories: { id: string; name: string }[];
+  categories: { id: string; name: string; slug?: string }[];
 }
 
 function previewDetail(id: string): Detail | null {
@@ -298,6 +298,8 @@ function Manage({ d, onChange }: { d: Detail; onChange: (patch: Partial<Detail>)
         </Card>
       )}
 
+      {d.amountMinor > 0 && d.type !== 'debt_payment' ? <MoneyKind d={d} onPick={(body, local) => void patch(body, local)} /> : null}
+
       <SectionHeader title="Options" />
       <Card>
         {toggle('Repeats', d.isRecurring ? 'Counted as a bill in your plan' : 'A bill or subscription that comes back', Boolean(d.isRecurring), (v) => { if (v) setAsking(true); else void stopRecurring(); })}
@@ -399,6 +401,48 @@ function CategorySplit({ d, onSaved }: { d: Detail; onSaved: () => Promise<void>
       <PickerSheet open={picking !== null} title="Category" value={picking !== null ? lines[picking]?.categoryId ?? null : null} onClose={() => setPicking(null)}
         onPick={(v) => setLines(lines.map((x, j) => (j === picking ? { ...x, categoryId: v } : x)))}
         options={d.categories.map((x) => ({ value: x.id, label: x.name }))} />
+    </>
+  );
+}
+
+/**
+ * Money coming in, said plainly: pay, extra income, a refund, or a move from
+ * another of your accounts. It decides how Pockit counts it: pay matches your
+ * payday, extra income is counted once, refunds aren't income, and moves between
+ * your own accounts aren't counted at all.
+ */
+function MoneyKind({ d, onPick }: { d: Detail; onPick: (body: Record<string, unknown>, local: Partial<Detail>) => void }) {
+  const c = useColors();
+  const a = useAccent();
+  const salary = d.categories.find((x) => x.slug === 'salary');
+  const other = d.categories.find((x) => x.slug === 'other-income');
+  const current = d.type === 'refund' ? 'refund' : d.type === 'transfer' ? 'move' : d.category?.id && d.category.id === salary?.id ? 'pay' : d.type === 'income' && d.category?.id === other?.id ? 'extra' : d.type === 'income' ? 'income' : null;
+  const options: { key: string; label: string; detail: string; body: Record<string, unknown>; local: Partial<Detail> }[] = [
+    { key: 'pay', label: 'Pay', detail: 'Your regular paycheque. Matches your payday so it isn’t counted twice.', body: { type: 'income', categoryId: salary?.id ?? null }, local: { type: 'income', category: salary ? { id: salary.id, name: salary.name } : null } },
+    { key: 'extra', label: 'Extra income', detail: 'A bonus, a gift, an e-Transfer from someone. Counted once, this month.', body: { type: 'income', categoryId: other?.id ?? null }, local: { type: 'income', category: other ? { id: other.id, name: other.name } : null } },
+    { key: 'refund', label: 'A refund', detail: 'Money back on something you bought. Not counted as income.', body: { type: 'refund' }, local: { type: 'refund' } },
+    { key: 'move', label: 'From my own account', detail: 'Moving money between your accounts. Not income at all.', body: { type: 'transfer' }, local: { type: 'transfer', excluded: true } },
+  ];
+  return (
+    <>
+      <SectionHeader title="What is this money?" />
+      <Card>
+        {options.map((o, i) => {
+          const on = current === o.key;
+          return (
+            <Pressable key={o.key} onPress={() => { if (!on) onPick(o.body, o.local); }} accessibilityRole="radio" accessibilityState={{ checked: on }}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 12, borderBottomWidth: i < options.length - 1 ? 0.5 : 0, borderBottomColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+              <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? a.accent : c.border, alignItems: 'center', justifyContent: 'center' }}>
+                {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: a.accent }} /> : null}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[type.body, { color: c.text }]}>{o.label}</Text>
+                <Text style={[type.footnote, { color: c.textMuted, lineHeight: 18 }]}>{o.detail}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </Card>
     </>
   );
 }

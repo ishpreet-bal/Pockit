@@ -57,6 +57,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     share,
     categories: categories
       .filter((c) => c.kind === (incoming ? 'income' : 'expense'))
-      .map((c) => ({ id: c.id, name: c.name })),
+      .map((c) => ({ id: c.id, name: c.name, slug: c.slug })),
   });
 }

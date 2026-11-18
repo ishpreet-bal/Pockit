@@ -3,9 +3,10 @@ import { sumMinor, absMinor } from '@/lib/money';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { spendingByCategory, rollUpCategories, monthlySeries, periodTotals, countsAsSpending, spendingAmount } from '@/lib/finance/ledger';
 import { todayIn, startOfMonth, endOfMonth, addMonths, addDays, previousPeriod } from '@/lib/finance/period';
-import { detectRecurring, mergeRecurring } from '@/lib/finance/recurring';
+import { detectRecurring, mergeRecurring, upcomingOccurrences } from '@/lib/finance/recurring';
 import { normalizeMerchant } from '@/lib/finance/duplicates';
-import { manualScheduleToSeries } from '@/lib/finance/schedule';
+import { manualScheduleToSeries, occurrencesBetween } from '@/lib/finance/schedule';
+import { reconcileIncome, type Deposit, type ExpectedPay } from '@/lib/finance/income';
 import { computePosition, explainAvailable, explainLeftThisPeriod, isScheduled } from '@/lib/finance/position';
 import { computeGoalMath, type GoalInput } from '@/lib/finance/goals';
 import { evaluateBudget, type BudgetInput } from '@/lib/finance/budget';
@@ -64,6 +65,29 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
   const series = mergeRecurring(
     manual.filter((m) => m.isActive).map((m) => manualScheduleToSeries(m, today)), detected, dismissed, normalizeMerchant,
   );
+
+  // Money in this month: real deposits reconciled with expected paydays, so a
+  // payday whose deposit has landed is counted once (see finance/income.ts).
+  const incomeMonth = (() => {
+    const monthEnd = endOfMonth(today);
+    const merged = new Set(series.map((x) => x.key));
+    const expected: ExpectedPay[] = [];
+    for (const m of manual.filter((x) => x.isActive && x.direction === 'inflow' && x.type === 'income' && merged.has(`manual:${x.id}`))) {
+      for (const date of occurrencesBetween(m, period.start, monthEnd)) expected.push({ seriesKey: `manual:${m.id}`, name: m.name, date, amountMinor: Math.abs(Number(m.amountMinor)) });
+    }
+    for (const o of upcomingOccurrences(series.filter((x) => !x.key.startsWith('manual:') && x.kind === 'income' && x.direction === 'inflow'), period.start, monthEnd)) {
+      expected.push({ seriesKey: o.seriesKey, name: o.name, date: o.date, amountMinor: Math.abs(Number(o.amountMinor)) });
+    }
+    const seriesOf = new Map<string, string>();
+    for (const x of series) for (const id of x.transactionIds) seriesOf.set(id, x.key);
+    const slugOf = new Map(categories.map((c) => [c.id, c.slug]));
+    const bankIds = new Set(accounts.filter((a) => a.normalBalance === 'debit').map((a) => a.id));
+    const deposits: Deposit[] = allTxns
+      // Money into bank accounts only: a payment onto a credit card isn't money coming in.
+      .filter((t) => t.postedDate >= period.start && t.postedDate <= today && Number(t.baseAmountMinor) > 0 && bankIds.has(t.accountId))
+      .map((t) => ({ id: t.id, date: t.postedDate, amountMinor: Number(t.baseAmountMinor), name: t.merchantName ?? t.description, type: t.type, categorySlug: t.categoryId ? slugOf.get(t.categoryId) ?? null : null, seriesKey: seriesOf.get(t.id) ?? null }));
+    return reconcileIncome({ today, expected, deposits });
+  })();
 
   const position = computePosition({
     txns: allTxns, accounts, categories, series, today,
@@ -214,6 +238,8 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
         flexible: c.classification === 'variable',
         averageMinor: averages.get(c.id) ?? 0,
       })),
+    /** Money in this month, reconciled: received, still expected, extra, refunds. */
+    incomeMonth,
     /** The monthly savings target, kept with the budget. Null when not set. */
     savingsTargetMinor: savingsTarget(budgetBundle?.budget.setupAnswers),
 

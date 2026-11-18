@@ -32,6 +32,15 @@ export interface Summary {
     month: string; freeMinor: number; cardPaymentsMinor: number; missing: ('payday' | 'budgets')[];
     lines: { key: 'income' | 'bills' | 'debt' | 'budgets' | 'savings'; label: string; minor: number; items: { name: string; minor: number; date?: string; note?: string }[] }[];
   };
+  /** Money in this month, reconciled with expected paydays (nothing counted twice). */
+  incomeMonth?: {
+    receivedPay: { id: string; name: string; date: string; amountMinor: number; forDate: string | null }[];
+    extra: { id: string; name: string; date: string; amountMinor: number }[];
+    refunds: { id: string; name: string; date: string; amountMinor: number }[];
+    upcoming: { seriesKey: string; name: string; date: string; amountMinor: number }[];
+    notSeen: { seriesKey: string; name: string; date: string; amountMinor: number }[];
+    transfersInMinor: number; receivedPayMinor: number; extraMinor: number; refundsMinor: number; upcomingMinor: number; notSeenMinor: number; projectedMinor: number;
+  };
   /** Per card: owed at the bank, the statement, purchases since it. */
   cardDetail?: { id: string; name: string; balanceMinor: number; statementMinor: number | null; dueDate: string | null; statementDate: string | null; sinceStatementMinor: number | null; sinceStatementCount: number }[];
   month?: { incomeMinor: number; spentMinor: number; savedMinor: number; prevIncomeMinor: number; prevSpentMinor: number };

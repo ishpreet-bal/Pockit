@@ -135,6 +135,7 @@ function PlanBody({ d }: { d: Summary }) {
         <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>Tap a line to see what’s in it and change it.</Text>
       </Card>
       <Breakdown d={d} open={accountsOpen} onClose={() => setAccountsOpen(false)} />
+      <MoneyIn d={d} />
 
       {/* ---------- Each month ---------- */}
       <View style={{ marginTop: space.xl, marginBottom: space.sm }}>
@@ -363,7 +364,7 @@ function NextMonthCard({ d, savingsMinor }: { d: Summary; savingsMinor: number }
   const monthName = new Date(`${nm.month}-01T12:00:00Z`).toLocaleString('en', { month: 'long', timeZone: 'UTC' });
   return (
     <Card style={{ paddingVertical: 18 }}>
-      <Text style={[type.footnote, { color: c.textMuted, marginBottom: 6 }]}>{monthName}, from what’s scheduled</Text>
+      <Text style={[type.footnote, { color: c.textMuted, marginBottom: 6 }]}>{monthName}: an estimate from your pay schedule, bills and plan. It doesn’t include money you already have.</Text>
       {lines.map((l) => (
         <View key={l.key}>
           <Pressable onPress={() => setOpen(open === l.key ? null : l.key)} accessibilityRole="button" accessibilityState={{ expanded: open === l.key }}
@@ -393,12 +394,73 @@ function NextMonthCard({ d, savingsMinor }: { d: Summary; savingsMinor: number }
         </View>
       ))}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, marginTop: 4, borderTopWidth: 1, borderTopColor: c.border }}>
-        <Text style={[type.bodyStrong, { color: c.text }]}>Free in {monthName}</Text>
+        <Text style={[type.bodyStrong, { color: c.text }]}>Expected to be free in {monthName}</Text>
         <Text style={[type.bodyStrong, { color: free < 0 ? c.negative : c.positive, fontVariant: ['tabular-nums'] }]}>{free < 0 ? '−' : ''}{money(Math.abs(free))}</Text>
       </View>
       {nm.missing.includes('payday') ? <Text style={[type.footnote, { color: c.warning, marginTop: 6 }]}>No pay is scheduled for {monthName}, so this can’t be worked out yet. Add your payday.</Text> : null}
       {nm.cardPaymentsMinor > 0 ? (
         <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>Card payments of {money(nm.cardPaymentsMinor)} due in {monthName} aren’t taken off here. That money is already set aside in Available to spend.</Text>
+      ) : null}
+    </Card>
+  );
+}
+
+/**
+ * Money in this month: what has actually arrived and what's still expected, with
+ * paydays and their deposits matched so nothing counts twice. Tap a deposit to
+ * say what it is (pay, extra income, a refund, or a move between your accounts).
+ */
+function MoneyIn({ d }: { d: Summary }) {
+  const c = useColors();
+  const a = useAccent();
+  const m = d.incomeMonth;
+  if (!m) return null;
+  const received = m.receivedPayMinor + m.extraMinor;
+  const nothing = !received && !m.upcomingMinor && !m.notSeen.length;
+  const short = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const row = (key: string, name: string, sub: string, minor: number, tone: 'in' | 'expected' | 'muted', id?: string) => (
+    <Pressable key={key} disabled={!id} onPress={() => id && router.push(`/txn/${id}`)} accessibilityRole={id ? 'button' : 'text'}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}>
+      <View style={{ flex: 1 }}>
+        <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{name}</Text>
+        <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{sub}</Text>
+      </View>
+      <Text style={[type.body, { color: tone === 'in' ? c.positive : tone === 'expected' ? c.textMuted : c.textMuted, fontVariant: ['tabular-nums'] }]}>{tone === 'in' ? '+' : ''}{money(minor)}</Text>
+      {id ? <Icon name="chevron.right" size={11} color={c.textSubtle} /> : null}
+    </Pressable>
+  );
+  return (
+    <Card style={{ paddingVertical: 18, marginTop: space.lg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <Text style={[type.headline, { color: c.text }]}>Money in this month</Text>
+        <Text style={[type.footnote, { color: c.textMuted }]}>{money(received)} so far</Text>
+      </View>
+      {nothing ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>Nothing has come in yet this month, and no payday is scheduled. Add your pay under Bills.</Text> : null}
+      {m.receivedPay.length || m.extra.length ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 10, fontFamily: font.semibold }]}>ARRIVED</Text> : null}
+      {m.receivedPay.map((x) => row(x.id, x.name, `Pay · ${short(x.date)}${x.forDate && x.forDate !== x.date ? ` (for the ${short(x.forDate)} payday)` : ''}`, x.amountMinor, 'in', x.id))}
+      {m.extra.map((x) => row(x.id, x.name, `Extra income · ${short(x.date)}`, x.amountMinor, 'in', x.id))}
+      {m.extra.length ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]}>Not extra income? Tap it to say what it is.</Text> : null}
+      {m.upcoming.length ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 10, fontFamily: font.semibold }]}>STILL EXPECTED · ESTIMATE</Text> : null}
+      {m.upcoming.map((x, i) => row(`u${i}`, x.name, `Expected ${short(x.date)}`, x.amountMinor, 'expected'))}
+      {m.notSeen.map((x, i) => (
+        <Text key={`n${i}`} style={[type.footnote, { color: c.warning, marginTop: 8, lineHeight: 19 }]}>
+          {x.name} was expected {short(x.date)} ({money(x.amountMinor)}) and hasn’t shown up yet, so it isn’t counted. If it came in under another name, tap that deposit and mark it as Pay.
+        </Text>
+      ))}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 12, marginTop: 8, borderTopWidth: 1, borderTopColor: c.border }}>
+        <Text style={[type.bodyStrong, { color: c.text }]}>This month, all in</Text>
+        <Text style={[type.bodyStrong, { color: c.text, fontVariant: ['tabular-nums'] }]}>{money(m.projectedMinor)}</Text>
+      </View>
+      <Text style={[type.footnote, { color: c.textMuted, marginTop: 4, lineHeight: 18 }]}>
+        {money(received)} arrived{m.upcomingMinor ? ` + ${money(m.upcomingMinor)} expected` : ''}. A payday counts once: when its deposit lands it moves from expected to arrived.
+      </Text>
+      {m.refundsMinor || m.transfersInMinor ? (
+        <Text style={[type.footnote, { color: c.textMuted, marginTop: 6, lineHeight: 18 }]}>
+          Not counted as income: {[m.refundsMinor ? `${money(m.refundsMinor)} in refunds` : '', m.transfersInMinor ? `${money(m.transfersInMinor)} moved in from your own accounts` : ''].filter(Boolean).join(' and ')}.
+        </Text>
+      ) : null}
+      {m.extra.length || m.receivedPay.length ? (
+        <Pressable onPress={() => router.push('/transactions')} accessibilityRole="button"><Text style={[type.label, { color: a.accent, marginTop: 8 }]}>See all money in</Text></Pressable>
       ) : null}
     </Card>
   );
