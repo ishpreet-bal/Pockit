@@ -19,7 +19,9 @@ import { createHash, generateKeyPairSync, sign as signData } from 'node:crypto';
 const PORT = Number(process.env.FAKE_PLAID_PORT ?? 4010);
 const BASE = `http://127.0.0.1:${PORT}`;
 
-const today = new Date();
+// Dates on the account's own day (the test people live in Toronto), not UTC's:
+// after 7pm Eastern UTC is already tomorrow, which shifts every "due in N days".
+const today = new Date(`${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' })}T12:00:00Z`);
 const day = (n) => new Date(today.getTime() - n * 86_400_000).toISOString().slice(0, 10);
 const pfc = (primary, detailed) => ({ primary, detailed, confidence_level: 'VERY_HIGH' });
 

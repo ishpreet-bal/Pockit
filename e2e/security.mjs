@@ -155,8 +155,7 @@ await p.click('button:has-text("Don’t like something?")');
 await p.waitForTimeout(700);
 await p.fill('#fb-message', 'Written by the end-to-end suite.');
 await p.click('button:has-text("Send feedback")');
-await p.waitForTimeout(900);
-ok('feedback sends', /Thank you/i.test(await p.textContent('body')));
+ok('feedback sends', await p.getByText(/Thank you/i).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
 
 await p.goto(B + '/overview'); await p.waitForTimeout(1200);
 await p.click('button[aria-label="Pock"], button[aria-label="Pock has something to say"]');
