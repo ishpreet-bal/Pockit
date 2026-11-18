@@ -5,7 +5,7 @@ import { Card, Loading, Screen, SectionHeader, formatMoney } from '@/components/
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { OTHER, soft, useChartTints } from '@/theme/palette';
-import { space, type, useColors, useIsDark } from '@/theme/tokens';
+import { space, type, useColors, useIsDark, fs } from '@/theme/tokens';
 
 /**
  * Trends: six months of spending as colourful stacked bars, then category by
@@ -77,7 +77,7 @@ export default function TrendsScreen() {
         <View style={{ gap: 8, marginTop: space.xl }}>
           {t.notes.map((n) => (
             <View key={n.text} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: 12, backgroundColor: soft(n.kind === 'up' ? c.negative : '#6fdc9a', dark) }}>
-              <Text style={{ fontSize: 15, color: n.kind === 'up' ? c.negative : '#2fa866' }}>{n.kind === 'up' ? '▲' : '▼'}</Text>
+              <Text style={{ fontSize: fs(15), color: n.kind === 'up' ? c.negative : '#2fa866' }}>{n.kind === 'up' ? '▲' : '▼'}</Text>
               <Text style={[type.footnote, { color: c.text, flex: 1, lineHeight: 19 }]}>{n.text}</Text>
             </View>
           ))}

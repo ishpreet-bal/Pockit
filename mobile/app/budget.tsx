@@ -12,7 +12,7 @@ import { Projection } from '@/components/Outlook';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 /**
  * Budget: an amount per category for the month, with what's gone out beside it.
@@ -107,7 +107,7 @@ export default function Budget() {
                     keyboardType="decimal-pad"
                     placeholder="—"
                     placeholderTextColor={c.textSubtle}
-                    style={[{ flex: 1, minWidth: 60, height: 40, textAlign: 'right', fontFamily: font.medium, fontSize: 17, color: c.text, padding: 0 }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
+                    style={[{ flex: 1, minWidth: 60, height: 40, textAlign: 'right', fontFamily: font.medium, fontSize: fs(17), color: c.text, padding: 0 }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
                   />
                 </View>
               </View>

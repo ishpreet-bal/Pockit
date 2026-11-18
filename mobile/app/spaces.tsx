@@ -9,7 +9,7 @@ import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
 import { createSpace, inviteToSpace, joinSpace, leaveSpace, listSpaces, switchSpace, type Space, type Split } from '@/lib/spaces';
 import { soft, useTint } from '@/theme/palette';
-import { font, space, type, useColors, useIsDark } from '@/theme/tokens';
+import { font, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
 
 /**
  * Shared spaces: a household budget you run with a partner or roommates. Each
@@ -112,7 +112,7 @@ export default function Spaces() {
             {invite ? (
               <View style={{ alignItems: 'center', padding: space.lg, borderRadius: 12, borderWidth: 1, borderColor: c.border }}>
                 <Text style={[type.label, { color: c.textMuted }]}>Invite code · works once, for 7 days</Text>
-                <Text selectable style={{ fontFamily: font.bold, fontSize: 32, letterSpacing: 6, color: c.text, marginTop: 6 }}>{invite}</Text>
+                <Text selectable style={{ fontFamily: font.bold, fontSize: fs(32), letterSpacing: 6, color: c.text, marginTop: 6 }}>{invite}</Text>
                 <Pressable onPress={() => void Share.share({ message: `Join my "${active!.name}" budget on Pockit — open the app, go to Shared spaces → Join, and enter ${invite}` })} hitSlop={8} style={{ marginTop: 10 }}>
                   <Text style={[type.label, { color: c.section.home.accent }]}>Share code</Text>
                 </Pressable>
@@ -130,7 +130,7 @@ export default function Spaces() {
       <SectionHeader title="Start a shared space" />
       <Card style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 6 }}>
         <TextInput value={newName} onChangeText={setNewName} placeholder="e.g. Apartment, Family" placeholderTextColor={c.textSubtle} maxLength={40} accessibilityLabel="Shared space name"
-          style={{ flex: 1, height: 46, fontFamily: font.regular, fontSize: 16, color: c.text }} />
+          style={{ flex: 1, height: 46, fontFamily: font.regular, fontSize: fs(16), color: c.text }} />
         <Pressable disabled={!newName.trim() || busy} onPress={() => void run(async () => {
           if (PREVIEW) return;
           const { id } = await createSpace(newName.trim()); setNewName('');
@@ -141,7 +141,7 @@ export default function Spaces() {
       <SectionHeader title="Join with a code" />
       <Card style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 6 }}>
         <TextInput value={code} onChangeText={(t) => setCode(t.toUpperCase())} placeholder="8-letter code" placeholderTextColor={c.textSubtle} autoCapitalize="characters" maxLength={12} accessibilityLabel="Invite code"
-          style={{ flex: 1, height: 46, fontFamily: font.medium, fontSize: 18, letterSpacing: 3, color: c.text }} />
+          style={{ flex: 1, height: 46, fontFamily: font.medium, fontSize: fs(18), letterSpacing: 3, color: c.text }} />
         <Pressable disabled={code.length < 6 || busy} onPress={() => void run(async () => {
           if (PREVIEW) return;
           const { id } = await joinSpace(code); setCode('');

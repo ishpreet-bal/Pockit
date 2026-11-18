@@ -1,7 +1,7 @@
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from './Icon';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 export interface PickerOption { value: string; label: string; detail?: string; left?: React.ReactNode }
 
@@ -26,7 +26,7 @@ export function PickerSheet({ open, title, options, value, onPick, onClose }: {
                 style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: space.xl, minHeight: 52, backgroundColor: pressed ? c.surface2 : 'transparent' })}>
                 {o.left}
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: on ? font.bold : font.regular, fontSize: 16, color: c.text }}>{o.label}</Text>
+                  <Text style={{ fontFamily: on ? font.bold : font.regular, fontSize: fs(16), color: c.text }}>{o.label}</Text>
                   {o.detail ? <Text style={[type.footnote, { color: c.textMuted }]}>{o.detail}</Text> : null}
                 </View>
                 {on ? <Icon name="checkmark" size={18} color={a.accent} /> : null}

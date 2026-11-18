@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { Icon } from '@/components/Icon';
 import { Button, Chip, ChipRow, Field, FormError } from '@/components/form';
 import { getVehicle, saveSettings, vehicleMenu, type Vehicle } from '@/lib/trip';
-import { font, radius, space, type, useColors } from '@/theme/tokens';
+import { font, radius, space, type, useColors, fs } from '@/theme/tokens';
 
 /**
  * Pick your car: year → make → model → version, with a search box at every step.
@@ -78,7 +78,7 @@ export default function VehiclePicker() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, borderRadius: radius.control, backgroundColor: c.surface2, paddingHorizontal: space.md, marginTop: space.lg, marginBottom: space.sm }}>
           <Icon name="magnifyingglass" size={17} color={c.textMuted} />
           <TextInput value={q} onChangeText={setQ} placeholder={`Search ${step === 'year' ? 'years' : step === 'make' ? 'makes' : step === 'model' ? 'models' : 'versions'}`} placeholderTextColor={c.textSubtle}
-            autoCorrect={false} keyboardType={step === 'year' ? 'number-pad' : 'default'} style={{ flex: 1, fontFamily: font.regular, fontSize: 17, color: c.text }} accessibilityLabel="Search" />
+            autoCorrect={false} keyboardType={step === 'year' ? 'number-pad' : 'default'} style={{ flex: 1, fontFamily: font.regular, fontSize: fs(17), color: c.text }} accessibilityLabel="Search" />
         </View>
         {error ? <Text style={[type.footnote, { color: c.negative, marginTop: space.sm }]}>{error}</Text> : null}
         {error ? <Button label="Retry car list" variant="plain" onPress={() => setRetry((n) => n + 1)} /> : null}

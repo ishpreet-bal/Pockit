@@ -13,7 +13,7 @@ import { PREVIEW, useSession } from '@/lib/session';
 import { AiConsentCard, needsAiConsent } from '@/components/AiConsent';
 import { useSummary } from '@/lib/summary';
 import { previewTransactions } from '@/data/preview';
-import { font, radius, space, type, useColors } from '@/theme/tokens';
+import { font, radius, space, type, useColors, fs } from '@/theme/tokens';
 import type { TxnPage } from './transactions';
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -151,7 +151,7 @@ export default function Add() {
           {(['expense', 'income'] as const).map((k) => (
             <Pressable key={k} onPress={() => { setKind(k); setCategoryId(null); setSplitOn(false); void Haptics.selectionAsync(); }}
               style={{ flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center', backgroundColor: kind === k ? c.surface : 'transparent' }}>
-              <Text style={{ fontFamily: font.medium, fontSize: 15, color: kind === k ? c.text : c.textMuted }}>{k === 'expense' ? 'Spent' : 'Received'}</Text>
+              <Text style={{ fontFamily: font.medium, fontSize: fs(15), color: kind === k ? c.text : c.textMuted }}>{k === 'expense' ? 'Spent' : 'Received'}</Text>
             </Pressable>
           ))}
         </View>
@@ -170,11 +170,11 @@ export default function Add() {
 
         <View style={{ alignItems: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={{ fontFamily: font.serifBold, fontSize: 46, color: amount ? c.text : c.textSubtle }}>$</Text>
+            <Text style={{ fontFamily: font.serifBold, fontSize: fs(46), color: amount ? c.text : c.textSubtle }}>$</Text>
             <TextInput value={amount} onChangeText={(t) => setAmount(cleanAmount(t))} placeholder="0" placeholderTextColor={c.textSubtle} keyboardType="decimal-pad" inputMode="decimal" autoFocus
               accessibilityLabel="Amount" maxLength={10}
               // Sized to its digits so the $ stays beside the number; no box, no browser outline.
-              style={[{ fontFamily: font.serifBold, fontSize: 56, color: c.text, width: Math.max(1, amount.length || 1) * 32 + 12, textAlign: 'left', borderWidth: 0, padding: 0, backgroundColor: 'transparent' }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
+              style={[{ fontFamily: font.serifBold, fontSize: fs(56), color: c.text, width: Math.max(1, amount.length || 1) * 32 + 12, textAlign: 'left', borderWidth: 0, padding: 0, backgroundColor: 'transparent' }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
           </View>
         </View>
 
@@ -182,7 +182,7 @@ export default function Add() {
           <Text style={[type.footnote, { color: c.textMuted, marginBottom: 6 }]}>{kind === 'expense' ? 'Where or what?' : 'From?'}</Text>
           <TextInput value={what} onChangeText={(t) => { picked.current = false; setWhat(t); }} placeholder={kind === 'expense' ? 'Loblaws, rent, coffee…' : 'Paycheque, refund…'}
             placeholderTextColor={c.textSubtle} accessibilityLabel="Where or what"
-            style={{ height: 52, borderRadius: 6, paddingHorizontal: space.lg, backgroundColor: c.surface, borderWidth: 1.5, borderColor: c.border, fontFamily: font.regular, fontSize: 17, color: c.text }} />
+            style={{ height: 52, borderRadius: 6, paddingHorizontal: space.lg, backgroundColor: c.surface, borderWidth: 1.5, borderColor: c.border, fontFamily: font.regular, fontSize: fs(17), color: c.text }} />
           {suggestions.length ? (
             <View style={{ marginTop: 8, gap: 6 }}>
               {suggestions.map((s) => (
@@ -208,7 +208,7 @@ export default function Add() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
                 <TextInput value={newName} onChangeText={setNewName} placeholder="Name it — e.g. Gym, Pets, Gifts" placeholderTextColor={c.textSubtle} autoFocus maxLength={40}
                   accessibilityLabel="New category name" onSubmitEditing={() => void addCategory()}
-                  style={[{ flex: 1, height: 44, borderBottomWidth: 1.5, borderBottomColor: c.section.spending.accent, fontFamily: font.regular, fontSize: 16, color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
+                  style={[{ flex: 1, height: 44, borderBottomWidth: 1.5, borderBottomColor: c.section.spending.accent, fontFamily: font.regular, fontSize: fs(16), color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
                 <Pressable onPress={() => void addCategory()} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: c.section.spending.accent }]}>Add</Text></Pressable>
                 <Pressable onPress={() => { setNaming(false); setNewName(''); }} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: c.textMuted }]}>Cancel</Text></Pressable>
               </View>

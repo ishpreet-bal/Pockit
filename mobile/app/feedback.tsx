@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { Button, Chip, ChipRow, FormError, StepScreen } from '@/components/form';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
-import { font, radius, space, type, useColors } from '@/theme/tokens';
+import { font, radius, space, type, useColors, fs } from '@/theme/tokens';
 
 const KINDS = [
   { value: 'bug', label: 'Something’s broken' },
@@ -50,7 +50,7 @@ export default function Feedback() {
       <View>
         <TextInput value={message} onChangeText={setMessage} multiline maxLength={4000} placeholder="What happened, or what would help?" placeholderTextColor={c.textSubtle}
           accessibilityLabel="Your message"
-          style={[{ minHeight: 140, borderRadius: radius.control, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, padding: space.md, fontFamily: font.regular, fontSize: 16, color: c.text, textAlignVertical: 'top' }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
+          style={[{ minHeight: 140, borderRadius: radius.control, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, padding: space.md, fontFamily: font.regular, fontSize: fs(16), color: c.text, textAlignVertical: 'top' }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
       </View>
       <FormError message={error} />
     </StepScreen>

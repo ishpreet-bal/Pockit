@@ -12,7 +12,7 @@ import { estimateCommute, estimateTrip, typicalTank, type Days } from '@/lib/fue
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
 import { defaultPrice, loadSettings, localPrice, nameHere, route as getRoute, saveSettings, searchPlaces, type Avoid, type LocalPrice, type Place, type Route, type Vehicle } from '@/lib/trip';
-import { font, radius, space, type, useColors } from '@/theme/tokens';
+import { font, radius, space, type, useColors, fs } from '@/theme/tokens';
 import type { TxnPage } from './transactions';
 
 /**
@@ -372,7 +372,7 @@ function NumberRow({ label, hint, prefix, suffix, value, placeholder, onChange, 
       <View style={{ flexDirection: 'row', alignItems: 'center', width: 150, height: 42, borderRadius: 12, borderWidth: 1, borderColor: c.border, paddingHorizontal: 10, backgroundColor: c.bg }}>
         {prefix ? <Text style={{ fontFamily: font.medium, color: c.textMuted }}>{prefix}</Text> : null}
         <TextInput accessibilityLabel={label} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.textSubtle} keyboardType="decimal-pad"
-          style={{ flex: 1, minWidth: 40, textAlign: 'right', fontFamily: font.medium, fontSize: 16, color: c.text }} />
+          style={{ flex: 1, minWidth: 40, textAlign: 'right', fontFamily: font.medium, fontSize: fs(16), color: c.text }} />
         <Text style={[type.footnote, { color: c.textMuted, marginLeft: 4 }]}>{suffix}</Text>
       </View>
     </View>
@@ -434,7 +434,7 @@ function PlaceField({ label, value, onChange, near, offerHere }: { label: string
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, height: 52, borderBottomWidth: 0.5, borderBottomColor: c.border }}>
         <Text style={[type.caption, { color: c.textMuted, width: 42 }]}>{label.toUpperCase()}</Text>
         <TextInput autoFocus value={q} onChangeText={setQ} placeholder="Address, place or city" placeholderTextColor={c.textSubtle} accessibilityLabel={`${label} place`}
-          style={{ flex: 1, fontFamily: font.regular, fontSize: 16, color: c.text }} />
+          style={{ flex: 1, fontFamily: font.regular, fontSize: fs(16), color: c.text }} />
         <Pressable onPress={() => setEditing(false)} hitSlop={10}><Text style={[type.subhead, { color: a.accent }]}>Cancel</Text></Pressable>
       </View>
       {offerHere ? (

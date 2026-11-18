@@ -11,7 +11,7 @@ import { api, ApiError } from '@/lib/api';
 import { PREVIEW, useSession } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
 import { AiConsentCard, needsAiConsent } from '@/components/AiConsent';
-import { font, radius, space, type, useColors, useIsDark } from '@/theme/tokens';
+import { font, radius, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
 
 /** Something Pock offers to do. Nothing happens until it's tapped (server: /api/pock/act). */
 interface Action { id: string; kind: string; title: string; detail: string | null; confirm: string; params: Record<string, unknown>; state?: 'busy' | 'done' | 'skipped' | 'error'; note?: string }
@@ -136,7 +136,7 @@ export default function Pock({ embedded = false }: { embedded?: boolean }) {
             <Icon name="chevron.left" size={18} color={c.text} />
           </Pressable>
         )}
-        <Text style={{ fontFamily: font.serifBold, fontSize: 22, color: c.text, flex: 1 }} accessibilityRole="header">{learn ? 'Learn with Pock' : 'Pock'}</Text>
+        <Text style={{ fontFamily: font.serifBold, fontSize: fs(22), color: c.text, flex: 1 }} accessibilityRole="header">{learn ? 'Learn with Pock' : 'Pock'}</Text>
         <Pressable onPress={() => { setMessages([]); setThreadId(undefined); }} hitSlop={12} accessibilityRole="button" accessibilityLabel="New conversation" disabled={!messages.length}
           style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: messages.length ? 1 : 0 }}>
           <Icon name="square.and.pencil" size={20} color={a.accent} />
@@ -160,7 +160,7 @@ export default function Pock({ embedded = false }: { embedded?: boolean }) {
             <TourTarget id="askBox" style={{ gap: 8 }}>
               {starters.map((s) => (
                 <Pressable key={s} onPress={() => void ask(s)} accessibilityRole="button" style={({ pressed }) => ({ paddingHorizontal: 18, paddingVertical: 14, borderRadius: 22, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
-                  <Text style={{ fontFamily: font.semibold, fontSize: 15, color: c.text }}>{s}</Text>
+                  <Text style={{ fontFamily: font.semibold, fontSize: fs(15), color: c.text }}>{s}</Text>
                 </Pressable>
               ))}
             </TourTarget>
@@ -200,7 +200,7 @@ export default function Pock({ embedded = false }: { embedded?: boolean }) {
           {starters.filter((q) => !messages.some((m) => m.text === q)).slice(0, 2).map((q) => (
             <Pressable key={q} onPress={() => void ask(q)} accessibilityRole="button"
               style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, backgroundColor: a.soft, opacity: pressed ? 0.7 : 1 })}>
-              <Text style={{ fontFamily: font.semibold, fontSize: 14, color: c.text }}>{q}</Text>
+              <Text style={{ fontFamily: font.semibold, fontSize: fs(14), color: c.text }}>{q}</Text>
             </Pressable>
           ))}
         </View>
@@ -213,7 +213,7 @@ export default function Pock({ embedded = false }: { embedded?: boolean }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: space.lg, marginTop: space.sm, marginBottom: embedded ? 100 : Math.max(insets.bottom, space.md), padding: 6, paddingLeft: 4, borderRadius: 28, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
         <TextInput value={draft} onChangeText={setDraft} placeholder={learn ? 'Ask about investing or money' : 'Ask anything about your money'} placeholderTextColor={c.textSubtle} multiline numberOfLines={1}
           accessibilityLabel="Your question" onSubmitEditing={() => void ask(draft)} blurOnSubmit
-          style={{ flex: 1, maxHeight: 120, minHeight: 44, borderRadius: 22, backgroundColor: 'transparent', paddingHorizontal: 14, paddingTop: 11, paddingBottom: 11, fontFamily: font.regular, fontSize: 16, color: c.text, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
+          style={{ flex: 1, maxHeight: 120, minHeight: 44, borderRadius: 22, backgroundColor: 'transparent', paddingHorizontal: 14, paddingTop: 11, paddingBottom: 11, fontFamily: font.regular, fontSize: fs(16), color: c.text, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
         <Pressable onPress={() => void ask(draft)} disabled={draft.trim().length < 2 || thinking} accessibilityLabel="Send"
           style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: draft.trim().length >= 2 && !thinking ? a.accent : c.surface2, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="arrow.up" size={20} color={draft.trim().length >= 2 && !thinking ? onAccent : c.textSubtle} />

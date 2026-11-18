@@ -6,7 +6,7 @@ import { CategoryIcon } from '@/components/CategoryIcon';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { previewTransactions } from '@/data/preview';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 interface Row { id: string; name: string; date: string; amountMinor: number; category: string | null; icon: string | null; split: { owedMinor: number } | null; move?: boolean }
 
@@ -30,7 +30,7 @@ export default function SplitPick() {
   return (
     <Screen section="spending" title="Split a purchase" back>
       <TextInput value={q} onChangeText={setQ} placeholder="Search purchases" placeholderTextColor={c.textSubtle} accessibilityLabel="Search purchases"
-        style={{ height: 44, borderRadius: 14, paddingHorizontal: 14, backgroundColor: c.surface, color: c.text, fontFamily: font.regular, fontSize: 16, marginBottom: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }} />
+        style={{ height: 44, borderRadius: 14, paddingHorizontal: 14, backgroundColor: c.surface, color: c.text, fontFamily: font.regular, fontSize: fs(16), marginBottom: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }} />
       {!rows ? <Loading error={error} /> : !list.length ? <EmptyCard title="No purchases found" body="Purchases from the last two months show here." /> : (
         <Card>
           {list.map((r, i) => (

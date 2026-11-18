@@ -13,7 +13,7 @@ import { setPref } from '@/lib/prefs';
 import * as Haptics from 'expo-haptics';
 import { api } from '@/lib/api';
 import { PREVIEW, useSession } from '@/lib/session';
-import { font, radius, space, type, useColors } from '@/theme/tokens';
+import { font, radius, space, type, useColors, fs } from '@/theme/tokens';
 
 /**
  * First-run setup, one question per screen. It opens with who you are and why you're
@@ -258,7 +258,7 @@ export default function Setup() {
             {['How you feel about money, and what you want help with', 'How you get paid, your bills and any debt', 'Where your money goes', 'What you’re saving for'].map((t, i) => (
               <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
                 <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ fontFamily: font.semibold, fontSize: 13, color: c.section.home.accent }}>{i + 1}</Text>
+                  <Text style={{ fontFamily: font.semibold, fontSize: fs(13), color: c.section.home.accent }}>{i + 1}</Text>
                 </View>
                 <Text style={[type.body, { color: c.text }]}>{t}</Text>
               </View>
@@ -420,7 +420,7 @@ export default function Setup() {
               return (
                 <Pressable key={d} onPress={() => onPick(d)} accessibilityRole="button" accessibilityLabel={`${label}: ${dayLabel(d)}`} accessibilityState={{ selected: on }}
                   style={{ minWidth: d === 31 ? 76 : 46, height: 44, paddingHorizontal: 10, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.section.home.accent : c.surface, borderWidth: 1, borderColor: on ? c.section.home.accent : c.border }}>
-                  <Text style={{ fontFamily: font.semibold, fontSize: 14, color: on ? '#fff' : c.text }}>{dayLabel(d)}</Text>
+                  <Text style={{ fontFamily: font.semibold, fontSize: fs(14), color: on ? '#fff' : c.text }}>{dayLabel(d)}</Text>
                 </Pressable>
               );
             })}

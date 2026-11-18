@@ -9,7 +9,7 @@ import { TourTarget } from '@/lib/tour';
 import { PREVIEW, useSession } from '@/lib/session';
 import type { Summary } from '@/lib/summary';
 import { useToolTint } from '@/theme/palette';
-import { font, space, type, useColors, useIsDark } from '@/theme/tokens';
+import { font, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
 import { BalanceCard, ConnectBankCard } from './Setup';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -87,10 +87,10 @@ function AllowanceCard({ d }: { d: Summary }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Text style={[type.eyebrow, { color: c.textMuted }]}>Available to spend</Text>
         <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: c.surface2 }}>
-          <Text style={[type.footnote, { fontSize: 11, color: c.textMuted }]}>Estimate</Text>
+          <Text style={[type.footnote, { fontSize: fs(11), color: c.textMuted }]}>Estimate</Text>
         </View>
       </View>
-      <Text style={{ fontFamily: font.serifBold, fontSize: 40, lineHeight: 48, letterSpacing: -1.4, color: available < 0 ? c.negative : c.text, marginTop: 4, fontVariant: ['tabular-nums'] }}
+      <Text style={{ fontFamily: font.serifBold, fontSize: fs(40), lineHeight: 48, letterSpacing: -1.4, color: available < 0 ? c.negative : c.text, marginTop: 4, fontVariant: ['tabular-nums'] }}
         accessibilityLabel={`Available to spend, estimate: ${available < 0 ? 'short by ' : ''}${money(Math.abs(available))}`}>
         {available < 0 ? '−' : ''}{money(Math.abs(available))}
       </Text>
@@ -106,7 +106,7 @@ function AllowanceCard({ d }: { d: Summary }) {
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
         <Text style={[type.footnote, { color: c.textMuted }]}>In your accounts <Text style={{ fontFamily: font.bold, color: c.text }}>{money(bank)}</Text></Text>
-        <Text style={{ fontFamily: font.semibold, fontSize: 13, color: a.accent }}>How it’s worked out ›</Text>
+        <Text style={{ fontFamily: font.semibold, fontSize: fs(13), color: a.accent }}>How it’s worked out ›</Text>
       </View>
     </Pressable>
   );
@@ -144,12 +144,12 @@ function ThisMonth({ d }: { d: Summary }) {
       <View style={{ flexDirection: 'row', gap: 16, marginTop: 12 }}>
         <View style={{ flex: 1 }}>
           <Text style={[type.footnote, { color: c.textMuted }]}>Money in</Text>
-          <Text style={{ fontFamily: font.bold, fontSize: 20, color: c.text, fontVariant: ['tabular-nums'] }}>{money(m.incomeMinor)}</Text>
+          <Text style={{ fontFamily: font.bold, fontSize: fs(20), color: c.text, fontVariant: ['tabular-nums'] }}>{money(m.incomeMinor)}</Text>
           {bar(m.incomeMinor, c.positive)}
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[type.footnote, { color: c.textMuted }]}>Money out</Text>
-          <Text style={{ fontFamily: font.bold, fontSize: 20, color: c.text, fontVariant: ['tabular-nums'] }}>{money(m.spentMinor)}</Text>
+          <Text style={{ fontFamily: font.bold, fontSize: fs(20), color: c.text, fontVariant: ['tabular-nums'] }}>{money(m.spentMinor)}</Text>
           {bar(m.spentMinor, c.negative)}
         </View>
       </View>
@@ -186,8 +186,8 @@ function ComingUp({ d }: { d: Summary }) {
       {items.length ? items.map((it, i) => (
         <View key={`${it.name}-${it.date}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, borderBottomWidth: i < items.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border }}>
           <View style={{ width: 44, alignItems: 'center' }}>
-            <Text style={[type.footnote, { fontSize: 11, color: c.textMuted }]}>{it.date === d.today ? 'TODAY' : MON[at(it.date).getUTCMonth()]!.toUpperCase()}</Text>
-            <Text style={{ fontFamily: font.bold, fontSize: 17, color: c.text }}>{it.date === d.today ? '•' : at(it.date).getUTCDate()}</Text>
+            <Text style={[type.footnote, { fontSize: fs(11), color: c.textMuted }]}>{it.date === d.today ? 'TODAY' : MON[at(it.date).getUTCMonth()]!.toUpperCase()}</Text>
+            <Text style={{ fontFamily: font.bold, fontSize: fs(17), color: c.text }}>{it.date === d.today ? '•' : at(it.date).getUTCDate()}</Text>
           </View>
           <View style={{ width: 3, height: 28, borderRadius: 2, backgroundColor: color(it.kind) }} />
           <View style={{ flex: 1 }}>

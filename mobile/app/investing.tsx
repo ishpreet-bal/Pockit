@@ -11,7 +11,7 @@ import { PREVIEW } from '@/lib/session';
 import { HomeButton, InvestingGate } from '@/components/InvestingGate';
 import { Press } from '@/components/Press';
 import { useSummary, type Summary } from '@/lib/summary';
-import { space, type, useColors } from '@/theme/tokens';
+import { space, type, useColors, fs } from '@/theme/tokens';
 
 /**
  * Investing: its own section, opened from Settings. Still being finished, so only
@@ -123,7 +123,7 @@ function Line({ symbol, name, value, pct, last, note }: { symbol: string | null;
     <Pressable disabled={!symbol} accessibilityRole={symbol ? 'button' : undefined} onPress={() => { if (symbol) router.push({ pathname: '/stock/[symbol]', params: { symbol } }); }} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.lg, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.border }}>
       <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: a.soft, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={[type.caption, { color: a.accent, fontSize: 10 }]} numberOfLines={1}>{(symbol ?? name).slice(0, 5)}</Text>
+        <Text style={[type.caption, { color: a.accent, fontSize: fs(10) }]} numberOfLines={1}>{(symbol ?? name).slice(0, 5)}</Text>
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[type.bodyStrong, { color: c.text }]}>{symbol ?? name}</Text>

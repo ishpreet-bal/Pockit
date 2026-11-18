@@ -8,7 +8,7 @@ import { PREVIEW } from '@/lib/session';
 import { useSummary, type Summary } from '@/lib/summary';
 import { Card, formatMoney } from '@/components/ui';
 import { Icon } from '@/components/Icon';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 type Part = NonNullable<Summary['home']['parts']>[number];
 const LABEL: Record<string, string> = { chequing: 'Chequing', savings: 'Savings', cash: 'Cash', investment: 'Investments', credit_card: 'Credit card' };
@@ -55,7 +55,7 @@ export function Breakdown({ d, open, onClose }: { d: Summary; open: boolean; onC
       <View style={{ backgroundColor: c.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: space.xl, paddingTop: 12, paddingBottom: Math.max(insets.bottom, space.xl), maxHeight: '88%' }}>
         <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.border, alignSelf: 'center' }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.md, marginBottom: space.sm }}>
-          <Text style={{ fontFamily: font.serifBold, fontSize: 22, color: c.text, flex: 1 }} accessibilityRole="header">Accounts you spend from</Text>
+          <Text style={{ fontFamily: font.serifBold, fontSize: fs(22), color: c.text, flex: 1 }} accessibilityRole="header">Accounts you spend from</Text>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"
             style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
             <Icon name="xmark" size={16} color={c.text} />
@@ -65,10 +65,10 @@ export function Breakdown({ d, open, onClose }: { d: Summary; open: boolean; onC
           {money.map((p) => (
             <View key={p.id} style={row}>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontFamily: font.semibold, fontSize: 16, color: p.role === 'spending' ? c.text : c.textMuted }} numberOfLines={1}>{p.name}</Text>
+                <Text style={{ fontFamily: font.semibold, fontSize: fs(16), color: p.role === 'spending' ? c.text : c.textMuted }} numberOfLines={1}>{p.name}</Text>
                 <Text style={[type.footnote, { color: c.textMuted }]}>{p.role === 'spending' ? 'Counts as spending money' : 'Set aside, not counted'}</Text>
               </View>
-              <Text style={{ fontFamily: font.semibold, fontSize: 16, color: p.role === 'spending' ? c.text : c.textMuted, fontVariant: ['tabular-nums'] }}>{formatMoney(p.minor, { cents: false })}</Text>
+              <Text style={{ fontFamily: font.semibold, fontSize: fs(16), color: p.role === 'spending' ? c.text : c.textMuted, fontVariant: ['tabular-nums'] }}>{formatMoney(p.minor, { cents: false })}</Text>
               <Switch value={p.role === 'spending'} disabled={busy === p.id || PREVIEW} trackColor={{ true: a.accent, false: c.surface2 }} thumbColor="#ffffff" {...({ activeThumbColor: '#ffffff' } as object)}
                 onValueChange={(v) => void flip(p, v)} accessibilityLabel={`Count ${p.name} as spending money`} />
             </View>

@@ -9,7 +9,7 @@ import { DatePicker, todayIso } from '@/components/DatePicker';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { previewTransactions } from '@/data/preview';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 interface Txn {
   id: string; name: string; date: string; amountMinor: number; category: string | null; categoryId?: string | null;
@@ -106,7 +106,7 @@ export function Activity({ initialCategory, initialAccount, initialFrom }: { ini
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
         <Icon name="magnifyingglass" size={16} color={c.textMuted} />
         <TextInput value={q} onChangeText={setQ} placeholder="Search purchases" placeholderTextColor={c.textSubtle} accessibilityLabel="Search purchases" returnKeyType="search"
-          style={{ flex: 1, fontFamily: font.regular, fontSize: 16, color: c.text, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
+          style={{ flex: 1, fontFamily: font.regular, fontSize: fs(16), color: c.text, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
         {q ? <Pressable onPress={() => setQ('')} hitSlop={8} accessibilityLabel="Clear search"><Icon name="xmark" size={14} color={c.textMuted} /></Pressable> : null}
       </View>
 

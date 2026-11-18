@@ -8,7 +8,7 @@ import { Icon } from '@/components/Icon';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
-import { font, radius, space, type, useColors } from '@/theme/tokens';
+import { font, radius, space, type, useColors, fs } from '@/theme/tokens';
 import type { Share } from './txn/[id]';
 
 interface Owed {
@@ -151,10 +151,10 @@ function OpenShare({ share, expanded, onToggle, deposits, onPayback }: {
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 44, borderRadius: radius.control, backgroundColor: c.surface2, paddingHorizontal: 12 }}>
-              <Text style={{ fontFamily: font.medium, fontSize: 16, color: c.textMuted, marginRight: 4 }}>$</Text>
+              <Text style={{ fontFamily: font.medium, fontSize: fs(16), color: c.textMuted, marginRight: 4 }}>$</Text>
               <TextInput value={part} onChangeText={(t) => setPart(t.replace(/[^0-9.]/g, ''))} placeholder="Some of it" placeholderTextColor={c.textSubtle}
                 keyboardType="decimal-pad" inputMode="decimal" accessibilityLabel="Amount paid back"
-                style={[{ flex: 1, fontFamily: font.regular, fontSize: 16, color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
+                style={[{ flex: 1, fontFamily: font.regular, fontSize: fs(16), color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
             </View>
             <Pressable disabled={!Number(part)} onPress={() => void run('part', { amount: Number(part) })} accessibilityRole="button" hitSlop={8}>
               <Text style={[type.label, { color: Number(part) ? accent.accent : c.textSubtle }]}>{busy === 'part' ? 'Saving…' : 'Record'}</Text>

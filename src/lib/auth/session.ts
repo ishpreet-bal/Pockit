@@ -244,3 +244,17 @@ export async function audit(entry: {
     // Intentionally swallowed.
   }
 }
+
+/**
+ * Sign out every other device after a password change, keeping the one that made
+ * the change signed in.
+ */
+export async function revokeOtherSessions(userId: string): Promise<void> {
+  const raw = await presentedToken();
+  const token = raw ? unsign(raw, env.AUTH_SECRET) : null;
+  const keep = token ? hashToken(token) : null;
+  await withoutUser((tx) => tx.update(sessions).set({ revokedAt: new Date() }).where(and(
+    eq(sessions.userId, userId), isNull(sessions.revokedAt),
+    ...(keep ? [dsql`${sessions.tokenHash} <> ${keep}`] : []),
+  )));
+}

@@ -3,7 +3,7 @@ import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Icon } from './Icon';
 import { formatMoney } from './ui';
-import { font, radius, space, type, useColors } from '@/theme/tokens';
+import { font, radius, space, type, useColors, fs } from '@/theme/tokens';
 
 /**
  * What the person chose. Mirrors the server's cost share; amounts are worked out
@@ -102,10 +102,10 @@ export function SplitEditor({ totalMinor, on, onToggle, value, onChange, accent 
               </Pressable>
               {uneven ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1.5, borderBottomColor: accent.accent, height: 46 }}>
-                  <Text style={{ fontFamily: font.medium, fontSize: 17, color: c.textMuted, marginRight: 4 }}>$</Text>
+                  <Text style={{ fontFamily: font.medium, fontSize: fs(17), color: c.textMuted, marginRight: 4 }}>$</Text>
                   <TextInput value={value.mine} onChangeText={(t) => set({ mine: clean(t) })} placeholder="Your part" placeholderTextColor={c.textSubtle}
                     keyboardType="decimal-pad" inputMode="decimal" accessibilityLabel="Your part"
-                    style={[{ flex: 1, fontFamily: font.regular, fontSize: 17, color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
+                    style={[{ flex: 1, fontFamily: font.regular, fontSize: fs(17), color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
                 </View>
               ) : null}
 
@@ -130,7 +130,7 @@ export function SplitEditor({ totalMinor, on, onToggle, value, onChange, accent 
             <TextInput value={value.withWhom} onChangeText={(t) => set({ withWhom: t })} maxLength={200}
               placeholder={value.kind === 'split' ? 'Who with? (optional) e.g. Sam, Priya' : 'Who for? (optional) e.g. Mom'} placeholderTextColor={c.textSubtle}
               accessibilityLabel="Who"
-              style={[{ flex: 1, fontFamily: font.regular, fontSize: 16, color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
+              style={[{ flex: 1, fontFamily: font.regular, fontSize: fs(16), color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
           </View>
 
           <View style={{ borderRadius: radius.tile, backgroundColor: accent.soft, padding: space.md, gap: 4 }}>
@@ -165,7 +165,7 @@ function Toggle({ options, value, onChange }: { options: [string, string][]; val
       {options.map(([k, label]) => (
         <Pressable key={k} onPress={() => { onChange(k); void Haptics.selectionAsync(); }} accessibilityRole="button" accessibilityState={{ selected: value === k }}
           style={{ flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center', backgroundColor: value === k ? c.surface : 'transparent' }}>
-          <Text style={{ fontFamily: font.medium, fontSize: 14, color: value === k ? c.text : c.textMuted }} numberOfLines={1}>{label}</Text>
+          <Text style={{ fontFamily: font.medium, fontSize: fs(14), color: value === k ? c.text : c.textMuted }} numberOfLines={1}>{label}</Text>
         </Pressable>
       ))}
     </View>
@@ -193,7 +193,7 @@ function Stepper({ value, min, max, onChange, accent, disabled }: { value: numbe
   const btn = (label: string, next: number, off: boolean) => (
     <Pressable onPress={() => { if (!off) { void Haptics.selectionAsync(); onChange(next); } }} disabled={off} accessibilityRole="button" accessibilityLabel={label === '−' ? 'Fewer people' : 'More people'} hitSlop={6}
       style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: off ? c.border : accent, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontFamily: font.semibold, fontSize: 18, color: off ? c.textSubtle : accent }}>{label}</Text>
+      <Text style={{ fontFamily: font.semibold, fontSize: fs(18), color: off ? c.textSubtle : accent }}>{label}</Text>
     </Pressable>
   );
   return (

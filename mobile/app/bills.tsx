@@ -11,7 +11,7 @@ import { Icon } from '@/components/Icon';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 interface Yours { id: string; name: string; amountMinor: number; cadence: string; interval: number; direction: 'inflow' | 'outflow'; type: string; next: string | null; category: string | null; monthlyMinor: number }
 interface Found { key: string; name: string; amountMinor: number; cadence: string; next: string; kind: string; type: string; times: number; category: string | null; monthlyMinor: number }
@@ -97,8 +97,8 @@ export default function Bills() {
           <Card>
             {soon.length ? soon.map((s, i) => row(s.key,
               <View style={{ width: 44, alignItems: 'center' }}>
-                <Text style={[type.footnote, { fontSize: 11, color: c.textMuted }]}>{MON[at(s.date).getUTCMonth()]!.toUpperCase()}</Text>
-                <Text style={{ fontFamily: font.bold, fontSize: 17, color: c.text }}>{at(s.date).getUTCDate()}</Text>
+                <Text style={[type.footnote, { fontSize: fs(11), color: c.textMuted }]}>{MON[at(s.date).getUTCMonth()]!.toUpperCase()}</Text>
+                <Text style={{ fontFamily: font.bold, fontSize: fs(17), color: c.text }}>{at(s.date).getUTCDate()}</Text>
               </View>,
               s.name, inDays(s.date),
               <Text style={[type.body, { color: s.inflow ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{s.inflow ? '+' : ''}{money(s.minor)}</Text>,

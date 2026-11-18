@@ -5,7 +5,7 @@ import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useSharedValue,
 import { Press } from './Press';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { radius, space, type, useColors, useIsDark, type Section } from '@/theme/tokens';
+import { radius, space, type, useColors, useIsDark, type Section, fs } from '@/theme/tokens';
 import { soft } from '@/theme/palette';
 import { Icon } from './Icon';
 import { PockMark } from './Pock';
@@ -54,7 +54,7 @@ export function Screen({
             </Pressable>
           ) : null}
           <View style={{ flex: 1 }}>
-            <Text style={[small ? type.headline : type.title2, { color: c.text }, small && { fontSize: 17 }]} accessibilityRole="header" numberOfLines={1}>{title}</Text>
+            <Text style={[small ? type.headline : type.title2, { color: c.text }, small && { fontSize: fs(17) }]} accessibilityRole="header" numberOfLines={1}>{title}</Text>
             {eyebrow ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]} numberOfLines={1}>{eyebrow}</Text> : null}
           </View>
           {right}
@@ -140,7 +140,7 @@ export function Row({
     >
       {color ? (
         <View style={{ width: 34, height: 34, borderRadius: 12, backgroundColor: soft(color, dark), alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={[type.headline, { color, fontSize: 14 }]}>{title.trim().charAt(0).toUpperCase()}</Text>
+          <Text style={[type.headline, { color, fontSize: fs(14) }]}>{title.trim().charAt(0).toUpperCase()}</Text>
         </View>
       ) : null}
       <View style={{ flex: 1 }}>
@@ -322,7 +322,7 @@ export function Shortcuts({ items }: { items: { icon: string; label: string; onP
           <View style={{ width: 56, height: 56, borderRadius: 20, backgroundColor: it.color ? soft(it.color, dark) : c.surface, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={it.icon} size={23} color={it.color ?? a.accent} />
           </View>
-          <Text style={[type.footnote, { fontSize: 13, color: c.text }]} numberOfLines={1}>{it.label}</Text>
+          <Text style={[type.footnote, { fontSize: fs(13), color: c.text }]} numberOfLines={1}>{it.label}</Text>
         </Press>
       ))}
     </View>

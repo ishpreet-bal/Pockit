@@ -12,7 +12,7 @@ import { useAllowanceColors } from '@/components/home/Overview';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { useSummary, type Summary } from '@/lib/summary';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 const money = (m: number) => formatMoney(m, { cents: false });
 const STEP = 2500; // $25 a tap
@@ -108,7 +108,7 @@ function PlanBody({ d }: { d: Summary }) {
           <Text style={[type.headline, { color: c.text }]}>Available to spend</Text>
           <Text style={[type.footnote, { color: c.textMuted }]}>{al?.payday ? 'until payday' : 'this month'} · estimate</Text>
         </View>
-        <Text style={{ fontFamily: font.serifBold, fontSize: 34, color: availableNow < 0 ? c.negative : c.text, marginTop: 4, fontVariant: ['tabular-nums'] }}>
+        <Text style={{ fontFamily: font.serifBold, fontSize: fs(34), color: availableNow < 0 ? c.negative : c.text, marginTop: 4, fontVariant: ['tabular-nums'] }}>
           {availableNow < 0 ? '−' : ''}{money(Math.abs(availableNow))}
         </Text>
         <View style={{ marginTop: 10 }}>
@@ -235,7 +235,7 @@ export function Stepper({ value, onChange, disabled, label }: { value: number; o
   const btn = (icon: string, delta: number, name: string) => (
     <Pressable onPress={() => onChange(value + delta)} disabled={disabled || (delta < 0 && value <= 0)} accessibilityRole="button" accessibilityLabel={`${name} ${label}`}
       style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.6 : 1 })}>
-      <Text style={{ fontFamily: font.bold, fontSize: 18, color: a.accent, lineHeight: 20 }}>{icon}</Text>
+      <Text style={{ fontFamily: font.bold, fontSize: fs(18), color: a.accent, lineHeight: 20 }}>{icon}</Text>
     </Pressable>
   );
   return (
@@ -244,7 +244,7 @@ export function Stepper({ value, onChange, disabled, label }: { value: number; o
       <TextInput value={text ?? String(Math.round(value / 100))} editable={!disabled} keyboardType="number-pad" accessibilityLabel={`Monthly amount for ${label}`}
         onFocus={() => setText(String(Math.round(value / 100)))} onChangeText={setText}
         onBlur={() => { const n = toMinor(text ?? ''); if (n !== null) onChange(n); setText(null); }}
-        style={{ width: 64, textAlign: 'center', fontFamily: font.bold, fontSize: 15, color: c.text, paddingVertical: 6, borderRadius: 10, backgroundColor: c.surface2, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
+        style={{ width: 64, textAlign: 'center', fontFamily: font.bold, fontSize: fs(15), color: c.text, paddingVertical: 6, borderRadius: 10, backgroundColor: c.surface2, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
       {btn('+', STEP, 'More for')}
     </View>
   );

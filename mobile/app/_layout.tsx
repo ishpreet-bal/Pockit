@@ -3,8 +3,8 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_400Regular_Italic, PlusJakartaSans_500Medium, PlusJakartaSans_500Medium_Italic, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
-import 'react-native-reanimated';
-import { setAccentHue, setAppearance, useColors, useIsDark } from '@/theme/tokens';
+import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
+import { setA11y, setAccentHue, setAppearance, useA11y, useColors, useIsDark, type Motion, type TextSize } from '@/theme/tokens';
 import { getAppearance, getText } from '@/lib/prefs';
 import { SessionProvider } from '@/lib/session';
 import { SummaryProvider } from '@/lib/summary';
@@ -26,6 +26,17 @@ export default function RootLayout() {
   useEffect(() => { void getAppearance().then(setAppearance); }, []);
   // The accent colour picked in Settings, if any (Pockit green otherwise).
   useEffect(() => { void getText('accentHue').then((v) => { const h = v === null ? NaN : Number(v); if (Number.isFinite(h)) setAccentHue(h); }); }, []);
+  // Text size, contrast and motion chosen in Settings → Accessibility.
+  useEffect(() => {
+    void Promise.all([getText('textSize'), getText('contrast'), getText('motion')]).then(([t, h, m]) => {
+      setA11y({
+        ...(t && ['small', 'default', 'large', 'xlarge'].includes(t) ? { textSize: t as TextSize } : {}),
+        highContrast: h === 'high',
+        ...(m && ['standard', 'reduced', 'off'].includes(m) ? { motion: m as Motion } : {}),
+      });
+    });
+  }, []);
+  const { motion } = useA11y();
   useEffect(() => { if (loaded) void SplashScreen.hideAsync(); }, [loaded]);
   if (!loaded) return null;
 
@@ -38,9 +49,11 @@ export default function RootLayout() {
       <SummaryProvider>
       <ThemeProvider value={theme}>
         <StatusBar style={dark ? 'light' : 'dark'} />
+        {/* Reduce motion: every animation jumps to where it ends. Standard follows the phone's own setting. */}
+        <ReducedMotionConfig mode={motion === 'standard' ? ReduceMotion.System : ReduceMotion.Always} />
         <AppLock>
         <TourProvider>
-        <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: c.bg } }}>
+        <Stack screenOptions={{ headerShown: false, animation: motion === 'off' ? 'none' : motion === 'reduced' ? 'fade' : 'slide_from_right', contentStyle: { backgroundColor: c.bg } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
           <Stack.Screen name="sign-up" />

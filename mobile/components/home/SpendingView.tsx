@@ -10,7 +10,7 @@ import { PREVIEW } from '@/lib/session';
 import type { Summary } from '@/lib/summary';
 import { TourTarget } from '@/lib/tour';
 import { OTHER, useChartTints } from '@/theme/palette';
-import { font, space, type, useColors, useIsDark } from '@/theme/tokens';
+import { font, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
 import { Insights } from './Overview';
 
 interface BudgetCat { id: string; name: string; icon: string | null; spentMinor: number; planMinor: number | null }
@@ -55,8 +55,8 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
           <View style={{ alignItems: 'center', justifyContent: 'center' }}>
             <Donut parts={parts} size={128} stroke={18} bg={c.surface} />
             <View style={{ position: 'absolute', alignItems: 'center' }}>
-              <Text style={[type.footnote, { fontSize: 11, color: c.textMuted }]}>Spent</Text>
-              <Text style={{ fontFamily: font.bold, fontSize: 18, color: c.text }}>{money(spent)}</Text>
+              <Text style={[type.footnote, { fontSize: fs(11), color: c.textMuted }]}>Spent</Text>
+              <Text style={{ fontFamily: font.bold, fontSize: fs(18), color: c.text }}>{money(spent)}</Text>
             </View>
           </View>
           <View style={{ flex: 1, gap: 7 }}>
@@ -119,9 +119,9 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
               const now = i === history.length - 1;
               return (
                 <View key={h.month} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-                  <Text style={[type.footnote, { fontSize: 10, color: c.textMuted }]} numberOfLines={1}>{h.spentMinor >= 100_000 ? `${Math.round(h.spentMinor / 100_000)}k` : Math.round(h.spentMinor / 100)}</Text>
+                  <Text style={[type.footnote, { fontSize: fs(10), color: c.textMuted }]} numberOfLines={1}>{h.spentMinor >= 100_000 ? `${Math.round(h.spentMinor / 100_000)}k` : Math.round(h.spentMinor / 100)}</Text>
                   <Animated.View entering={FadeInDown.delay(200 + i * 60).duration(420)} style={{ width: '100%', height: Math.max(4, (h.spentMinor / maxMonth) * 80), borderRadius: 6, backgroundColor: now ? a.accent : c.surface2 }} />
-                  <Text style={[type.footnote, { fontSize: 11, color: now ? c.text : c.textMuted, fontFamily: now ? font.bold : font.regular }]}>{MON[Number(h.month.slice(5, 7)) - 1]}</Text>
+                  <Text style={[type.footnote, { fontSize: fs(11), color: now ? c.text : c.textMuted, fontFamily: now ? font.bold : font.regular }]}>{MON[Number(h.month.slice(5, 7)) - 1]}</Text>
                 </View>
               );
             })}

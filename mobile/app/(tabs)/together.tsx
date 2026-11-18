@@ -11,7 +11,7 @@ import { createSpace, inviteToSpace, joinSpace, listSpaces, switchSpace, type Sp
 import { useSummary } from '@/lib/summary';
 import { TourTarget } from '@/lib/tour';
 import { soft, useToolTint } from '@/theme/palette';
-import { font, space, type, useColors, useIsDark } from '@/theme/tokens';
+import { font, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
 
 interface Person { key: string; name: string; netMinor: number; owesYouMinor: number; youOweMinor: number; items: unknown[] }
 interface Friends { people: Person[]; owesYouMinor: number; youOweMinor: number }
@@ -73,7 +73,7 @@ export default function Together() {
             <Press onPress={() => router.push('/friends')} accessibilityRole="button" accessibilityLabel={`Balance with friends: ${net >= 0 ? 'coming back to you' : 'you owe'} ${formatMoney(Math.abs(net))}`} depth={0.985}
               style={{ backgroundColor: c.surface, borderRadius: 22, padding: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
               <Text style={[type.eyebrow, { color: c.textMuted }]}>{net > 0 ? 'Coming back to you' : net < 0 ? 'You owe overall' : 'All square'}</Text>
-              <Text style={{ fontFamily: font.serifBold, fontSize: 32, color: net < 0 ? c.negative : c.text, fontVariant: ['tabular-nums'] }}>{formatMoney(Math.abs(net), { cents: false })}</Text>
+              <Text style={{ fontFamily: font.serifBold, fontSize: fs(32), color: net < 0 ? c.negative : c.text, fontVariant: ['tabular-nums'] }}>{formatMoney(Math.abs(net), { cents: false })}</Text>
               <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
                 <Stat label="Owed to you" value={friends.owesYouMinor} color={c.positive} />
                 <Stat label="You owe" value={friends.youOweMinor} color={friends.youOweMinor ? c.negative : c.textMuted} />
@@ -170,7 +170,7 @@ function SpaceCard({ sp, onOpen }: { sp: Space; onOpen: (path: '/new-goal' | '/b
       {code ? (
         <View style={{ alignItems: 'center', paddingVertical: 10, borderRadius: 14, backgroundColor: c.bg }}>
           <Text style={[type.footnote, { color: c.textMuted }]}>Invite code · works once, for 7 days</Text>
-          <Text selectable style={{ fontFamily: font.bold, fontSize: 26, letterSpacing: 5, color: c.text, marginTop: 2 }}>{code}</Text>
+          <Text selectable style={{ fontFamily: font.bold, fontSize: fs(26), letterSpacing: 5, color: c.text, marginTop: 2 }}>{code}</Text>
           <Pressable onPress={() => void Share.share({ message: `Join "${sp.name}" on Pockit: open Together, tap Join with a code, and enter ${code}` })} hitSlop={8} accessibilityRole="button">
             <Text style={[type.label, { color: a.accent, marginTop: 6 }]}>Share code</Text>
           </Pressable>
@@ -217,7 +217,7 @@ function StartSpace({ onDone }: { onDone: () => void }) {
           placeholder={mode === 'start' ? 'Name it, e.g. Apartment' : '8-letter code'} placeholderTextColor={c.textSubtle}
           autoCapitalize={mode === 'join' ? 'characters' : 'words'} maxLength={mode === 'join' ? 12 : 40}
           accessibilityLabel={mode === 'start' ? 'Shared space name' : 'Invite code'}
-          style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: c.bg, color: c.text, fontFamily: font.regular, fontSize: 16 }} />
+          style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: c.bg, color: c.text, fontFamily: font.regular, fontSize: fs(16) }} />
         <Pressable onPress={() => void go()} disabled={!ok || busy} accessibilityRole="button"
           style={{ height: 44, flexShrink: 0, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: ok ? a.accent : c.surface2 }}>
           <Text style={[type.label, { color: ok ? '#fff' : c.textSubtle }]}>{busy ? '…' : mode === 'start' ? 'Create' : 'Join'}</Text>

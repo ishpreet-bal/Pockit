@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { Icon } from './Icon';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -52,7 +52,7 @@ export function DatePicker({ label, value, onChange, min, max, clearable = false
               <Pressable onPress={() => step(-1)} accessibilityRole="button" accessibilityLabel="Previous month" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="chevron.left" size={18} color={c.text} />
               </Pressable>
-              <Text style={{ fontFamily: font.bold, fontSize: 17, color: c.text }}>{MONTHS[view.m]} {view.y}</Text>
+              <Text style={{ fontFamily: font.bold, fontSize: fs(17), color: c.text }}>{MONTHS[view.m]} {view.y}</Text>
               <Pressable onPress={() => step(1)} accessibilityRole="button" accessibilityLabel="Next month" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="chevron.right" size={18} color={c.text} />
               </Pressable>
@@ -72,7 +72,7 @@ export function DatePicker({ label, value, onChange, min, max, clearable = false
                   <Pressable key={iso} disabled={Boolean(off)} onPress={() => { onChange(iso); setOpen(false); }} accessibilityRole="button" accessibilityLabel={niceDate(iso)}
                     style={{ width: `${100 / 7}%`, height: 44, alignItems: 'center', justifyContent: 'center' }}>
                     <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? a.accent : 'transparent', borderWidth: iso === today && !on ? 1 : 0, borderColor: a.accent }}>
-                      <Text style={{ fontFamily: on ? font.bold : font.regular, fontSize: 15, color: on ? '#fff' : off ? c.textSubtle : c.text, opacity: off ? 0.4 : 1 }}>{d}</Text>
+                      <Text style={{ fontFamily: on ? font.bold : font.regular, fontSize: fs(15), color: on ? '#fff' : off ? c.textSubtle : c.text, opacity: off ? 0.4 : 1 }}>{d}</Text>
                     </View>
                   </Pressable>
                 );

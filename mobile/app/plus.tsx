@@ -8,7 +8,7 @@ import { Button, FormError } from '@/components/form';
 import { API_URL } from '@/lib/api';
 import { buy, loadPlanOptions, purchasesAvailable, restore, type PlanOption } from '@/lib/purchases';
 import { useSession } from '@/lib/session';
-import { font, radius, space, type, useColors, useIsDark } from '@/theme/tokens';
+import { font, radius, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
 
 const PERKS = [
   ['Unlimited Ask Pock', 'Ask as much as you like about your money, any time.'],
@@ -77,7 +77,7 @@ export default function Plus() {
         <View style={{ gap: space.lg }}>
           {PERKS.map(([title, body]) => (
             <View key={title} style={{ flexDirection: 'row', gap: space.md }}>
-              <Text style={{ fontSize: 18, color: a.accent }}>✓</Text>
+              <Text style={{ fontSize: fs(18), color: a.accent }}>✓</Text>
               <View style={{ flex: 1 }}>
                 <Text style={[type.headline, { color: c.text }]}>{title}</Text>
                 <Text style={[type.subhead, { color: c.textMuted, marginTop: 2 }]}>{body}</Text>

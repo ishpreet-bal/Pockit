@@ -14,7 +14,7 @@ import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
 import { useTint } from '@/theme/palette';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -106,11 +106,11 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
         <View style={{ alignItems: 'center', justifyContent: 'center' }}>
           <Ring value={v} color={color} />
           <View style={{ position: 'absolute', alignItems: 'center' }}>
-            <Text style={{ fontFamily: font.bold, fontSize: 26, color: c.text }}>{goal.targetMinor ? `${Math.round(v * 100)}%` : '—'}</Text>
+            <Text style={{ fontFamily: font.bold, fontSize: fs(26), color: c.text }}>{goal.targetMinor ? `${Math.round(v * 100)}%` : '—'}</Text>
             <Text style={[type.footnote, { color: c.textMuted }]}>{goal.achieved ? 'Reached' : goal.paused ? 'Paused' : 'saved'}</Text>
           </View>
         </View>
-        <Text style={{ fontFamily: font.serifBold, fontSize: 30, color: c.text, marginTop: space.md }}>{money(goal.currentMinor)}</Text>
+        <Text style={{ fontFamily: font.serifBold, fontSize: fs(30), color: c.text, marginTop: space.md }}>{money(goal.currentMinor)}</Text>
         <Text style={[type.subhead, { color: c.textMuted }]}>of {money(goal.targetMinor)}{goal.targetDate ? ` by ${longDate(goal.targetDate)}` : ''}</Text>
       </View>
 
@@ -150,7 +150,7 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
           {!out ? (
             <Pressable onPress={() => setHad(!had)} accessibilityRole="checkbox" accessibilityState={{ checked: had }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: had ? a.accent : c.border, backgroundColor: had ? a.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                {had ? <Text style={{ color: '#fff', fontFamily: font.bold, fontSize: 13 }}>✓</Text> : null}
+                {had ? <Text style={{ color: '#fff', fontFamily: font.bold, fontSize: fs(13) }}>✓</Text> : null}
               </View>
               <Text style={[type.footnote, { color: c.text, flex: 1 }]}>Money I already had (not this month’s saving)</Text>
             </Pressable>
@@ -241,7 +241,7 @@ function EntryEditor({ goalId, entry, onDone, onCancel }: { goalId: string; entr
         {sign > 0 ? (
           <Pressable onPress={() => setHad(!had)} accessibilityRole="checkbox" accessibilityState={{ checked: had }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: had ? a.accent : c.border, backgroundColor: had ? a.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-              {had ? <Text style={{ color: '#fff', fontFamily: font.bold, fontSize: 13 }}>✓</Text> : null}
+              {had ? <Text style={{ color: '#fff', fontFamily: font.bold, fontSize: fs(13) }}>✓</Text> : null}
             </View>
             <Text style={[type.footnote, { color: c.text, flex: 1 }]}>Money I already had (not this month’s saving)</Text>
           </Pressable>

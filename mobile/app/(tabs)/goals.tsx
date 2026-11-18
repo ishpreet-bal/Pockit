@@ -7,7 +7,7 @@ import { TourTarget } from '@/lib/tour';
 import { PREVIEW } from '@/lib/session';
 import { useSummary, type Summary } from '@/lib/summary';
 import { useTint } from '@/theme/palette';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const money = (m: number) => formatMoney(m, { cents: false });
@@ -44,11 +44,11 @@ function Body({ d }: { d: Summary }) {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <View>
             <Text style={[type.eyebrow, { color: c.textMuted }]}>Saving each month</Text>
-            <Text style={{ fontFamily: font.serifBold, fontSize: 32, color: c.text, fontVariant: ['tabular-nums'] }}>{money(monthly)}</Text>
+            <Text style={{ fontFamily: font.serifBold, fontSize: fs(32), color: c.text, fontVariant: ['tabular-nums'] }}>{money(monthly)}</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={[type.eyebrow, { color: c.textMuted }]}>Saved so far</Text>
-            <Text style={{ fontFamily: font.bold, fontSize: 20, color: c.text, marginTop: 6, fontVariant: ['tabular-nums'] }}>{money(saved)}</Text>
+            <Text style={{ fontFamily: font.bold, fontSize: fs(20), color: c.text, marginTop: 6, fontVariant: ['tabular-nums'] }}>{money(saved)}</Text>
           </View>
         </View>
         {withAmount.length ? (
@@ -68,7 +68,7 @@ function Body({ d }: { d: Summary }) {
         ) : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 }}>
           <Text style={[type.footnote, { color: c.textMuted }]}>{money(thisMonth)} put in this month</Text>
-          <Text style={{ fontFamily: font.semibold, fontSize: 13, color: a.accent }}>{monthly ? 'Change the split ›' : 'Set monthly amounts ›'}</Text>
+          <Text style={{ fontFamily: font.semibold, fontSize: fs(13), color: a.accent }}>{monthly ? 'Change the split ›' : 'Set monthly amounts ›'}</Text>
         </View>
       </Pressable>
 
@@ -123,7 +123,7 @@ function GoalCard({ g, color }: { g: Summary['goals'][number]; color: string }) 
           <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{g.name}</Text>
           <Text style={[type.footnote, { color: behind ? c.warning : c.textMuted }]} numberOfLines={1}>{behind ? `A little behind · ${line}` : line}</Text>
         </View>
-        <Text style={{ fontFamily: font.bold, fontSize: 15, color: c.text }}>{Math.round(v * 100)}%</Text>
+        <Text style={{ fontFamily: font.bold, fontSize: fs(15), color: c.text }}>{Math.round(v * 100)}%</Text>
       </View>
       <View style={{ marginTop: 14 }}><Bar value={v} color={color} height={8} /></View>
       <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>{money(g.currentMinor)} of {money(g.targetMinor)}</Text>

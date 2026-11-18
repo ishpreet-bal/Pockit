@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Card, EmptyCard, formatMoney, Loading, Screen } from '@/components/ui';
 import { useAllowanceColors } from '@/components/home/Overview';
 import { useSummary } from '@/lib/summary';
-import { font, space, type, useColors } from '@/theme/tokens';
+import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -45,8 +45,8 @@ export default function Calendar() {
               {w.items.map((it, i) => (
                 <View key={`${it.name}-${it.date}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderBottomWidth: i < w.items.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border }}>
                   <View style={{ width: 40, alignItems: 'center' }}>
-                    <Text style={[type.footnote, { fontSize: 11, color: c.textMuted }]}>{DAY[at(it.date).getUTCDay()]!.toUpperCase()}</Text>
-                    <Text style={{ fontFamily: font.bold, fontSize: 16, color: c.text }}>{at(it.date).getUTCDate()}</Text>
+                    <Text style={[type.footnote, { fontSize: fs(11), color: c.textMuted }]}>{DAY[at(it.date).getUTCDay()]!.toUpperCase()}</Text>
+                    <Text style={{ fontFamily: font.bold, fontSize: fs(16), color: c.text }}>{at(it.date).getUTCDate()}</Text>
                   </View>
                   <View style={{ width: 3, height: 28, borderRadius: 2, backgroundColor: color(it.kind) }} />
                   <Text style={[type.body, { color: c.text, flex: 1 }]} numberOfLines={1}>{it.name}</Text>

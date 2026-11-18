@@ -6,7 +6,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { PockMark } from '@/components/Pock';
 import { Button } from '@/components/form';
 import { useSession } from '@/lib/session';
-import { space, type, useColors } from '@/theme/tokens';
+import { space, type, useColors, fs } from '@/theme/tokens';
 
 /** The first screen anyone sees. One sentence about what Pockit does, and two ways in. */
 export default function Welcome() {
@@ -21,7 +21,7 @@ export default function Welcome() {
         <Animated.View entering={FadeInDown.duration(600)} style={{ width: 84, height: 84, borderRadius: 26, backgroundColor: a.soft, alignItems: 'center', justifyContent: 'center' }}>
           <PockMark size={46} color={a.accent} />
         </Animated.View>
-        <Animated.Text entering={FadeInDown.delay(150).duration(600)} style={[type.largeTitle, { color: c.text, fontSize: 38, lineHeight: 44, marginTop: space.xxl }]}>
+        <Animated.Text entering={FadeInDown.delay(150).duration(600)} style={[type.largeTitle, { color: c.text, fontSize: fs(38), lineHeight: 44, marginTop: space.xxl }]}>
           Know what you{'\n'}can spend.
         </Animated.Text>
         <Animated.Text entering={FadeInDown.delay(300).duration(600)} style={[type.body, { color: c.textMuted, marginTop: space.md, lineHeight: 23 }]}>

@@ -6,7 +6,7 @@ import { Card, Row, Screen, SectionHeader } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
-import { font, radius, space, type, useColors } from '@/theme/tokens';
+import { font, radius, space, type, useColors, fs } from '@/theme/tokens';
 
 interface Result { symbol: string; name: string; kind: string; exchange: string | null }
 
@@ -55,7 +55,7 @@ function Search() {
         <Icon name="magnifyingglass" size={18} color={c.textSubtle} />
         <TextInput value={q} onChangeText={setQ} autoFocus placeholder="Ticker or company — e.g. Apple, XEQT" placeholderTextColor={c.textSubtle}
           autoCapitalize="none" autoCorrect={false} accessibilityLabel="Search stocks and funds"
-          style={{ flex: 1, fontFamily: font.regular, fontSize: 17, color: c.text, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
+          style={{ flex: 1, fontFamily: font.regular, fontSize: fs(17), color: c.text, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
       </View>
       <SectionHeader title={q.trim() ? (searching && !results.length ? 'Searching…' : 'Results') : 'Popular with Canadians'} />
       {list.length ? (

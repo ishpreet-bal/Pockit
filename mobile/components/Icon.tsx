@@ -8,6 +8,11 @@ import { SymbolView } from 'expo-symbols';
  * from a browser at iPhone size — show the same shapes.
  */
 const WEB: Record<string, string> = {
+  'dollarsign.circle': 'paid',
+  'paintbrush': 'palette',
+  'textformat.size': 'format_size',
+  'bell': 'notifications',
+  'lock': 'lock',
   'house.fill': 'home',
   'arrow.left.arrow.right': 'swap_horiz',
   'target': 'track_changes',

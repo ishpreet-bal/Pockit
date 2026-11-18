@@ -4,7 +4,7 @@ import { forwardRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { font, radius, space, type, useColors, useIsDark, type Section } from '@/theme/tokens';
+import { font, radius, space, type, useColors, useIsDark, type Section, fs } from '@/theme/tokens';
 
 /**
  * A full-screen step: optional back link and progress at the top, the question in
@@ -61,7 +61,7 @@ export function Button({
           name with it, from screen readers. */}
       {loading
         ? <Animated.View key="busy" entering={FadeIn.duration(160)}><ActivityIndicator color={fg} /></Animated.View>
-        : <Text style={{ fontFamily: font.semibold, fontSize: 16, color: fg }}>{label}</Text>}
+        : <Text style={{ fontFamily: font.semibold, fontSize: fs(16), color: fg }}>{label}</Text>}
     </Press>
   );
 }
@@ -80,14 +80,14 @@ export const Field = forwardRef<TextInput, TextInputProps & { label: string; err
           borderBottomWidth: 1.5,
           borderColor: error ? c.negative : focused ? c.section[section].accent : c.border,
         }}>
-          {prefix ? <Text style={{ fontFamily: font.medium, fontSize: 18, color: c.textMuted, marginRight: 4 }}>{prefix}</Text> : null}
+          {prefix ? <Text style={{ fontFamily: font.medium, fontSize: fs(18), color: c.textMuted, marginRight: 4 }}>{prefix}</Text> : null}
           <TextInput
             ref={ref}
             placeholderTextColor={c.textSubtle}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             // The field's own border shows focus; the browser outline (web previews only) would double it.
-            style={[{ flex: 1, fontFamily: font.regular, fontSize: 18, color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object), style]}
+            style={[{ flex: 1, fontFamily: font.regular, fontSize: fs(18), color: c.text }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object), style]}
             secureTextEntry={secureTextEntry && !reveal}
             accessibilityLabel={label}
             accessibilityHint={error ?? hint}
@@ -120,7 +120,7 @@ export function Chip({ label, selected, onPress, section = 'home' }: { label: st
         borderWidth: 1, borderColor: selected ? a.accent : c.border,
       }}
     >
-      <Text style={{ fontFamily: font.regular, fontSize: 16, color: selected ? a.accent : c.text }}>{label}</Text>
+      <Text style={{ fontFamily: font.regular, fontSize: fs(16), color: selected ? a.accent : c.text }}>{label}</Text>
     </Pressable>
   );
 }

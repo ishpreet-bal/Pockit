@@ -93,11 +93,45 @@ function withHue(base: Palette, isDark: boolean, hue: number): Palette {
   return p;
 }
 
+/* ---------------- Accessibility: text size, contrast, motion ---------------- */
+
+export type TextSize = 'small' | 'default' | 'large' | 'xlarge';
+export type Motion = 'standard' | 'reduced' | 'off';
+export const TEXT_SCALE: Record<TextSize, number> = { small: 0.92, default: 1, large: 1.15, xlarge: 1.32 };
+let a11y = { textSize: 'default' as TextSize, highContrast: false, motion: 'standard' as Motion, version: 0 };
+const a11yListeners = new Set<() => void>();
+/** Text at the chosen size: every hard-coded size goes through this. */
+export const fs = (n: number) => Math.round(n * TEXT_SCALE[a11y.textSize]);
+export function setA11y(next: Partial<Omit<typeof a11y, 'version'>>) {
+  a11y = { ...a11y, ...next, version: a11y.version + 1 };
+  applyTextScale();
+  a11yListeners.forEach((l) => l());
+}
+export function useA11y() {
+  return useSyncExternalStore((l) => { a11yListeners.add(l); return () => { a11yListeners.delete(l); }; }, () => a11y, () => a11y);
+}
+/** True when animations should be skipped (Reduce motion, or motion off). */
+export const useMotionOff = () => useA11y().motion !== 'standard';
+
+/** Stronger text, borders and accent for High contrast: well past WCAG AA on every surface. */
+function contrasted(base: Palette, isDark: boolean): Palette {
+  return {
+    ...base,
+    textMuted: isDark ? '#e4e5ea' : '#2c2e36',
+    textSubtle: isDark ? '#c8cad2' : '#454853',
+    border: isDark ? '#8a8d99' : '#6b6f7b',
+    section: sections(isDark ? '#b3b5ff' : '#2f2fb0', isDark ? '#2a2b55' : '#e2e2fb'),
+  };
+}
+
 export function useColors(): Palette {
   const isDark = useIsDark();
   const hue = useAccentHue();
+  // Reading the accessibility settings here means every screen re-renders when one changes.
+  const { highContrast } = useA11y();
   const base = isDark ? dark : light;
-  return hue === null ? base : withHue(base, isDark, hue);
+  const tinted = hue === null ? base : withHue(base, isDark, hue);
+  return highContrast ? contrasted(tinted, isDark) : tinted;
 }
 
 /**
@@ -115,7 +149,7 @@ export const font = {
   serifItalic: 'PlusJakartaSans_500Medium_Italic',
 };
 
-export const type = {
+export const type: Record<'hero' | 'largeTitle' | 'title2' | 'title3' | 'headline' | 'body' | 'bodyStrong' | 'subhead' | 'footnote' | 'caption' | 'eyebrow' | 'label', { fontFamily: string; fontSize: number; letterSpacing?: number; lineHeight?: number; fontVariant?: 'tabular-nums'[] }> = {
   hero: { fontFamily: font.serifBold, fontSize: 40, letterSpacing: -1.4, lineHeight: 48, fontVariant: ['tabular-nums' as const] },
   largeTitle: { fontFamily: font.serifBold, fontSize: 28, letterSpacing: -0.6 },
   title2: { fontFamily: font.bold, fontSize: 22, letterSpacing: -0.3 },
@@ -132,6 +166,17 @@ export const type = {
   /** Section and screen labels: plain sentence case, never shouty capitals. */
   label: { fontFamily: font.semibold, fontSize: 14, letterSpacing: 0 },
 };
+
+// The sizes above are the default; the chosen text size scales them in place.
+const BASE_TYPE = Object.fromEntries(Object.entries(type).map(([k, v]) => [k, { fontSize: v.fontSize, lineHeight: v.lineHeight }]));
+function applyTextScale() {
+  const m = TEXT_SCALE[a11y.textSize];
+  for (const [k, v] of Object.entries(type)) {
+    const b = BASE_TYPE[k]!;
+    v.fontSize = Math.round(b.fontSize * m);
+    if (b.lineHeight) v.lineHeight = Math.round(b.lineHeight * m);
+  }
+}
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 22, xxl: 28 };
 export const radius = { control: 14, tile: 14, card: 20, pill: 999 };

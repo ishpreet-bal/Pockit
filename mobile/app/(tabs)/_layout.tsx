@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Icon } from '@/components/Icon';
-import { font, useColors } from '@/theme/tokens';
+import { font, useColors, fs } from '@/theme/tokens';
 import { useSession } from '@/lib/session';
 
 /**
@@ -39,7 +39,7 @@ function TabBar({ state, navigation }: any) {
             <View style={{ width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? a.soft : 'transparent' }}>
               <Icon name={tab.icon} size={22} color={on ? a.accent : c.textMuted} />
             </View>
-            <Text style={{ fontFamily: on ? font.bold : font.medium, fontSize: 12, color: on ? c.text : c.textMuted }}>{tab.title}</Text>
+            <Text style={{ fontFamily: on ? font.bold : font.medium, fontSize: fs(12), color: on ? c.text : c.textMuted }}>{tab.title}</Text>
           </Pressable>
         );
       })}
