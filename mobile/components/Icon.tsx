@@ -56,6 +56,7 @@ const WEB: Record<string, string> = {
   'checkmark': 'check',
   'person.2': 'group',
   'arrow.uturn.left': 'undo',
+  'arrow.turn.down.right': 'subdirectory_arrow_right',
   'trash': 'delete',
   'fuelpump': 'local_gas_station',
   'parkingsign': 'local_parking',

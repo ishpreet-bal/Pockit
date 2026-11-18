@@ -353,11 +353,14 @@ function MoneyPrefs() {
       </Card>
       <SectionHeader title="What Pockit puts first" />
       <Card>
-        <Row icon="" title="Your answers from setup" detail={p?.focus.length ? `Focus: ${p.focus.join(', ')}` : 'Not answered yet'} value="Change" valueColor={c.section.home.accent} last onPress={() => go('/setup')} />
+        <Row icon="" title="Your answers from setup" detail={p?.focus.length ? p.focus.map((f) => FOCUS_NAMES[f] ?? f).join(', ') : 'Not answered yet'} value="Change" valueColor={c.section.home.accent} last onPress={() => go('/setup')} />
       </Card>
     </View>
   );
 }
+
+/** The setup answers, as they were offered (stored by short code). */
+const FOCUS_NAMES: Record<string, string> = { save: 'Saving more', spending: 'Spending on track', debt: 'Paying down debt', emergency: 'A cushion for surprises', purchase: 'Something big', track: 'Seeing where money goes', together: 'Sharing money', invest: 'Learning to invest', payday: 'Getting to payday' };
 
 const SIZE_NAMES: Record<TextSize, string> = { small: 'Small', default: 'Default', large: 'Large', xlarge: 'Largest' };
 

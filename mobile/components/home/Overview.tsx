@@ -335,7 +335,10 @@ function FocusCards({ d }: { d: Summary }) {
     );
   }
 
-  if (focus.some((f) => f === 'save' || f === 'emergency' || f === 'purchase')) {
+  const comfort = me?.personalization?.comfort ?? null;
+  // From setup: wanting "more left over" puts savings here too, and spending that
+  // "gets away" puts the budgets closest to running out here (Pock said it would).
+  if (focus.some((f) => f === 'save' || f === 'emergency' || f === 'purchase') || comfort === 'better_saving') {
     const active = d.goals.filter((g) => !g.achieved).slice(0, 3);
     cards.push(
       <Pressable key="goals" onPress={() => router.navigate('/goals')} accessibilityRole="button">
@@ -358,7 +361,7 @@ function FocusCards({ d }: { d: Summary }) {
     );
   }
 
-  if (focus.includes('spending') || experience === 'struggle') {
+  if (focus.includes('spending') || experience === 'struggle' || comfort === 'struggle_spending') {
     const tight = d.spending.categories.filter((x) => x.budgetMinor).map((x) => ({ ...x, v: x.amountMinor / Math.max(1, x.budgetMinor!) })).sort((p, q) => q.v - p.v).slice(0, 3);
     cards.push(
       <Pressable key="budgets" onPress={() => router.push(tight.length ? { pathname: '/', params: { view: 'spending' } } : '/budget')} accessibilityRole="button">

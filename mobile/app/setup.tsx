@@ -8,13 +8,16 @@ import { Icon } from '@/components/Icon';
 import { Card, formatMoney, Row } from '@/components/ui';
 import { DatePicker } from '@/components/DatePicker';
 import { DayChips } from '@/components/DayChips';
-import Animated2, { FadeIn } from 'react-native-reanimated';
+import Animated2, { Easing, FadeInDown, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
+import Svg, { Circle } from 'react-native-svg';
 import { askForNotifications } from '@/lib/reminders';
 import { setPref } from '@/lib/prefs';
 import * as Haptics from 'expo-haptics';
 import { api } from '@/lib/api';
 import { PREVIEW, useSession } from '@/lib/session';
 import { font, radius, space, type, useColors, fs } from '@/theme/tokens';
+
+const AnimatedCircle = Animated2.createAnimatedComponent(Circle);
 
 /**
  * First-run setup, one question per screen. It opens with who you are and why you're
@@ -24,31 +27,42 @@ import { font, radius, space, type, useColors, fs } from '@/theme/tokens';
  * and every question can be skipped: a skipped answer is "not set yet", never zero.
  */
 
+/**
+ * What brings someone here. Picking one opens a line inside that card saying what
+ * it changes: each of those lines describes something the app really does with
+ * the answer (see FocusCards on Home and the next steps at the end of setup).
+ */
 const INTENTS = [
-  { value: 'save', icon: 'target', title: 'Saving more money', detail: 'Set targets and see them grow' },
-  { value: 'spending', icon: 'chart.bar', title: 'Controlling my spending', detail: 'Budgets by category, with a heads-up before you go over' },
-  { value: 'debt', icon: 'creditcard', title: 'Paying down debt', detail: 'Payments in your plan, a date to be debt-free' },
-  { value: 'emergency', icon: 'lifepreserver', title: 'Building an emergency fund', detail: 'A cushion for the unexpected' },
-  { value: 'purchase', icon: 'bag', title: 'Saving for something big', detail: 'A trip, a car, a home' },
-  { value: 'track', icon: 'chart.pie', title: 'Seeing where my money goes', detail: 'Spending by category, without spreadsheets' },
-  { value: 'together', icon: 'person.2', title: 'Budgeting with someone', detail: 'A partner, roommates or family' },
-  { value: 'invest', icon: 'chart.line.uptrend.xyaxis', title: 'Learning to invest', detail: 'From the basics, at your pace' },
+  { value: 'save', icon: 'target', title: 'Saving more', then: 'Your goals sit at the top of Home.' },
+  { value: 'spending', icon: 'chart.bar', title: 'Keeping spending on track', then: 'Home shows the budgets closest to running out.' },
+  { value: 'debt', icon: 'creditcard', title: 'Paying down debt', then: 'Debt payments go into your monthly plan, and show on Home.' },
+  { value: 'emergency', icon: 'lifepreserver', title: 'A cushion for surprises', then: 'You’ll be offered an emergency fund that works out its own monthly amount.' },
+  { value: 'purchase', icon: 'bag', title: 'Something big: a trip, a car, a home', then: 'Give it a date and Pockit works out how much a month.' },
+  { value: 'track', icon: 'chart.pie', title: 'Seeing where money goes', then: 'Spending by category, no spreadsheets. Your bank can fill it in for you.' },
+  { value: 'together', icon: 'person.2', title: 'Sharing money with someone', then: 'You can set up a shared space with them when we’re done.' },
+  { value: 'invest', icon: 'chart.line.uptrend.xyaxis', title: 'Learning to invest', then: 'Short lessons, at your level.' },
 ] as const;
 type Intent = (typeof INTENTS)[number]['value'];
 
+/**
+ * How money feels. Stored values are unchanged (Home reads them); the wording is
+ * descriptive, not a grade. Each answer gets a short reply from Pock, and each
+ * reply is kept: "stressful" turns on the plain explanation on Home, "more left
+ * over" puts savings on Home, "gets away from me" puts budgets to watch on Home.
+ */
 const COMFORT = [
-  { value: 'comfortable', title: 'I’m comfortable managing my money' },
-  { value: 'better_saving', title: 'I want to get better at saving' },
-  { value: 'struggle_spending', title: 'I sometimes struggle with my spending' },
-  { value: 'stressful', title: 'I find managing money stressful' },
+  { value: 'comfortable', title: 'Pretty relaxed about it', reply: 'Good to hear. Pockit will keep the numbers close and otherwise stay out of your way.' },
+  { value: 'better_saving', title: 'Fine, but I’d like more left over', reply: 'Then let’s find some room. Your savings will be right there on Home, so you can see them grow.' },
+  { value: 'struggle_spending', title: 'Spending tends to get away from me', reply: 'That happens to a lot of people. Home will show the budgets closest to running out, before they do.' },
+  { value: 'stressful', title: 'Honestly, it weighs on me', reply: 'Thanks for telling us. Pockit will go one thing at a time, starting with a plain explanation of the main number on Home.' },
 ] as const;
 type Comfort = (typeof COMFORT)[number]['value'];
 
 const EXPERIENCE = [
-  { value: 'new', title: 'I’m new to budgeting', detail: 'Pockit keeps things simple and explains as you go' },
-  { value: 'struggle', title: 'I have a budget but struggle to stick to it', detail: 'Pockit warns you before a budget runs out' },
-  { value: 'consistent', title: 'I already budget consistently', detail: 'All the detail, none of the hand-holding' },
-  { value: 'auto', title: 'I’d like Pockit to handle the details', detail: 'Pockit suggests budgets from your spending' },
+  { value: 'new', title: 'This is my first budget', detail: 'Pockit keeps things simple and explains as you go' },
+  { value: 'struggle', title: 'I’ve tried, but it hasn’t stuck', detail: 'Pockit gives you a heads-up before a budget runs out' },
+  { value: 'consistent', title: 'I already budget regularly', detail: 'All the detail, none of the hand-holding' },
+  { value: 'auto', title: 'I’d like Pockit to suggest one', detail: 'Pockit suggests budgets from your spending' },
 ] as const;
 type Experience = (typeof EXPERIENCE)[number]['value'];
 
@@ -87,7 +101,7 @@ const GOALS = [
 const BILL_SUGGESTIONS = ['Rent', 'Phone', 'Internet', 'Car payment', 'Insurance', 'Streaming'];
 
 type Step = 'intro' | 'feel' | 'why' | 'experience' | 'income' | 'bills' | 'debt' | 'spending' | 'savings' | 'goals' | 'summary';
-const QUESTIONS: Step[] = ['feel', 'why', 'experience', 'income', 'bills', 'debt', 'spending', 'savings', 'goals'];
+const QUESTIONS: Step[] = ['why', 'feel', 'experience', 'income', 'bills', 'debt', 'spending', 'savings', 'goals'];
 interface Debt { name: string; amount: string; day: string }
 
 interface Bill { name: string; amount: string; day: string }
@@ -180,6 +194,13 @@ export default function Setup() {
   const [picture, setPicture] = useState<Picture | null>(null);
 
   const name = me?.name ?? '';
+  // Pock's reply appears under the answers: bring it into view once it has grown in.
+  const feelScroll = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (!comfort) return;
+    const t = setTimeout(() => feelScroll.current?.scrollToEnd({ animated: true }), 380);
+    return () => clearTimeout(t);
+  }, [comfort]);
   const index = QUESTIONS.indexOf(step);
 
   /** Save this screen's answer, then move on. Offline in preview: just move on. */
@@ -246,23 +267,29 @@ export default function Setup() {
     case 'intro':
       screen = (
         <StepScreen
-          title={name ? `Let’s set up your Pockit, ${name}.` : 'Let’s set up your Pockit.'}
-          subtitle="About two minutes. Every answer changes what you see, and you can skip anything or go back."
+          title={name ? `Hi ${name}. Let’s make Pockit yours.` : 'Hi. Let’s make Pockit yours.'}
+          subtitle="A few short questions, about two minutes. Here’s why we ask."
           footer={<>
-            <Button label="Let’s go" onPress={() => go('feel')} />
+            <Button label="Let’s go" onPress={() => go('why')} />
             <Button label="Skip setup for now" variant="plain" onPress={async () => { if (!PREVIEW) await api('/api/onboarding/apply', { method: 'POST' }).catch(() => null); await refresh(); router.replace('/'); }} />
           </>}
         >
-          <View style={{ backgroundColor: c.section.home.soft, borderRadius: radius.card, padding: space.xl, gap: space.md }}>
-            {['How you feel about money, and what you want help with', 'How you get paid, your bills and any debt', 'Where your money goes', 'What you’re saving for'].map((t, i) => (
-              <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-                <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ fontFamily: font.semibold, fontSize: fs(13), color: c.section.home.accent }}>{i + 1}</Text>
-                </View>
-                <Text style={[type.body, { color: c.text }]}>{t}</Text>
-              </View>
+          <Hello />
+          <View style={{ gap: space.sm }}>
+            {[
+              ['What you’d like help with', 'decides what comes first on your Home screen.'],
+              ['How money feels right now', 'sets the pace: more explaining, or less.'],
+              ['Your pay, bills and balances', 'let Pockit work out what’s safe to spend.'],
+              ['What you’re saving for', 'become goals that set their own monthly amount.'],
+            ].map(([q, why], i) => (
+              <Animated2.View key={q} entering={FadeInDown.delay(250 + i * 90).duration(380)}
+                style={{ flexDirection: 'row', gap: space.md, padding: space.lg, borderRadius: radius.card, backgroundColor: c.surface }}>
+                <View style={{ width: 8, borderRadius: 4, backgroundColor: c.section.home.accent, opacity: 0.35 + i * 0.2 }} />
+                <Text style={[type.body, { color: c.text, flex: 1, lineHeight: 22 }]}><Text style={{ fontFamily: font.semibold }}>{q}</Text> {why}</Text>
+              </Animated2.View>
             ))}
           </View>
+          <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>Your answers stay in your account. Rough guesses are fine, nothing is judged, and you can skip anything or change it later in Profile.</Text>
         </StepScreen>
       );
       break;
@@ -271,16 +298,16 @@ export default function Setup() {
       screen = (
         <StepScreen
           top={progress}
-          title="What would you most like help with?"
-          subtitle="Pick any that fit. What you pick comes first on your Home screen."
+          title="What would you like Pockit to help with?"
+          subtitle="Pick as many as you like. Each one changes something; here’s what."
           footer={<>
-            <Button label="Continue" loading={busy} disabled={intents.length === 0} onPress={() => save({ intents }, 'experience')} />
-            {skipButton('intents', 'experience')}
+            <Button label="Continue" loading={busy} disabled={intents.length === 0} onPress={() => save({ intents }, 'feel')} />
+            {skipButton('intents', 'feel')}
           </>}
         >
           <View style={{ gap: space.sm }}>
             {INTENTS.filter((o) => o.value !== 'invest' || me?.admin).map((o) => (
-              <Choice key={o.value} icon={o.icon} title={o.title} detail={o.detail} selected={intents.includes(o.value)} multi
+              <Choice key={o.value} icon={o.icon} title={o.title} then={o.then} selected={intents.includes(o.value)} multi
                 onPress={() => setIntents(intents.includes(o.value) ? intents.filter((x) => x !== o.value) : [...intents, o.value])} />
             ))}
           </View>
@@ -292,18 +319,19 @@ export default function Setup() {
     case 'feel':
       screen = (
         <StepScreen
+          scrollRef={feelScroll}
           top={progress}
-          title="How do you feel about managing your money?"
-          subtitle="There’s no wrong answer. It changes how much Pockit explains along the way."
+          title="When money comes up, how does it usually feel?"
+          subtitle="Whatever’s true for you. It sets Pockit’s pace, nothing more."
           footer={<>
-            <Button label="Continue" loading={busy} disabled={!comfort} onPress={() => save({ comfort: comfort! }, 'why')} />
-            {skipButton('comfort', 'why')}
+            <Button label="Continue" loading={busy} disabled={!comfort} onPress={() => save({ comfort: comfort! }, 'experience')} />
+            {skipButton('comfort', 'experience')}
           </>}
         >
-          <StressStat />
           <View style={{ gap: space.sm }}>
             {COMFORT.map((o) => <Choice key={o.value} title={o.title} selected={comfort === o.value} onPress={() => setComfort(o.value)} />)}
           </View>
+          {comfort ? <PockReply key={comfort} answer={comfort} /> : null}
           <FormError message={error} />
         </StepScreen>
       );
@@ -313,7 +341,8 @@ export default function Setup() {
       screen = (
         <StepScreen
           top={progress}
-          title="How would you describe your budgeting?"
+          title="Have you used a budget before?"
+          subtitle="Any answer is a fine place to start."
           footer={<>
             <Button label="Continue" loading={busy} disabled={!experience} onPress={() => save({ experience: experience! }, 'income')} />
             {skipButton('experience', 'income')}
@@ -593,58 +622,108 @@ export default function Setup() {
   );
 }
 
-/** A big tappable answer, like a card in a conversation. */
-function Choice({ icon, title, detail, selected, onPress, multi = false }: { icon?: string; title: string; detail?: string; selected: boolean; onPress: () => void; multi?: boolean }) {
+/**
+ * A big tappable answer. When chosen, the mark pops and, if the answer changes
+ * something, a line opens inside the card saying what: the reply to your answer.
+ */
+function Choice({ icon, title, detail, then, selected, onPress, multi = false }: { icon?: string; title: string; detail?: string; then?: string; selected: boolean; onPress: () => void; multi?: boolean }) {
   const c = useColors();
   const a = c.section.home;
+  const pop = useSharedValue(1);
+  useEffect(() => { if (selected) { pop.value = 0.6; pop.value = withSpring(1, { damping: 9, stiffness: 260 }); } }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <Pressable onPress={() => { void Haptics.selectionAsync(); onPress(); }} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.card, borderWidth: 1.5, borderColor: selected ? a.accent : c.border, backgroundColor: selected ? a.soft : c.surface, opacity: pressed ? 0.8 : 1 })}>
-      {icon ? (
-        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: selected ? c.surface : a.soft, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={icon} size={20} color={a.accent} />
+      accessibilityHint={selected && then ? then : undefined}
+      style={({ pressed }) => ({ padding: space.lg, borderRadius: radius.card, borderWidth: 1.5, borderColor: selected ? a.accent : c.border, backgroundColor: selected ? a.soft : c.surface, opacity: pressed ? 0.85 : 1 })}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        {icon ? (
+          <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: selected ? c.surface : a.soft, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={icon} size={20} color={a.accent} />
+          </View>
+        ) : null}
+        <View style={{ flex: 1 }}>
+          <Text style={[type.bodyStrong, { color: c.text }]}>{title}</Text>
+          {detail ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]}>{detail}</Text> : null}
         </View>
+        <Animated2.View style={[{ width: 22, height: 22, borderRadius: multi ? 6 : 11, borderWidth: 2, borderColor: selected ? a.accent : c.border, backgroundColor: selected ? a.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }, markStyle]}>
+          {selected ? <Icon name="checkmark" size={13} color="#ffffff" /> : null}
+        </Animated2.View>
+      </View>
+      {selected && then ? (
+        <Animated2.View entering={FadeInDown.duration(260)} style={{ flexDirection: 'row', gap: 8, marginTop: space.md, paddingTop: space.md, borderTopWidth: 1, borderTopColor: c.border }}>
+          <Icon name="arrow.turn.down.right" size={13} color={a.accent} />
+          <Text style={[type.footnote, { color: c.text, flex: 1, lineHeight: 18 }]}>{then}</Text>
+        </Animated2.View>
       ) : null}
-      <View style={{ flex: 1 }}>
-        <Text style={[type.bodyStrong, { color: c.text }]}>{title}</Text>
-        {detail ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]}>{detail}</Text> : null}
-      </View>
-      <View style={{ width: 22, height: 22, borderRadius: multi ? 6 : 11, borderWidth: 2, borderColor: selected ? a.accent : c.border, backgroundColor: selected ? a.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-        {selected ? <Icon name="checkmark" size={13} color="#ffffff" /> : null}
-      </View>
     </Pressable>
   );
 }
 
-/**
- * One real statistic, shown as people: 43 of 100 light up, one after another.
- * Source: FP Canada, 2026 Financial Stress Index (Leger online survey of 2,002
- * Canadians, January 2026): money is the top source of stress for 43%.
- */
-function StressStat() {
+/** The opening: Pock settles in and says hello. */
+function Hello() {
   const c = useColors();
   const a = c.section.home;
-  const [lit, setLit] = useState(0);
-  useEffect(() => {
-    let n = 0;
-    const t = setInterval(() => { n += 3; setLit(Math.min(43, n)); if (n >= 43) clearInterval(t); }, 40);
-    return () => clearInterval(t);
-  }, []);
   return (
-    <View accessible accessibilityLabel="43 out of 100 Canadians say money is their top source of stress. Source: FP Canada, 2026 Financial Stress Index."
-      style={{ backgroundColor: c.surface, borderRadius: radius.card, padding: space.lg, gap: space.md, borderWidth: 1, borderColor: c.border }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 4 }}>
-        {Array.from({ length: 100 }, (_, i) => (
-          <View key={i} style={{ width: '5%', aspectRatio: 0.7, alignItems: 'center' }}>
-            <View style={{ width: '46%', aspectRatio: 1, borderRadius: 99, backgroundColor: i < lit ? a.accent : c.surface2 }} />
-            <View style={{ width: '80%', flex: 1, marginTop: 1, borderTopLeftRadius: 99, borderTopRightRadius: 99, backgroundColor: i < lit ? a.accent : c.surface2 }} />
-          </View>
-        ))}
+    <Animated2.View entering={ZoomIn.springify().damping(12)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      <View style={{ width: 64, height: 64, borderRadius: 22, backgroundColor: a.soft, alignItems: 'center', justifyContent: 'center' }}>
+        <PockMark size={36} color={a.accent} />
       </View>
-      <Animated2.View entering={FadeIn.delay(600)}>
-        <Text style={[type.bodyStrong, { color: c.text }]}>You’re not alone. 43% of Canadians say money is their top source of stress.</Text>
-        <Text style={[type.caption, { color: c.textMuted, marginTop: 4 }]}>FP Canada, 2026 Financial Stress Index (Leger survey of 2,002 Canadians)</Text>
+      <Text style={[type.body, { color: c.textMuted, flex: 1, lineHeight: 22 }]}>Pockit works out what you can safely spend. These answers are what it works from.</Text>
+    </Animated2.View>
+  );
+}
+
+/**
+ * Pock answers the "how does money feel" question. Pock hops once, and a reply
+ * grows out of it. For "it weighs on me", the reply adds one real figure, drawn as
+ * a ring filling to 43%. Source: FP Canada, 2026 Financial Stress Index (Leger
+ * online survey of 2,002 Canadians aged 18+, January 6 to 15, 2026): money is the
+ * leading source of stress for 43%.
+ */
+function PockReply({ answer }: { answer: Comfort }) {
+  const c = useColors();
+  const a = c.section.home;
+  const hop = useSharedValue(0);
+  useEffect(() => { hop.value = withSequence(withTiming(-10, { duration: 160 }), withSpring(0, { damping: 7, stiffness: 220 })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const hopStyle = useAnimatedStyle(() => ({ transform: [{ translateY: hop.value }] }));
+  const reply = COMFORT.find((x) => x.value === answer)!.reply;
+  return (
+    <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.sm }}>
+      <Animated2.View style={[{ width: 40, height: 40, borderRadius: 14, backgroundColor: a.soft, alignItems: 'center', justifyContent: 'center' }, hopStyle]}>
+        <PockMark size={22} color={a.accent} />
       </Animated2.View>
+      <Animated2.View entering={FadeInDown.delay(120).duration(320)}
+        style={{ flex: 1, padding: space.lg, gap: space.md, borderRadius: 20, borderBottomLeftRadius: 6, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
+        <Text style={[type.body, { color: c.text, lineHeight: 22 }]}>{reply}</Text>
+        {answer === 'stressful' ? <StressRing /> : null}
+      </Animated2.View>
+    </View>
+  );
+}
+
+function StressRing() {
+  const c = useColors();
+  const a = c.section.home;
+  const size = 56, stroke = 7, r = (size - stroke) / 2, len = 2 * Math.PI * r;
+  const fill = useSharedValue(0);
+  useEffect(() => { fill.value = withDelay(350, withTiming(0.43, { duration: 900, easing: Easing.out(Easing.cubic) })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const ring = useAnimatedProps(() => ({ strokeDashoffset: len * (1 - fill.value) }));
+  return (
+    <View accessible accessibilityLabel="You’re far from alone: money is the leading source of stress for 43% of Canadians. Source: FP Canada, 2026 Financial Stress Index."
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Svg width={size} height={size} style={{ position: 'absolute' }}>
+          <Circle cx={size / 2} cy={size / 2} r={r} stroke={c.surface2} strokeWidth={stroke} fill="none" />
+          <AnimatedCircle cx={size / 2} cy={size / 2} r={r} stroke={a.accent} strokeWidth={stroke} fill="none" strokeLinecap="round"
+            strokeDasharray={`${len} ${len}`} animatedProps={ring} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+        </Svg>
+        <Text style={{ fontFamily: font.bold, fontSize: fs(14), color: c.text }}>43%</Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[type.footnote, { color: c.text, lineHeight: 18 }]}>You’re far from alone: money is the leading source of stress for 43% of Canadians.</Text>
+        <Text style={[type.caption, { color: c.textMuted, marginTop: 3 }]}>FP Canada, 2026 Financial Stress Index (Leger survey of 2,002 Canadians, January 2026)</Text>
+      </View>
     </View>
   );
 }

@@ -12,13 +12,14 @@ import { font, radius, space, type, useColors, useIsDark, type Section, fs } fro
  * Every screen before the tabs uses this, so they all move and read the same way.
  */
 export function StepScreen({
-  top, title, subtitle, children, footer,
-}: { top?: ReactNode; title: string; subtitle?: string; children?: ReactNode; footer: ReactNode }) {
+  top, title, subtitle, children, footer, scrollRef,
+}: { top?: ReactNode; title: string; subtitle?: string; children?: ReactNode; footer: ReactNode; scrollRef?: React.Ref<ScrollView> }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
+        ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + space.md, paddingHorizontal: space.xl, paddingBottom: space.xl }}
       >

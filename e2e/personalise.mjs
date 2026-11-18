@@ -13,12 +13,29 @@ const p=await ctx.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.mess
 const ok=(n,c)=>{ console.log((c?'  ✓ ':'  ✗ ')+n); if(!c) fails++; };
 const click=async(t)=>{ await p.getByText(t,{exact:true}).first().click(); await p.waitForTimeout(700); };
 await p.goto(B+'/app/setup'); await p.waitForTimeout(5000);
+ok('it greets them by name', await p.getByText('Hi Tess. Let’s make Pockit yours.').waitFor({timeout:20000}).then(()=>true,()=>false));
+ok('it says why each question is asked, and that nothing is judged', await p.getByText(/sets the pace: more explaining, or less/).count()>0 && await p.getByText(/nothing is judged/).count()>0);
+ok('no statistic before anyone has said how they feel', await p.getByText(/43%/).count()===0);
 await click('Let’s go');
-ok('the statistic is shown with its source', await p.getByText(/43% of Canadians/).count()>0 && await p.getByText(/FP Canada, 2026/).count()>0);
 
-await click('I want to get better at saving'); await click('Continue');
-await click('Saving more money'); await click('Controlling my spending'); await click('Continue');
-await click('I have a budget but struggle to stick to it'); await click('Continue');
+// What brings you here: each pick says what it changes, and un-picking takes it back.
+await click('Saving more');
+ok('picking “Saving more” says what it changes', await p.getByText('Your goals sit at the top of Home.').count()===1);
+await click('Keeping spending on track');
+ok('a second pick adds its own line', await p.getByText('Home shows the budgets closest to running out.').count()===1);
+await click('Sharing money with someone'); await click('Sharing money with someone');
+ok('un-picking removes its line', await p.getByText(/shared space with them/).count()===0);
+await click('Continue');
+
+// How money feels: Pock replies; only "weighs on me" brings the statistic, with its source.
+await click('Honestly, it weighs on me');
+ok('Pock replies to “it weighs on me”', await p.getByText(/Thanks for telling us\. Pockit will go one thing at a time/).count()>0);
+ok('the statistic is shown with its source', await p.getByText(/43% of Canadians/).count()>0 && await p.getByText(/FP Canada, 2026 Financial Stress Index/).count()>0);
+await click('Fine, but I’d like more left over');
+ok('changing the answer changes the reply', await p.getByText(/let’s find some room/).count()>0 && await p.getByText(/Thanks for telling us/).count()===0);
+ok('and the statistic goes with it', await p.getByText(/43% of Canadians/).count()===0);
+await click('Continue');
+await click('I’ve tried, but it hasn’t stuck'); await click('Continue');
 await click('Twice a month');
 await p.getByLabel('Each payday').fill('2100');
 await p.getByLabel('Second payday of the month: Last day').click();
@@ -31,7 +48,7 @@ ok('going back keeps the pay amount', await p.getByLabel('Each payday').inputVal
 await click('Continue');
 await click('I’ll add these later');
 await click('+ Car loan');
-await p.getByLabel('Monthly payment').fill('320'); await p.getByLabel('Due on the').fill('5');
+await p.getByLabel('Monthly payment').fill('320'); await p.getByLabel('Payment day: 5th').click();
 await click('Continue');
 await click('I’ll set a budget later');
 await p.getByLabel('In your everyday (chequing) account').fill('2400');
@@ -49,6 +66,6 @@ ok('the car loan is in the plan', s.plan.bills.some(x=>x.kind==='debt' && x.name
 ok('monthly income is two paydays', s.plan.incomeMinor===420000);
 await p.goto(B+'/app/'); await p.waitForTimeout(5000);
 ok('Home shows the setup checklist', await p.getByText('Finish setting up').count()>0);
-ok('Home puts savings and budgets first, as asked', await p.getByText('Your savings').count()>0 && await p.getByText('Budgets to watch').count()>0);
+ok('Home puts savings and budgets first, as Pock said it would', await p.getByText('Your savings').count()>0 && await p.getByText('Budgets to watch').count()>0);
 
 ok('no browser errors', errs.length===0); await b.close(); console.log(fails ? fails+' failed.' : 'Setup and personalisation: all checks passed.'); process.exit(fails ? 1 : 0);
