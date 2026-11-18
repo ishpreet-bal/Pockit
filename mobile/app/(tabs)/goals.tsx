@@ -120,8 +120,8 @@ function GoalCard({ g, color }: { g: Summary['goals'][number]; color: string }) 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <CategoryIcon name={g.name} size={40} color={color} />
         <View style={{ flex: 1 }}>
-          <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{g.name}</Text>
-          <Text style={[type.footnote, { color: behind ? c.warning : c.textMuted }]} numberOfLines={1}>{behind ? `A little behind · ${line}` : line}</Text>
+          <Text style={[type.headline, { color: c.text }]} numberOfLines={2}>{g.name}</Text>
+          <Text style={[type.footnote, { color: behind ? c.warning : c.textMuted }]} numberOfLines={2}>{behind ? `A little behind · ${line}` : line}</Text>
         </View>
         <Text style={{ fontFamily: font.bold, fontSize: fs(15), color: c.text }}>{Math.round(v * 100)}%</Text>
       </View>

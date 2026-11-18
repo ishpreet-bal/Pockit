@@ -81,7 +81,8 @@ export default function Bills() {
       {left}
       <View style={{ flex: 1 }}>
         <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{title}</Text>
-        <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{detail}</Text>
+        {/* Two lines: the schedule and the next date are the point of the row; never cut them off. */}
+        <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{detail}</Text>
       </View>
       {right}
     </Pressable>
@@ -155,7 +156,7 @@ export default function Bills() {
                     <CategoryIcon name={f.category ?? f.name} size={36} />
                     <View style={{ flex: 1 }}>
                       <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{f.name}</Text>
-                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{scheduleLine(f.cadence, f.next, f.kind === 'income')} · seen {f.times} times · next {shortDate(f.next)}</Text>
+                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{scheduleLine(f.cadence, f.next, f.kind === 'income')} · next {shortDate(f.next)} · seen {f.times} times</Text>
                     </View>
                     <Text style={[type.body, { color: f.kind === 'income' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{money(f.monthlyMinor)}/mo</Text>
                   </View>
