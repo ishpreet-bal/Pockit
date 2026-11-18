@@ -1,6 +1,7 @@
 'use client';
 
-import { AnimatePresence, motion, useReducedMotion, type Variants } from 'framer-motion';
+import { useCalm } from '@/components/ui/use-calm';
+import { AnimatePresence, motion, type Variants } from 'framer-motion';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/ui/cn';
 
@@ -42,7 +43,7 @@ export function AnimatedNumber({
   className?: string;
   durationMs?: number;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const [display, setDisplay] = useState(value);
   const fromRef = useRef(value);
   const frameRef = useRef<number | undefined>(undefined);
@@ -89,7 +90,7 @@ export function FadeIn({
   delay?: number;
   className?: string;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   if (reduced) return <div className={className}>{children}</div>;
   return (
     <motion.div
@@ -121,7 +122,7 @@ const STAGGER_CHILD: Variants = {
  * enough to perceive order, short enough that a six-card grid is done in 300ms.
  */
 export function Stagger({ children, className }: { children: ReactNode; className?: string }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   if (reduced) return <div className={className}>{children}</div>;
   return (
     <motion.div className={className} variants={STAGGER_PARENT} initial="hidden" animate="show">
@@ -131,7 +132,7 @@ export function Stagger({ children, className }: { children: ReactNode; classNam
 }
 
 export function StaggerItem({ children, className }: { children: ReactNode; className?: string }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   if (reduced) return <div className={className}>{children}</div>;
   return (
     <motion.div className={className} variants={STAGGER_CHILD}>
@@ -162,7 +163,7 @@ export function StepTransition({
   direction: 1 | -1;
   children: ReactNode;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   if (reduced) return <div>{children}</div>;
   return (
     <AnimatePresence mode="wait" initial={false} custom={direction}>
@@ -200,7 +201,7 @@ export function Sheet({
   title: string;
   children: ReactNode;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
 
   // Escape closes, and the page behind must not scroll while a sheet is over it.
   useEffect(() => {

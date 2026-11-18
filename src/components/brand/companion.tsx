@@ -1,9 +1,10 @@
 'use client';
 
+import { useCalm } from '@/components/ui/use-calm';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useAnimationControls } from 'framer-motion';
 import { X, MessageCircleQuestion, MessageSquarePlus, Compass, Sparkles } from 'lucide-react';
 import { Mascot, type Mood } from './mascot';
 import { AskPock, type PockAnchor } from './ask-pock';
@@ -45,7 +46,7 @@ export function Companion({ tip }: { tip: CompanionTip | null }) {
   // character that fidgets on its own is the thing people reach to mute.
   const pathname = usePathname();
   const controls = useAnimationControls();
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const [greeting, setGreeting] = useState(false);
   useEffect(() => {
     if (reduced) return;

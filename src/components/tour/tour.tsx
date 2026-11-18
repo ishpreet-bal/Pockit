@@ -1,8 +1,9 @@
 'use client';
 
+import { useCalm } from '@/components/ui/use-calm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Button } from '@/components/ui/primitives';
 import { Mascot } from '@/components/brand/mascot';
 
@@ -57,7 +58,7 @@ export function Tour({
   const [index, setIndex] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
   const [mounted, setMounted] = useState(false);
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setMounted(true), []);

@@ -51,7 +51,7 @@ p.on('pageerror', (e) => errs.push(e.message.slice(0, 140)));
 await signUp(p, B, { email: EMAIL, password: PASSWORD });
 
 console.log('\nEnrolling');
-await p.goto(B + '/settings', { waitUntil: 'networkidle' });
+await p.goto(B + '/settings?section=security', { waitUntil: 'networkidle' });
 await p.waitForSelector('button:has-text("Set it up")', { timeout: 25000 });
 await p.click('button:has-text("Set it up")');
 await p.waitForTimeout(1200);
@@ -129,7 +129,7 @@ await p.waitForURL(/overview/, { timeout: 25000 }).catch(() => {});
 ok('a different one still works', /overview/.test(p.url()), p.url());
 
 console.log('\nTurning it off');
-await p.goto(B + '/settings', { waitUntil: 'networkidle' });
+await p.goto(B + '/settings?section=security', { waitUntil: 'networkidle' });
 await p.waitForSelector('button:has-text("Turn off")', { timeout: 25000 });
 await p.click('button:has-text("Turn off")');
 await p.waitForTimeout(500);

@@ -1,7 +1,8 @@
 'use client';
 
+import { useCalm } from '@/components/ui/use-calm';
 import { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 
 export type Mood = 'idle' | 'happy' | 'thinking' | 'concerned' | 'celebrating';
 
@@ -23,7 +24,7 @@ export function Mascot({
   className?: string;
   animate?: boolean;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const moving = animate && !reduced;
   const blink = useBlink(moving);
   // A colour class on the caller wins; otherwise Pock wears the accent.

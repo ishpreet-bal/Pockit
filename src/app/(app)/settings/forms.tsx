@@ -46,7 +46,7 @@ export function SettingsForms({
    * category classifications and learned rules live inside "Advanced", because
    * they are powerful and almost nobody needs them on a normal visit.
    */
-  part?: 'basic' | 'advanced';
+  part?: 'basic' | 'advanced' | 'profile' | 'currency' | 'privacy' | 'export';
   profile: Profile;
   categories: CategoryRow[];
   rules: RuleRow[];
@@ -193,6 +193,172 @@ export function SettingsForms({
           )}
         </CardBody>
       </Card>
+      </>
+    );
+  }
+
+  if (part === 'profile' || part === 'currency' || part === 'privacy' || part === 'export') {
+    return (
+      <>
+      {saved ? (
+        <p role="status" className="rounded-[var(--radius-control)] bg-[var(--positive-soft)] px-3 py-2 text-sm text-[var(--positive)]">
+          {saved}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="rounded-[var(--radius-control)] bg-[var(--negative-soft)] px-3 py-2 text-sm text-[var(--negative)]">
+          {error}
+        </p>
+      ) : null}
+
+      {part === 'profile' ? (
+        <>
+      <Card>
+        <CardHeader title="About you" />
+        <CardBody>
+          <form
+            className="grid gap-3.5 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              // Only the fields this form shows: the currency has its own place now.
+              const body: Record<string, unknown> = { kind: 'profile' };
+              for (const k of ['displayName', 'baseCurrency', 'timezone', 'locale'] as const) {
+                if (fd.has(k)) body[k] = k === 'displayName' ? String(fd.get(k) ?? '') || null : String(fd.get(k));
+              }
+              void send(body, 'Saved.');
+            }}
+          >
+            <Field label="First name" htmlFor="displayName" hint="What Pockit calls you.">
+              <Input id="displayName" name="displayName" defaultValue={profile.displayName ?? ''} placeholder="Your name" />
+            </Field>
+            <Field label="Timezone" htmlFor="timezone" hint="Decides where a month starts and ends for you.">
+              <Select id="timezone" name="timezone" defaultValue={profile.timezone}>
+                {TIMEZONES.map((t) => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
+              </Select>
+            </Field>
+            <Field label="Date and number format" htmlFor="locale">
+              <Select id="locale" name="locale" defaultValue={profile.locale}>
+                <option value="en-CA">English (Canada)</option>
+                <option value="en-US">English (United States)</option>
+                <option value="en-GB">English (United Kingdom)</option>
+                <option value="fr-CA">Français (Canada)</option>
+              </Select>
+            </Field>
+            <div className="sm:col-span-2">
+              <Button type="submit" variant="primary" disabled={busy}>Save</Button>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
+
+        </>
+      ) : part === 'currency' ? (
+        <>
+      <Card>
+        <CardHeader title="Currency" description="Amounts are shown in this currency. Original currencies stay on each transaction." />
+        <CardBody>
+          <form
+            className="grid gap-3.5 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              // Only the fields this form shows: the currency has its own place now.
+              const body: Record<string, unknown> = { kind: 'profile' };
+              for (const k of ['displayName', 'baseCurrency', 'timezone', 'locale'] as const) {
+                if (fd.has(k)) body[k] = k === 'displayName' ? String(fd.get(k) ?? '') || null : String(fd.get(k));
+              }
+              void send(body, 'Saved.');
+            }}
+          >
+            <Field label="Base currency" htmlFor="baseCurrency">
+              <Select id="baseCurrency" name="baseCurrency" defaultValue={profile.baseCurrency}>
+                {SUPPORTED_CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+              </Select>
+            </Field>
+            <div className="sm:col-span-2">
+              <Button type="submit" variant="primary" disabled={busy}>Save profile</Button>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
+
+        </>
+      ) : part === 'privacy' ? (
+        <>
+      <Card>
+        <CardHeader title="Privacy" description="What happens to the files you upload" />
+        <CardBody className="space-y-3.5">
+          <Field
+            label="Keep uploaded source files?"
+            htmlFor="fileRetention"
+            hint="Files are private to your workspace and served only through an authenticated route."
+          >
+            <Select
+              id="fileRetention"
+              defaultValue={profile.fileRetention}
+              onChange={(e) => void send({ kind: 'profile', fileRetention: e.target.value }, 'Retention preference saved.')}
+            >
+              <option value="keep">Keep the file attached to the transaction</option>
+              <option value="delete_after_extract">Delete it once extraction succeeds</option>
+              <option value="ask">Ask me each time</option>
+            </Select>
+          </Field>
+
+          <div className="flex items-start justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--border)] p-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">AI features</p>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                {aiConfigured
+                  ? `Turning this off disables the assistant and image extraction. CSV, Excel and text PDF import keep working — they never use an AI provider.`
+                  : 'No AI provider is configured, so only on-device parsing is in use.'}
+              </p>
+            </div>
+            <label className="flex shrink-0 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                defaultChecked={profile.aiEnabled}
+                onChange={(e) => void send({ kind: 'profile', aiEnabled: e.target.checked }, 'AI preference saved.')}
+                className="h-4 w-4 accent-[var(--accent)]"
+              />
+              <span className="sr-only">Enable AI features</span>
+              {profile.aiEnabled ? 'On' : 'Off'}
+            </label>
+          </div>
+          <p className="text-xs text-[var(--text-subtle)]">Processing provider: {aiProviderLabel}</p>
+        </CardBody>
+      </Card>
+
+        </>
+      ) : (
+        <>
+      <Card>
+        <CardHeader
+          title="Export your data"
+          description="Exact decimal amounts, both original and converted currency. Nothing is locked in."
+        />
+        <CardBody>
+          <ul className="space-y-2">
+            {EXPORTS.map((e) => (
+              <li key={e.dataset} className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">{e.label}</p>
+                  <p className="text-xs text-[var(--text-muted)]">{e.detail}</p>
+                </div>
+                <a
+                  href={`/api/export?dataset=${e.dataset}`}
+                  className="shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--surface-2)]"
+                >
+                  Download CSV
+                </a>
+              </li>
+            ))}
+          </ul>
+        </CardBody>
+      </Card>
+
+        </>
+      )}
       </>
     );
   }

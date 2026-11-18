@@ -1,7 +1,8 @@
 'use client';
 
+import { useCalm } from '@/components/ui/use-calm';
 import { usePathname } from 'next/navigation';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import type { ReactNode } from 'react';
 
 /**
@@ -18,7 +19,7 @@ import type { ReactNode } from 'react';
  */
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
 
   if (reduced) return <>{children}</>;
 

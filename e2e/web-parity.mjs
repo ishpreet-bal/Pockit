@@ -56,6 +56,59 @@ api = await (await ctx.request.get(`${B}/api/mobile/budget`, { headers: H })).js
 ok('saved: target $500, everyday budget now adds up to $2,300', api.plan.savingsTargetMinor === 50000 && api.categories.filter((c) => c.planMinor && c.flexible).reduce((t, c) => t + c.planMinor, 0) === 230000);
 await shot('budget-saved');
 
+step('Settings on the website: seven groups, each its own page');
+const GROUPS = ['Personal information', 'Financial preferences', 'Appearance', 'Accessibility', 'Notifications', 'Connected accounts & security', 'Account management'];
+await p.goto(`${B}/settings`);
+const nav = p.getByRole('navigation', { name: 'Settings' });
+await nav.waitFor({ timeout: 30000 });
+ok('all seven groups are listed, in order', JSON.stringify(await nav.locator('li a > span > span:first-child').allTextContents()) === JSON.stringify(GROUPS));
+for (const g of GROUPS) {
+  await nav.getByRole('link', { name: new RegExp(`^${g.replace(/[&]/g, '.')}`) }).click();
+  await p.getByRole('heading', { level: 2, name: g }).waitFor({ timeout: 15000 });
+}
+ok('each group opens its own page', true);
+await shot('settings-account');
+
+await p.goto(`${B}/settings?section=personal`, { waitUntil: 'networkidle' });
+await p.getByLabel('First name').fill('Rae Lin');
+await p.getByRole('button', { name: 'Save', exact: true }).click();
+await p.getByText('Saved.', { exact: true }).waitFor({ timeout: 10000 });
+ok('the name saves', (await (await ctx.request.get(`${B}/api/mobile/me`, { headers: H })).json()).name === 'Rae Lin');
+
+await p.goto(`${B}/settings?section=accessibility`, { waitUntil: 'networkidle' });
+await p.getByLabel(/Reduce motion on this site/).check();
+await p.reload();
+ok('“Reduce motion on this site” applies, and is remembered', await p.evaluate(() => document.documentElement.getAttribute('data-motion')) === 'reduced');
+await p.getByLabel(/Reduce motion on this site/).uncheck();
+
+await p.goto(`${B}/settings?section=security`, { waitUntil: 'networkidle' }); // typed before the page is live, React never sees it
+await p.getByLabel('Current password').fill(PASSWORD);
+ok('the password Show button appears only once something is typed', await p.getByRole('button', { name: 'Show password' }).waitFor({ timeout: 5000 }).then(() => true, () => false));
+await p.getByLabel('New password').fill('anothergood1');
+await p.getByRole('button', { name: 'Change password' }).click();
+await p.getByText(/Password changed/).waitFor({ timeout: 15000 });
+ok('the password changes, and the new one signs in', (await ctx.request.post(`${B}/api/mobile/auth/sign-in`, { data: { email: EMAIL, password: 'anothergood1' } })).status() === 200);
+await shot('settings-security');
+
+await p.goto(`${B}/settings?section=account`, { waitUntil: 'networkidle' });
+await p.getByRole('button', { name: 'Sign out' }).click();
+await p.waitForURL(/sign-in/, { timeout: 20000, waitUntil: 'commit' });
+ok('Sign out signs out', /sign-in/.test(p.url()));
+
+await p.fill('#email', EMAIL); await p.fill('#password', 'anothergood1');
+await p.getByRole('button', { name: /sign in/i }).click();
+await p.waitForURL((u) => !/sign-in/.test(u.pathname), { timeout: 40000 });
+await p.goto(`${B}/settings?section=account`, { waitUntil: 'networkidle' });
+await p.getByRole('button', { name: 'Delete account…' }).click();
+await p.getByLabel('Your password, to confirm').fill('not-my-password');
+await p.getByRole('button', { name: 'Delete my account' }).click();
+await p.getByRole('alert').waitFor({ timeout: 10000 });
+ok('a wrong password doesn’t delete anything: the account still signs in', (await ctx.request.post(`${B}/api/mobile/auth/sign-in`, { data: { email: EMAIL, password: 'anothergood1' } })).status() === 200);
+await p.getByLabel('Your password, to confirm').fill('anothergood1');
+await p.getByRole('button', { name: 'Delete my account' }).click();
+await p.waitForURL(/welcome/, { timeout: 20000, waitUntil: 'commit' });
+ok('the right password deletes the account', (await ctx.request.post(`${B}/api/mobile/auth/sign-in`, { data: { email: EMAIL, password: 'anothergood1' } })).status() !== 200);
+
 ok('no errors on the page', errs.length === 0, errs.join(' | '));
 await b.close();
 console.log(fails ? `\n${fails} failed.` : '\nWebsite parity: all checks passed.');

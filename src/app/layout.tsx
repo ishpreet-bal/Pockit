@@ -56,6 +56,8 @@ const THEME_SCRIPT = `
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       : 'light';
   document.documentElement.setAttribute('data-theme', theme);
+  // Settings → Accessibility: reduce motion on this site, whatever the device says.
+  if (localStorage.getItem('pockit-motion') === 'reduced') document.documentElement.setAttribute('data-motion', 'reduced');
 }catch(e){}})();
 `;
 
