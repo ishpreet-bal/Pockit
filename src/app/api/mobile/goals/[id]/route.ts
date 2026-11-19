@@ -8,6 +8,7 @@ import { withUser } from '@/lib/db/client';
 import { goals, goalContributions } from '@/lib/db/schema';
 import { audit } from '@/lib/auth/session';
 import { startMonth } from '@/lib/finance/goal-start';
+import { GoalStartsNotReady, writeGoalStart } from '@/lib/data/goal-starts';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,7 +46,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!parsed.success) return NextResponse.json({ error: 'That could not be saved.' }, { status: 400 });
   const input = parsed.data;
 
-  const updated = await withUser(ctx.user.id, async (tx) => {
+  let updated: { currentMinor: number; targetMinor: number; achieved: boolean } | null;
+  try { updated = await withUser(ctx.user.id, async (tx) => {
     const where = and(eq(goals.id, id), eq(goals.workspaceId, ctx.workspace.id));
     const found = await tx.select({ id: goals.id }).from(goals).where(where).limit(1);
     if (found.length === 0) return null;
@@ -55,9 +57,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: id, occurredOn: todayIn(ctx.user.timezone), amountMinor: amount, source: input.alreadyHad ? 'opening' : 'manual' });
       await tx.update(goals).set({ currentMinor: sql`greatest(0, ${goals.currentMinor} + ${amount})`, updatedAt: new Date() }).where(where);
     }
+    if (input.startsOn !== undefined) await writeGoalStart(tx, ctx.workspace.id, id, startMonth(input.startsOn, todayIn(ctx.user.timezone)));
     if (input.monthly !== undefined || input.paused !== undefined || input.startsOn !== undefined) {
       await tx.update(goals).set({
-        ...(input.startsOn !== undefined ? { startsOn: startMonth(input.startsOn, todayIn(ctx.user.timezone)) } : {}),
         ...(input.monthly !== undefined ? { monthlyContributionMinor: input.monthly === null ? null : toMinor(input.monthly) } : {}),
         ...(input.paused !== undefined ? { status: input.paused ? 'paused' as const : 'active' as const } : {}),
         updatedAt: new Date(),
@@ -77,7 +79,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (reached && g!.status !== 'achieved') await tx.update(goals).set({ status: 'achieved', achievedAt: new Date() }).where(where);
     if (!reached && g!.status === 'achieved' && !input.paused) await tx.update(goals).set({ status: 'active', achievedAt: null }).where(where);
     return { currentMinor: Number(g!.current), targetMinor: Number(g!.target), achieved: reached };
-  });
+  }); } catch (e) {
+    if (e instanceof GoalStartsNotReady) return NextResponse.json({ error: e.message }, { status: 503 });
+    throw e;
+  }
 
   if (!updated) return NextResponse.json({ error: 'Goal not found' }, { status: 404 });
   await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: input.add !== undefined ? 'goal.contribute' : 'goal.update', entity: 'goal', entityId: id });

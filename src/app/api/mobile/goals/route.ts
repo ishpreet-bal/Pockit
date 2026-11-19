@@ -8,6 +8,7 @@ import { goalContributions, goals } from '@/lib/db/schema';
 import { audit } from '@/lib/auth/session';
 import { inferKind } from '@/lib/finance/goal-kinds';
 import { startMonth } from '@/lib/finance/goal-start';
+import { GoalStartsNotReady, writeGoalStart } from '@/lib/data/goal-starts';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +35,8 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' }, { status: 400 });
   const input = parsed.data;
 
-  const rows = await withUser(ctx.user.id, async (tx) => {
+  let rows: { id: string }[];
+  try { rows = await withUser(ctx.user.id, async (tx) => {
     const made = await tx.insert(goals).values({
       workspaceId: ctx.workspace.id,
       name: input.name,
@@ -44,14 +46,18 @@ export async function POST(request: Request) {
       currency: ctx.workspace.baseCurrency,
       targetDate: input.targetDate ?? null,
       monthlyContributionMinor: input.monthly ? toMinor(input.monthly) : null,
-      startsOn: startMonth(input.startsOn, todayIn(ctx.user.timezone)),
     }).returning({ id: goals.id });
+    const starts = startMonth(input.startsOn, todayIn(ctx.user.timezone));
+    if (starts) await writeGoalStart(tx, ctx.workspace.id, made[0]!.id, starts);
     // What's already saved shows in the history as a starting balance, not as this month's saving.
     if (input.saved) {
       await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: made[0]!.id, occurredOn: todayIn(ctx.user.timezone), amountMinor: toMinor(input.saved), source: 'opening', note: 'Already saved' });
     }
     return made;
-  });
+  }); } catch (e) {
+    if (e instanceof GoalStartsNotReady) return NextResponse.json({ error: e.message }, { status: 503 });
+    throw e;
+  }
   await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: 'goal.create', entity: 'goal', entityId: rows[0]!.id });
   return NextResponse.json({ ok: true, id: rows[0]!.id }, { status: 201 });
 }

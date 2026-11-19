@@ -28,7 +28,7 @@ export function FeatureTabs({ items }: { items: { key: string; label: string; co
     const onScroll = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+        const pad = Number(getComputedStyle(el).paddingLeft.replace('px', '')) || 0;
         let best = 0, dist = Infinity;
         [...el.children].forEach((k, i) => { const d = Math.abs((k as HTMLElement).offsetLeft - pad - el.scrollLeft); if (d < dist) { dist = d; best = i; } });
         setActive(best);
@@ -42,7 +42,7 @@ export function FeatureTabs({ items }: { items: { key: string; label: string; co
     const k = el?.children[Math.max(0, Math.min(items.length - 1, i))] as HTMLElement | undefined;
     if (!el || !k) return;
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    el.scrollTo({ left: k.offsetLeft - (parseFloat(getComputedStyle(el).paddingLeft) || 0), behavior: calm ? 'auto' : 'smooth' });
+    el.scrollTo({ left: k.offsetLeft - (Number(getComputedStyle(el).paddingLeft.replace('px', '')) || 0), behavior: calm ? 'auto' : 'smooth' });
   };
   const arrow = 'grid h-10 w-10 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors hover:text-[var(--text)] disabled:opacity-40';
   return (

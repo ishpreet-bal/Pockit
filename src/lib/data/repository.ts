@@ -1,4 +1,5 @@
 import 'server-only';
+import { readGoalStarts } from './goal-starts';
 import type { Dismissal } from '@/lib/finance/recurring';
 import { and, eq, isNull, desc, sql as dsql, inArray, gte, lte } from 'drizzle-orm';
 import { withUser, type Db } from '@/lib/db/client';
@@ -293,12 +294,15 @@ export class WorkspaceRepo {
 
   /* ---------------- planning ---------------- */
 
+  /** Every goal, with when saving for it starts (null: now). */
   async listGoals() {
-    return this.run((tx) =>
-      tx.select().from(goals)
+    return this.run(async (tx) => {
+      const rows = await tx.select().from(goals)
         .where(eq(goals.workspaceId, this.workspaceId))
-        .orderBy(goals.priority, goals.createdAt),
-    );
+        .orderBy(goals.priority, goals.createdAt);
+      const starts = await readGoalStarts(tx, this.workspaceId);
+      return rows.map((g) => ({ ...g, startsOn: starts.get(g.id) ?? null }));
+    });
   }
 
   async getActiveBudget() {
