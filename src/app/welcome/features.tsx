@@ -16,7 +16,7 @@ import { Count, Draw, Fill, Lines, Rise, Stage, useMap, useScene } from './scrol
 /** A feature: words on one side, its live illustration on the other, alternating. */
 function Row({ eyebrow, title, body, points, color, flip, children, id }: { eyebrow: string; title: string[]; body: string; points: string[]; color: string; flip?: boolean; children: ReactNode; id?: string }) {
   return (
-    <Stage as="article" id={id} offset={['start 0.92', 'center 0.55']} className="grid items-center gap-8 py-10 md:grid-cols-2 md:gap-12 md:py-14">
+    <Stage as="article" id={id} offset={['start 0.92', 'center 0.55']} className="grid items-center gap-6 py-8 md:grid-cols-2 md:gap-12 md:py-10">
       <div className={flip ? 'md:order-2' : ''}>
         <Rise at={[0, 0.3]} y={16}>
           <span className="inline-flex items-center gap-2 text-sm font-semibold" style={{ color }}>
@@ -46,7 +46,7 @@ const panel = 'relative rounded-[28px] border border-[var(--border)] bg-[var(--s
 export function Spending() {
   return (
     <Row id="feature-spending" eyebrow="Available to spend" color="var(--accent)" title={['One number you', 'can trust.']}
-      body="What you can spend until payday, already net of bills, card balances and savings, with your budgets tracked underneath."
+      body="The number from How it works, kept current all month, with your budgets tracked underneath."
       points={['Updates as purchases come in', 'Every deduction shown, tap to change it', 'Flags budgets that are running low']}>
       <Rise at={[0.02, 0.35]} y={50} scale={0.96} className={panel}>
         <div className="flex items-start justify-between gap-4">
@@ -235,7 +235,7 @@ function Bubble({ who, at, children }: { who: 'you' | 'pock'; at: [number, numbe
 /* ---------- And the rest, smaller ---------- */
 export function More() {
   return (
-    <div className="grid gap-4 pb-6 pt-8 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-3 pb-2 pt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
       <Small i={0} title="Bills and due dates" body="Found from your bank, with reminders before they’re due." color="var(--hue-coral)"><Calendar /></Small>
       <Small i={1} title="Next month, planned" body="Card purchases on next month’s statement count next month." color="var(--hue-violet)"><NextMonth /></Small>
       <Small i={2} title="Trip costs" body="Gas for a drive, with or without tolls and highways." color="var(--hue-gold)"><Route /></Small>
@@ -250,8 +250,8 @@ function Small({ i, title, body, color, children }: { i: number; title: string; 
   const lag = i * 0.08;
   return (
     <Stage offset={['start 0.98', 'start 0.5']}>
-    <Rise at={[lag, 0.5 + lag]} {...from} className="pk-lift flex h-full flex-col gap-4 rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-5">
-      <div className="h-16">{children}</div>
+    <Rise at={[lag, 0.5 + lag]} {...from} className="pk-lift flex h-full items-center gap-4 rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:flex-col sm:items-stretch sm:p-5">
+      <div className="h-14 w-28 shrink-0 sm:h-16 sm:w-auto">{children}</div>
       <div>
         <h3 className="flex items-center gap-2 font-bold"><span className="h-2 w-2 rounded-full" style={{ background: color }} />{title}</h3>
         <p className="mt-1 text-sm text-[var(--text-muted)]">{body}</p>
@@ -273,8 +273,8 @@ function Calendar() {
 function NextMonth() {
   return (
     <div aria-hidden className="grid h-full grid-cols-2 gap-2 text-sm">
-      <div className="rounded-xl bg-[var(--bg)] p-2.5"><p className="text-xs text-[var(--text-muted)]">This statement</p><Count to={642} at={[0.3, 0.6]} className="font-bold" /></div>
-      <div className="rounded-xl bg-[var(--bg)] p-2.5"><p className="text-xs text-[var(--text-muted)]">Next month</p><Count to={218} at={[0.4, 0.7]} className="font-bold" /></div>
+      <div className="rounded-xl bg-[var(--bg)] p-1.5 sm:p-2.5"><p className="text-[10px] text-[var(--text-muted)] sm:text-xs"><span className="sm:hidden">Now</span><span className="hidden sm:inline">This statement</span></p><Count to={642} at={[0.3, 0.6]} className="font-bold" /></div>
+      <div className="rounded-xl bg-[var(--bg)] p-1.5 sm:p-2.5"><p className="text-[10px] text-[var(--text-muted)] sm:text-xs"><span className="sm:hidden">Next</span><span className="hidden sm:inline">Next month</span></p><Count to={218} at={[0.4, 0.7]} className="font-bold" /></div>
     </div>
   );
 }

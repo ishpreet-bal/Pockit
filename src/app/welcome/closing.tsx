@@ -13,17 +13,17 @@ import { Draw, Lines, Rise, Stage, useMap } from './scroll';
 
 export function Questions({ items }: { items: [string, string][] }) {
   return (
-    <div className="grid gap-10 md:grid-cols-[0.8fr_1.2fr]">
+    <div className="grid gap-6 md:grid-cols-[0.8fr_1.2fr] md:gap-10">
       <Stage offset={['start 0.9', 'start 0.45']}>
         <Rise at={[0, 0.3]} y={14}><p className="text-sm font-semibold text-[var(--accent)]">FAQ</p></Rise>
         <Lines lines={['Questions,', 'answered.']} at={[0.05, 0.5]} className="mt-2 text-[2rem] font-extrabold leading-[1.1] tracking-[-0.025em] sm:text-[2.6rem]" />
-        <Rise at={[0.35, 0.7]} y={12}><p className="mt-4 max-w-xs text-[var(--text-muted)]">Something else? The demo is the quickest way to see how it works.</p></Rise>
+        <Rise at={[0.35, 0.7]} y={12}><p className="mt-3 max-w-xs text-[var(--text-muted)]">Something else? The demo is the quickest way to see how it works.</p></Rise>
       </Stage>
       <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
         {items.map(([q, a]) => (
           <Stage key={q} offset={['start 0.98', 'start 0.75']}>
             <Rise at={[0, 1]} x={30} y={0}>
-              <details className="group py-5">
+              <details className="group py-4">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg text-[17px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]">
                   {q}
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--surface-2)] text-[var(--text-muted)] transition-[transform,background-color] duration-300 group-open:rotate-45 group-open:bg-[var(--accent-soft)] group-open:text-[var(--accent)]" aria-hidden>+</span>

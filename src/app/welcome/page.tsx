@@ -7,7 +7,7 @@ import { LivePhone } from './live-phone';
 import { TabTour } from './tab-tour';
 import { Aurora, Drift, Glow, NavLinks, ReadingLine } from './chrome';
 import { HowItWorks } from './how';
-import { Goals, Insights, More, Spending } from './features';
+import { Goals, Insights, More, Spending, Transactions } from './features';
 import { Together } from './together';
 import { Security } from './security';
 import { Closing, Questions } from './closing';
@@ -231,9 +231,10 @@ function FeaturesSection() {
         <Lines lines={['Everything your money needs,', <span key="l2">in <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--hue-violet)] bg-clip-text text-transparent">one app</span>.</span>]} at={[0.05, 0.55]} className={`mt-3 ${h2}`} />
       </Stage></Quiet>
       <div className="mt-6 divide-y divide-[var(--border)]">
-        {/* Three stories (one animated: saving toward a goal), then the rest in brief. */}
+        {/* One feature keeps its animation (saving toward a goal); the rest are shown finished. */}
         <Quiet><Spending /></Quiet>
         <Goals />
+        <Quiet><Transactions /></Quiet>
         <Quiet><Insights /></Quiet>
       </div>
       <Quiet><More /></Quiet>
@@ -244,7 +245,7 @@ function FeaturesSection() {
 /* ---------- Together ---------- */
 function TogetherSection() {
   return (
-    <section id="together" className="relative scroll-mt-16 pb-16 pt-20 lg:pb-20 lg:pt-28">
+    <section id="together" className="relative scroll-mt-16 py-14 lg:py-20">
       <Glow className="right-[-10%] top-1/2 h-[44rem] w-[56rem] -translate-y-1/2" color="var(--accent-fill)" strength={13} />
       <Glow className="left-[-15%] top-[10%] h-[30rem] w-[40rem]" color="var(--hue-leaf)" strength={7} />
       <div className={wrap}><Together /></div>
@@ -255,7 +256,7 @@ function TogetherSection() {
 /* ---------- Security: calm, on the page's own colours ---------- */
 function SecuritySection() {
   return (
-    <section id="security" className="relative scroll-mt-16 py-24 lg:py-28">
+    <section id="security" className="relative scroll-mt-16 py-12 lg:py-16">
       <Quiet className={wrap}><Security /></Quiet>
     </section>
   );
@@ -266,12 +267,10 @@ function FaqSection() {
     ['How much does it cost?', 'Pockit is free to use. You can try the demo without an account.'],
     ['Do I have to connect my bank?', 'No. You can add transactions yourself, scan receipts or import a statement.'],
     ['Which banks are supported?', 'Most banks and credit unions in Canada and the US. You can also add accounts by hand.'],
-    ['How is “available to spend” worked out?', 'Money in your spending accounts, minus card balances, bills due before payday, savings you still plan to set aside this month, and the unspent part of your budgets.'],
-    ['Can I use it with a partner or roommates?', 'Yes. Create a shared space for shared money. Your personal space stays private.'],
     ['Is this financial advice?', 'No. Pockit shows your own numbers. Decisions are yours.'],
   ];
   return (
-    <section id="faq" className={`${wrap} scroll-mt-16 py-24 lg:py-28`}>
+    <section id="faq" className={`${wrap} scroll-mt-16 pb-16 pt-12 lg:pb-20 lg:pt-16`}>
       <Quiet><Questions items={qs} /></Quiet>
     </section>
   );
