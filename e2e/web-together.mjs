@@ -55,7 +55,8 @@ ok('with no shared space yet, it offers to start one', true);
 
 step('Ava starts a space and invites Ben by email');
 await ava.p.getByLabel('Shared space name').fill('Flat');
-await ava.p.getByRole('button', { name: 'Create' }).click();
+// Creating switches into the new space with a full page load: wait for it before going on.
+await Promise.all([ava.p.waitForEvent('load', { timeout: 90_000 }), ava.p.getByRole('button', { name: 'Create' }).click()]);
 await ava.p.getByRole('heading', { name: 'Flat' }).waitFor({ timeout: 30000 });
 ok('the space appears, and Ava is using it', await ava.p.getByText('You’re in this space').waitFor({ timeout: 60000 }).then(() => true, () => false));
 await ava.p.getByLabel('Email to invite').fill(ben.email);
