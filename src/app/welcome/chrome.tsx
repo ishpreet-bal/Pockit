@@ -44,7 +44,8 @@ export function Drift({ children, y = 0, x = 0, fade = false, className }: { chi
   return <motion.div className={className} style={{ y: ty, x: tx, ...(fade && !calm ? { opacity } : null) }}>{children}</motion.div>;
 }
 
-const LINKS = [['how', 'How it works'], ['app', 'App'], ['features', 'Features'], ['together', 'Together'], ['security', 'Security'], ['faq', 'FAQ']] as const;
+// Five at most; the questions are at the bottom of the page (and in the footer).
+const LINKS = [['how', 'How it works'], ['app', 'App'], ['features', 'Features'], ['together', 'Together'], ['security', 'Security']] as const;
 
 /** Section links that show where you are, and a thin line that tracks your way down the page. */
 export function NavLinks() {

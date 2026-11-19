@@ -120,7 +120,7 @@ function Ribbon({ label, brands, reverse }: { label: string; brands: Brand[]; re
 export function Ribbons() {
   return (
     <div className="pk-ribbon-band space-y-7 py-10">
-      <Ribbon label="Banks you can connect through Plaid" brands={BANKS} />
+      <Ribbon label="Banks you can connect" brands={BANKS} />
       <Ribbon label="Subscriptions Pockit can spot in your transactions" brands={SERVICES} reverse />
     </div>
   );

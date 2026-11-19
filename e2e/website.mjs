@@ -137,7 +137,9 @@ async function run(name, viewport, extra = {}) {
   ok('after small trackpad-style steps, what’s in view is shown', tb.length === 0, tb.join(', '));
 
   step('Jumping straight to a section from the nav');
-  for (const [link, text] of [['Security', 'Private by design,'], ['Features', 'Everything your money needs,'], ['Together', 'Money you share,'], ['FAQ', 'Questions,']]) {
+  const navLinks = await p.getByRole('navigation', { name: 'Sections' }).getByRole('link').count();
+  ok('five sections at most in the nav', navLinks <= 5, String(navLinks));
+  for (const [link, text] of [['Features', 'Everything your money needs,'], ['Together', 'Money you share,'], ['Security', 'Private by design,']]) {
     await p.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: link, exact: true }).click();
     await settle(p, 1400);
     const h = p.getByText(text, { exact: true }).first();
@@ -145,7 +147,7 @@ async function run(name, viewport, extra = {}) {
     ok(`${link}: the heading is in view and complete`, s.o > 0.95 && s.top >= 0 && s.bottom <= s.vh, JSON.stringify(s));
   }
   const current = await p.getByRole('navigation', { name: 'Sections' }).locator('[aria-current="location"]').textContent();
-  ok('the nav shows where you are', current === 'FAQ', String(current));
+  ok('the nav shows where you are', current === 'Security', String(current));
 
   step('Buttons stay clickable (no animation layer on top)');
   const cta = p.getByRole('link', { name: 'Get started free' }).last();

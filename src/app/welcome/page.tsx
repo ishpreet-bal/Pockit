@@ -7,7 +7,7 @@ import { LivePhone } from './live-phone';
 import { TabTour } from './tab-tour';
 import { Aurora, Drift, Glow, NavLinks, ReadingLine } from './chrome';
 import { HowItWorks } from './how';
-import { Goals, Insights, More, Spending, Transactions } from './features';
+import { Goals, Insights, More, Spending } from './features';
 import { Together } from './together';
 import { Security } from './security';
 import { Closing, Questions } from './closing';
@@ -191,7 +191,7 @@ function WorksWithSection() {
           <Lines lines={['Your bank in.', 'Your subscriptions found.']} at={[0.05, 0.55]} className={`mt-3 ${h2}`} id="works-with-title" />
           <Rise at={[0.35, 0.8]} y={16}>
             <p className="mx-auto mt-4 max-w-xl text-lg text-[var(--text-muted)]">
-              Connect read-only through Plaid, which covers banks and credit unions across Canada and the US. Pockit then spots the subscriptions in your transactions, so you see what each one costs you a month.
+              Connect your bank accounts and bring your finances together in one place. Pockit then spots the subscriptions in your transactions, so you see what each one costs you a month.
             </p>
           </Rise>
         </Stage></Quiet>
@@ -231,10 +231,9 @@ function FeaturesSection() {
         <Lines lines={['Everything your money needs,', <span key="l2">in <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--hue-violet)] bg-clip-text text-transparent">one app</span>.</span>]} at={[0.05, 0.55]} className={`mt-3 ${h2}`} />
       </Stage></Quiet>
       <div className="mt-6 divide-y divide-[var(--border)]">
-        {/* One feature keeps its animation (saving toward a goal); the rest are shown finished. */}
+        {/* Three stories (one animated: saving toward a goal), then the rest in brief. */}
         <Quiet><Spending /></Quiet>
         <Goals />
-        <Quiet><Transactions /></Quiet>
         <Quiet><Insights /></Quiet>
       </div>
       <Quiet><More /></Quiet>
@@ -253,11 +252,10 @@ function TogetherSection() {
   );
 }
 
-/* ---------- Security: the page fades into night and back ---------- */
+/* ---------- Security: calm, on the page's own colours ---------- */
 function SecuritySection() {
   return (
-    <section id="security" className="relative scroll-mt-0 py-44">
-      <div aria-hidden className="pk-night absolute inset-0 -z-10" />
+    <section id="security" className="relative scroll-mt-16 py-24 lg:py-28">
       <Quiet className={wrap}><Security /></Quiet>
     </section>
   );
@@ -267,7 +265,7 @@ function FaqSection() {
   const qs: [string, string][] = [
     ['How much does it cost?', 'Pockit is free to use. You can try the demo without an account.'],
     ['Do I have to connect my bank?', 'No. You can add transactions yourself, scan receipts or import a statement.'],
-    ['Which banks are supported?', 'Most banks and credit unions in Canada and the US, through Plaid.'],
+    ['Which banks are supported?', 'Most banks and credit unions in Canada and the US. You can also add accounts by hand.'],
     ['How is “available to spend” worked out?', 'Money in your spending accounts, minus card balances, bills due before payday, savings you still plan to set aside this month, and the unspent part of your budgets.'],
     ['Can I use it with a partner or roommates?', 'Yes. Create a shared space for shared money. Your personal space stays private.'],
     ['Is this financial advice?', 'No. Pockit shows your own numbers. Decisions are yours.'],
@@ -298,6 +296,7 @@ function Footer() {
       <div className={`${wrap} flex flex-col gap-4 py-8 text-sm text-[var(--text-subtle)] sm:flex-row sm:items-center`}>
         <span className="flex items-center gap-2"><PockMark className="h-4 w-4 text-[var(--accent)]" /> Pockit · Canada</span>
         <nav className="flex gap-5 sm:ml-auto">
+          <a href="#faq" className="hover:text-[var(--text)]">Questions</a>
           <Link href="/privacy" className="hover:text-[var(--text)]">Privacy</Link>
           <Link href="/terms" className="hover:text-[var(--text)]">Terms</Link>
           <Link href="/sign-in" className="hover:text-[var(--text)]">Sign in</Link>
