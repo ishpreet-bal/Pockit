@@ -17,6 +17,9 @@ import { getPlan, FREE_POCK_QUESTIONS_PER_MONTH } from '@/lib/billing/plan';
 import { GUEST_AI_LIMIT_MESSAGE, guestAiAllowed } from '@/lib/auth/guest';
 import { aiConsentMissing, consentNeeded } from '@/lib/ai/consent';
 import { WorkspaceRepo } from '@/lib/data/repository';
+import { buildOverview } from '@/lib/finance/view/overview';
+import { loadGuidance } from '@/lib/finance/view/guidance-view';
+import { guidanceForPock, quickAnswer } from '@/lib/finance/guidance';
 import { buildActionTools, ACTIONS_BRIEF, type Proposal } from '@/lib/ai/actions';
 import type { AssistantToolDefinition } from '@/lib/ai/types';
 
@@ -118,6 +121,17 @@ export async function POST(request: Request) {
 
   const provider = getAiProvider();
 
+  // The verified picture and the insight cards (guidance.ts): Pock explains these
+  // figures rather than working out its own. Learning questions don't need them.
+  const guidance = mode === 'learn' ? null : await (async () => {
+    try {
+      const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
+      const d = await buildOverview(repo, ctx.user.timezone, ctx.user.locale);
+      return await loadGuidance(ctx.user.id, ctx.workspace.id, d);
+    } catch { return null; }
+  })();
+  const guidanceText = guidance ? guidanceForPock(guidance.picture, guidance.visible) : '';
+
   const prepared = await withUser(ctx.user.id, async (tx) => {
     let threadId = parsed.data.threadId ?? null;
 
@@ -167,7 +181,7 @@ export async function POST(request: Request) {
     const context = {
       factSheet: composeTurn({
         help,
-        userContext: [user.text, market?.factSheet ?? ''].filter(Boolean).join('\n\n'),
+        userContext: [guidanceText, user.text, market?.factSheet ?? ''].filter(Boolean).join('\n\n'),
         question,
       }),
       facts: { ...user.facts, ...(market?.facts ?? {}), slices: user.slices, helpUsed: relevantTo(question).map((h) => h.id) },
@@ -214,17 +228,23 @@ export async function POST(request: Request) {
     answer = response.data.trim();
     model = response.usage?.model ?? null;
   } catch (error) {
-    if (error instanceof AiUnavailableError) {
+    // No AI switched on: everyday questions are still answered, from the app's own figures.
+    const quick = error instanceof AiUnavailableError && guidance ? quickAnswer(question, guidance.picture, guidance.visible) : null;
+    if (quick) {
+      answer = quick;
+      model = 'pockit';
+    } else if (error instanceof AiUnavailableError) {
       return NextResponse.json({
         error: 'Pock can’t answer questions yet — the AI isn’t switched on for this Pockit. ' +
           'Everything else works without it.',
         threadId: prepared.threadId,
         configured: false,
       }, { status: 503 });
+    } else {
+      const problem = describeProviderError(error);
+      console.error('[pock] provider error:', problem.detail);
+      return NextResponse.json({ error: problem.message, threadId: prepared.threadId }, { status: problem.status });
     }
-    const problem = describeProviderError(error);
-    console.error('[pock] provider error:', problem.detail);
-    return NextResponse.json({ error: problem.message, threadId: prepared.threadId }, { status: problem.status });
   }
 
   if (answer === '' && proposals.length) answer = 'Here you go. Tap the button to do it.';

@@ -42,6 +42,8 @@ export interface Summary {
     transfersInMinor: number; receivedPayMinor: number; extraMinor: number; refundsMinor: number; upcomingMinor: number; notSeenMinor: number; projectedMinor: number;
   };
   /** Per card: owed at the bank, the statement, purchases since it. */
+  /** Pock's insight cards: how many are new since last opened (the dot), and the most pressing. */
+  guidance?: { unseen: number; count: number; top: { title: string; tone: string } | null };
   cardDetail?: {
     id: string; name: string; balanceMinor: number; statementMinor: number | null; dueDate: string | null; statementDate: string | null; sinceStatementMinor: number | null; sinceStatementCount: number;
     /** The bank's balance, a payment on its way to it, and the balance once that arrives. */

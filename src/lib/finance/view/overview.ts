@@ -5,6 +5,7 @@ import { spendingByCategory, rollUpCategories, monthlySeries, periodTotals, coun
 import { todayIn, startOfMonth, endOfMonth, addMonths, addDays, previousPeriod } from '@/lib/finance/period';
 import { upcomingOccurrences } from '@/lib/finance/recurring';
 import { allRecurring } from '@/lib/finance/recurring-all';
+import { readSavingsPlan, savingsForMonth } from '@/lib/finance/savings-plan';
 import { occurrencesBetween } from '@/lib/finance/schedule';
 import { reconcileIncome, type Deposit, type ExpectedPay } from '@/lib/finance/income';
 import { computePosition, explainAvailable, explainLeftThisPeriod, isScheduled } from '@/lib/finance/position';
@@ -235,7 +236,10 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
     /** Money in this month, reconciled: received, still expected, extra, refunds. */
     incomeMonth,
     /** The monthly savings target, kept with the budget. Null when not set. */
-    savingsTargetMinor: savingsTarget(budgetBundle?.budget.setupAnswers),
+    savingsTargetMinor: savingsTarget(budgetBundle?.budget.setupAnswers, today),
+    /** When saving starts, a different amount one month, or paused; and the usual amount. */
+    savingsPlan: readSavingsPlan(budgetBundle?.budget.setupAnswers),
+    savingsBaseMinor: savingsTarget(budgetBundle?.budget.setupAnswers),
 
     upcoming,
     /** This month's remaining bills — the figure the headline subtracts. */
@@ -264,6 +268,18 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
     /** The goals as stored (status, monthly contribution), for the plan. */
     goalRecords: goalRows,
     categories,
+
+    /** The first day anything happened in Pockit (a transaction), for "first month" guidance. */
+    firstActivity: allTxns.reduce<string | null>((m, t) => (m === null || t.postedDate < m ? t.postedDate : m), null),
+    /**
+     * Money moved between your own accounts (and onto cards) this month: counted once,
+     * as a move, never as spending or income. The leaving side only, so a move isn't doubled.
+     */
+    transfersThisMonthMinor: (() => {
+      const debit = new Set(accounts.filter((a) => a.normalBalance === 'debit').map((a) => a.id));
+      return postedThisPeriod.filter((t) => (t.type === 'transfer' || t.type === 'debt_payment') && debit.has(t.accountId) && t.baseAmountMinor < 0n)
+        .reduce((sum, t) => sum - t.baseAmountMinor, 0n);
+    })(),
 
     /* ---- how much the app actually knows, so it can behave accordingly ---- */
     hasTransactions: allTxns.length > 0,
@@ -298,8 +314,13 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
 
 export type OverviewData = Awaited<ReturnType<typeof buildOverview>>;
 
-/** The savings target stored with the budget ({ savingsTargetMinor }), if it's a sensible number. */
-export function savingsTarget(answers: unknown): number | null {
+/**
+ * The savings target stored with the budget ({ savingsTargetMinor }), if it's a
+ * sensible number. With `today`, the plan's timing applies (savings-plan.ts): paused,
+ * not started yet, or a different amount this month.
+ */
+export function savingsTarget(answers: unknown, today?: string): number | null {
   const v = (answers as { savingsTargetMinor?: unknown } | null | undefined)?.savingsTargetMinor;
-  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
+  const base = typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
+  return today ? savingsForMonth(base, readSavingsPlan(answers), today) : base;
 }

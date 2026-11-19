@@ -9,6 +9,7 @@ import { X, MessageCircleQuestion, MessageSquarePlus, Compass, Sparkles } from '
 import { Mascot, type Mood } from './mascot';
 import { AskPock, type PockAnchor } from './ask-pock';
 import { FeedbackForm } from '@/components/feedback/feedback-form';
+import { InsightCards, useInsights } from './insight-cards';
 import { cn } from '@/lib/ui/cn';
 
 export interface CompanionTip {
@@ -61,6 +62,17 @@ export function Companion({ tip }: { tip: CompanionTip | null }) {
   }, [pathname, controls, reduced]);
   const [hidden, setHidden] = useState(true);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
+  // Insight cards (the same as the app's Pock): loaded after the page, so they never slow it down.
+  const insights = useInsights();
+  const cards = insights.data?.insights ?? [];
+  const fresh = insights.data?.unseen ?? 0;
+  const { post: postInsight, load: loadInsights } = insights;
+  useEffect(() => {
+    // Opening Pock is "seen": the dot goes until something new comes up.
+    if (open && panel === 'tip' && fresh) void postInsight({ action: 'seen' }).then(loadInsights);
+  }, [open, panel, fresh, postInsight, loadInsights]);
+  // The phone header's Pock button shows the same dot.
+  useEffect(() => { window.dispatchEvent(new CustomEvent('pock:fresh', { detail: fresh })); }, [fresh]);
 
   // Rendered hidden on the server and revealed after mount, so the stored
   // preferences decide what appears rather than a flash of the default.
@@ -119,7 +131,7 @@ export function Companion({ tip }: { tip: CompanionTip | null }) {
   if (hidden) return null;
 
   const activeTip = tip && !dismissedIds.includes(tip.id) ? tip : null;
-  const mood: Mood = greeting ? 'happy' : activeTip?.mood ?? 'idle';
+  const mood: Mood = greeting ? 'happy' : cards.some((c) => c.tone === 'act') ? 'concerned' : cards[0]?.tone === 'good' ? 'happy' : activeTip?.mood ?? 'idle';
 
   return (
     // Stacked above the quick-add button rather than bottom-left: the sidebar's
@@ -137,7 +149,7 @@ export function Companion({ tip }: { tip: CompanionTip | null }) {
               'pointer-events-auto mb-2 origin-bottom-right overflow-hidden rounded-[var(--radius-card)]',
               'border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-lg)]',
               panel === 'tip'
-                ? 'w-[min(280px,calc(100vw-2rem))] p-3.5'
+                ? cards.length ? 'max-h-[min(600px,calc(100vh-12rem))] w-[min(380px,calc(100vw-2rem))] overflow-y-auto p-3' : 'w-[min(280px,calc(100vw-2rem))] p-3.5'
                 : 'flex h-[min(560px,calc(100vh-13rem))] w-[min(380px,calc(100vw-2rem))] flex-col',
             )}
           >
@@ -166,9 +178,16 @@ export function Companion({ tip }: { tip: CompanionTip | null }) {
             ) : (
             <>
             <div className="flex items-start justify-between gap-2">
-              <p className="text-sm leading-relaxed">
-                {activeTip?.text ?? 'Nothing needs you right now. Everything is where you left it.'}
-              </p>
+              {cards.length && insights.data ? (
+                <div className="min-w-0 flex-1">
+                  <p className="mb-2 px-1 text-xs font-semibold text-[var(--text-muted)]">For you</p>
+                  <InsightCards data={insights.data} post={insights.post} onChanged={insights.load} onNavigate={() => setOpen(false)} />
+                </div>
+              ) : (
+                <p className="text-sm leading-relaxed">
+                  {activeTip?.text ?? 'Nothing needs you right now. Everything is where you left it.'}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={close}
@@ -179,7 +198,7 @@ export function Companion({ tip }: { tip: CompanionTip | null }) {
               </button>
             </div>
 
-            {activeTip?.action ? (
+            {activeTip?.action && !cards.length ? (
               <Link
                 href={activeTip.action.href}
                 onClick={() => setOpen(false)}
@@ -226,7 +245,7 @@ export function Companion({ tip }: { tip: CompanionTip | null }) {
             </div>
 
             <div className="mt-2 flex gap-3 border-t border-[var(--border)] pt-2 text-2xs text-[var(--text-subtle)]">
-              {activeTip ? (
+              {activeTip && !cards.length ? (
                 <button type="button" onClick={dismissTip} className="hover:text-[var(--text)]">
                   Don&rsquo;t show this again
                 </button>
@@ -249,7 +268,7 @@ export function Companion({ tip }: { tip: CompanionTip | null }) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         data-tour="pock"
-        aria-label={activeTip ? 'Pock has something to say' : 'Pock'}
+        aria-label={fresh ? `Pock, ${fresh} new insight${fresh === 1 ? '' : 's'}` : activeTip && !cards.length ? 'Pock has something to say' : 'Pock'}
         className={cn(
           // On a phone Pock lives in the header instead: two floating buttons
           // stacked over the right edge were covering the amounts beside them.
@@ -260,7 +279,7 @@ export function Companion({ tip }: { tip: CompanionTip | null }) {
         )}
       >
         <Mascot mood={mood} className="h-8 w-8" />
-        {activeTip && !open ? (
+        {(fresh || (activeTip && !cards.length)) && !open ? (
           // One quiet dot, not a bouncing badge. It says "there is something here"
           // without demanding the screen.
           <span

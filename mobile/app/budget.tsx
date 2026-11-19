@@ -12,6 +12,7 @@ import { Projection } from '@/components/Outlook';
 import { api } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
+import { DatePicker, todayIso } from '@/components/DatePicker';
 import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 /**
@@ -31,7 +32,8 @@ interface Plan {
   unassignedSavingsMinor: number; goalsOverTargetMinor: number; flexibleMinor: number; shortfallMinor: number; basis: 'history' | 'typical'; incomeKnown: boolean;
   income: { name: string; monthlyMinor: number }[]; bills: { name: string; monthlyMinor: number; kind: string }[]; goals: { id: string; name: string; monthlyMinor: number }[];
 }
-interface Data { hasPlan: boolean; rollover: boolean; resetsOn: 'month' | 'payday'; payday: { name: string; period: string } | null; period: { start: string; end: string } | null; plan: Plan; categories: Line[] }
+interface SavingsPlan { startsOn: string | null; oneMonth: { month: string; minor: number } | null; paused: boolean }
+interface Data { savings?: { usualMinor: number | null; thisMonthMinor: number | null; plan: SavingsPlan }; hasPlan: boolean; rollover: boolean; resetsOn: 'month' | 'payday'; payday: { name: string; period: string } | null; period: { start: string; end: string } | null; plan: Plan; categories: Line[] }
 
 const money = (m: number) => formatMoney(m, { cents: false });
 const STEP = 500;
@@ -130,6 +132,7 @@ export default function Budget() {
         const msg = flexible === before ? 'Savings target saved.' : `Savings target saved. Everyday spending ${flexible < before ? 'went down' : 'went up'} from ${money(before)} to ${money(flexible)}${ownSplit.length ? ', spread across your categories the way you had it' : ''}.`;
         await savePlan([...rescale(ownSplit, flexible), ...fixedKept], { savingsTarget: target === null ? null : target / 100 }, msg);
       }} />
+      {data.savings?.usualMinor ? <SavingsTiming savings={data.savings} onChanged={load} /> : null}
       {note ? (
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginTop: space.md, padding: space.md, borderRadius: 14, backgroundColor: c.section.home.soft }}>
           <Icon name="checkmark" size={16} color={c.positive} />
@@ -266,6 +269,78 @@ export default function Budget() {
       <ManageSheet line={manage} all={lines} onClose={() => setManage(null)} onDone={async (msg) => { setManage(null); setNote(msg); await load(); refresh(); }} />
       <AddSheet open={adding} onClose={() => setAdding(false)} onDone={async (name) => { setAdding(false); setNote(`Added ${name}. Give it an amount and save.`); await load(); }} />
     </Screen>
+  );
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const nextMonthStart = (today: string) => { const d = new Date(`${today.slice(0, 7)}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 10); };
+
+/**
+ * When saving happens: now, from next month, or from a date you pick; a different
+ * amount for next month only; or paused. The plan uses what applies to each month.
+ */
+function SavingsTiming({ savings, onChanged }: { savings: NonNullable<Data['savings']>; onChanged: () => Promise<void> }) {
+  const c = useColors();
+  const a = useAccent();
+  const today = todayIso();
+  const next = nextMonthStart(today);
+  const { plan, usualMinor } = savings;
+  const [picking, setPicking] = useState(false);
+  const [oneText, setOneText] = useState(plan.oneMonth ? String(plan.oneMonth.minor / 100) : '');
+  const [busy, setBusy] = useState(false);
+  const save = async (savingsPlan: Record<string, unknown>) => {
+    setBusy(true);
+    try { if (!PREVIEW) await api('/api/mobile/budget', { body: { lines: [], savingsPlan } }); void Haptics.selectionAsync(); await onChanged(); }
+    finally { setBusy(false); }
+  };
+  const starts = plan.startsOn && plan.startsOn > today ? plan.startsOn : null;
+  const status = plan.paused ? 'Paused: nothing is set aside until you resume.'
+    : starts ? `Starts ${MONTHS[Number(starts.slice(5, 7)) - 1]} ${Number(starts.slice(8, 10))}: nothing set aside before then.`
+    : `${money(usualMinor ?? 0)} a month, starting now.`;
+  const nextLabel = MONTHS[Number(next.slice(5, 7)) - 1]!;
+  const oneMinor = toMinor(oneText);
+  return (
+    <Card style={{ marginTop: space.md, paddingVertical: space.md, gap: space.sm }}>
+      <Text style={[type.footnote, { color: c.textMuted, fontFamily: font.semibold, letterSpacing: 0.3 }]}>WHEN YOU SAVE</Text>
+      <Text style={[type.body, { color: c.text }]}>{status}</Text>
+      {plan.oneMonth && plan.oneMonth.month >= today.slice(0, 7) ? <Text style={[type.footnote, { color: c.textMuted }]}>{money(plan.oneMonth.minor)} in {MONTHS[Number(plan.oneMonth.month.slice(5, 7)) - 1]}, then back to {money(usualMinor ?? 0)}.</Text> : null}
+      {!plan.paused ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Choice label="Start now" on={!starts} onPress={() => void save({ startsOn: null })} disabled={busy} />
+          <Choice label={`From ${nextLabel} 1`} on={starts === next} onPress={() => void save({ startsOn: next })} disabled={busy} />
+          <Choice label={starts && starts !== next ? `From ${MONTHS[Number(starts.slice(5, 7)) - 1]!.slice(0, 3)} ${Number(starts.slice(8, 10))}` : 'Pick a date'} on={Boolean(starts && starts !== next)} onPress={() => setPicking(!picking)} disabled={busy} />
+        </View>
+      ) : null}
+      {picking ? <DatePicker label="Start saving on" value={starts} min={today} onChange={(d) => { if (d) { setPicking(false); void save({ startsOn: d }); } }} /> : null}
+      {!plan.paused ? (
+        <View style={{ gap: 6 }}>
+          <Text style={[type.footnote, { color: c.textMuted }]}>A different amount in {nextLabel} only</Text>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 44, borderRadius: 12, borderWidth: 1, borderColor: c.border, paddingHorizontal: 12, backgroundColor: c.bg }}>
+              <Text style={{ fontFamily: font.medium, color: c.textMuted }}>$</Text>
+              <TextInput accessibilityLabel={`Savings in ${nextLabel}`} value={oneText} onChangeText={(t) => setOneText(t.replace(/[^\d.]/g, ''))} keyboardType="decimal-pad" placeholder={String((usualMinor ?? 0) / 100)} placeholderTextColor={c.textSubtle}
+                style={[{ flex: 1, height: 42, marginLeft: 4, fontFamily: font.medium, color: c.text, padding: 0 }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
+            </View>
+            <Choice label="Set" on={false} disabled={busy || oneMinor === null} onPress={() => void save({ oneMonth: { month: next.slice(0, 7), amount: (oneMinor ?? 0) / 100 } })} />
+            {plan.oneMonth ? <Choice label="Clear" on={false} disabled={busy} onPress={() => { setOneText(''); void save({ oneMonth: null }); }} /> : null}
+          </View>
+        </View>
+      ) : null}
+      <Pressable onPress={() => void save({ paused: !plan.paused })} disabled={busy} accessibilityRole="button" style={{ paddingVertical: 6 }}>
+        <Text style={[type.subhead, { color: a.accent }]}>{plan.paused ? 'Resume saving' : 'Pause saving'}</Text>
+      </Pressable>
+    </Card>
+  );
+}
+
+function Choice({ label, on, onPress, disabled }: { label: string; on: boolean; onPress: () => void; disabled?: boolean }) {
+  const c = useColors();
+  const a = useAccent();
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ selected: on }}
+      style={({ pressed }) => ({ paddingHorizontal: 14, height: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: on ? a.accent : c.surface2, opacity: pressed || disabled ? 0.6 : 1 })}>
+      <Text style={[type.label, { color: on ? c.bg : c.text }]}>{label}</Text>
+    </Pressable>
   );
 }
 

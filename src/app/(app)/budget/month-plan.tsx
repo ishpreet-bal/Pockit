@@ -22,7 +22,8 @@ interface Plan {
   unassignedSavingsMinor: number; goalsOverTargetMinor: number; flexibleMinor: number; shortfallMinor: number; basis: 'history' | 'typical'; incomeKnown: boolean;
   income: { name: string; monthlyMinor: number }[]; bills: { name: string; monthlyMinor: number; kind: string }[]; goals: { id: string; name: string; monthlyMinor: number }[];
 }
-interface Data { hasPlan: boolean; rollover: boolean; resetsOn: 'month' | 'payday'; plan: Plan; categories: Line[] }
+interface SavingsPlan { startsOn: string | null; oneMonth: { month: string; minor: number } | null; paused: boolean }
+interface Data { savings?: { usualMinor: number | null; thisMonthMinor: number | null; plan: SavingsPlan }; hasPlan: boolean; rollover: boolean; resetsOn: 'month' | 'payday'; plan: Plan; categories: Line[] }
 
 const money = (m: number) => `${m < 0 ? '−' : ''}$${Math.round(Math.abs(m) / 100).toLocaleString('en-CA')}`;
 const STEP = 500;
@@ -165,6 +166,8 @@ export function MonthPlan() {
           )
         ) : null}
 
+        {data.savings?.usualMinor ? <SavingsTiming savings={data.savings} onChanged={load} /> : null}
+
         {plan.incomeKnown && !data.hasPlan && suggested.length ? (
           <div className="mt-5 rounded-2xl bg-[var(--accent-soft)] p-4">
             <p className="font-semibold">A starting split of {money(plan.flexibleMinor)}</p>
@@ -185,5 +188,63 @@ export function MonthPlan() {
         {error ? <p role="alert" className="mt-4 text-sm text-[var(--negative)]">{error}</p> : null}
       </CardBody>
     </Card>
+  );
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * When saving happens (the same controls as the app): now, from next month, or from
+ * a date; a different amount for next month only; or paused.
+ */
+function SavingsTiming({ savings, onChanged }: { savings: NonNullable<Data['savings']>; onChanged: () => Promise<void> }) {
+  const today = new Date().toLocaleDateString('en-CA');
+  const n = new Date(`${today.slice(0, 7)}-01T12:00:00Z`); n.setUTCMonth(n.getUTCMonth() + 1);
+  const next = n.toISOString().slice(0, 10);
+  const { plan, usualMinor } = savings;
+  const [one, setOne] = useState(plan.oneMonth ? String(plan.oneMonth.minor / 100) : '');
+  const [busy, setBusy] = useState(false);
+  const save = async (savingsPlan: Record<string, unknown>) => {
+    setBusy(true);
+    try {
+      await fetch('/api/mobile/budget', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lines: [], savingsPlan }) });
+      await onChanged();
+    } finally { setBusy(false); }
+  };
+  const starts = plan.startsOn && plan.startsOn > today ? plan.startsOn : null;
+  const nextName = MONTHS[Number(next.slice(5, 7)) - 1]!;
+  const chip = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-[var(--accent)] text-[var(--on-accent,#fff)]' : 'bg-[var(--surface-2)]'} disabled:opacity-60`;
+  return (
+    <section className="mt-4 border-t border-[var(--border)] pt-4" aria-label="When you save">
+      <p className="text-sm font-semibold">When you save</p>
+      <p className="mt-0.5 text-sm text-[var(--text-muted)]">
+        {plan.paused ? 'Paused: nothing is set aside until you resume.'
+          : starts ? `Starts ${MONTHS[Number(starts.slice(5, 7)) - 1]} ${Number(starts.slice(8, 10))}: nothing set aside before then.`
+          : `${money(usualMinor ?? 0)} a month, starting now.`}
+        {plan.oneMonth && plan.oneMonth.month >= today.slice(0, 7) ? ` ${money(plan.oneMonth.minor)} in ${MONTHS[Number(plan.oneMonth.month.slice(5, 7)) - 1]}, then back to ${money(usualMinor ?? 0)}.` : ''}
+      </p>
+      {!plan.paused ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" disabled={busy} className={chip(!starts)} onClick={() => void save({ startsOn: null })}>Start now</button>
+          <button type="button" disabled={busy} className={chip(starts === next)} onClick={() => void save({ startsOn: next })}>From {nextName} 1</button>
+          <label className="flex items-center gap-1.5 text-sm text-[var(--text-muted)]">or from
+            <input type="date" min={today} value={starts && starts !== next ? starts : ''} disabled={busy} aria-label="Start saving on"
+              onChange={(e) => { if (e.target.value) void save({ startsOn: e.target.value }); }}
+              className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--text)]" />
+          </label>
+        </div>
+      ) : null}
+      {!plan.paused ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label htmlFor="one-month" className="text-sm text-[var(--text-muted)]">A different amount in {nextName} only: $</label>
+          <Input id="one-month" className="w-24" inputMode="decimal" value={one} placeholder={String((usualMinor ?? 0) / 100)} onChange={(e) => setOne(e.target.value.replace(/[^\d.]/g, ''))} />
+          <Button disabled={busy || !one} onClick={() => void save({ oneMonth: { month: next.slice(0, 7), amount: Number(one) } })}>Set</Button>
+          {plan.oneMonth ? <Button disabled={busy} onClick={() => { setOne(''); void save({ oneMonth: null }); }}>Clear</Button> : null}
+        </div>
+      ) : null}
+      <button type="button" disabled={busy} onClick={() => void save({ paused: !plan.paused })} className="mt-3 text-sm font-semibold text-[var(--accent)] hover:underline">
+        {plan.paused ? 'Resume saving' : 'Pause saving'}
+      </button>
+    </section>
   );
 }

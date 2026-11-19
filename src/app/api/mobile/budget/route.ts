@@ -6,6 +6,8 @@ import { withUser } from '@/lib/db/client';
 import { budgets, budgetAllocations } from '@/lib/db/schema';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { buildOverview, savingsTarget } from '@/lib/finance/view/overview';
+import { readSavingsPlan } from '@/lib/finance/savings-plan';
+import { realDate } from '@/lib/http/ids';
 import { cardsFrom, loadPlanInputs, planView } from '@/lib/finance/view/plan-view';
 import { planBudget } from '@/lib/finance/adaptive-budget';
 import { startOfMonth, todayIn } from '@/lib/finance/period';
@@ -60,6 +62,8 @@ export async function GET(request: Request) {
     hasPlan: lines.size > 0,
     rollover: Boolean(active?.budget.rollover),
     resetsOn: calendar ? 'month' : 'payday',
+    /** The usual monthly savings amount, what applies this month, and when (start date, one-month change, paused). */
+    savings: { usualMinor: d.savingsBaseMinor, thisMonthMinor: d.savingsTargetMinor, plan: d.savingsPlan },
     payday: pay ? { name: pay.name, period: pay.period } : null,
     period: status ? status.period : { start: d.period.start, end: d.period.end },
     // How the month adds up: what's left for everyday spending, and why.
@@ -94,6 +98,17 @@ const schema = z.object({
   savingsTarget: z.number().nonnegative().max(1_000_000).nullable().optional(),
   rollover: z.boolean().optional(),
   resetsOn: z.enum(['month', 'payday']).optional(),
+  /**
+   * When saving happens: start on a date (now, next month, or chosen), a different
+   * amount for one month, or paused. Each field is optional; absent keeps it.
+   */
+  savingsPlan: z.object({
+    startsOn: realDate.nullable().optional(),
+    oneMonth: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), amount: z.number().nonnegative().max(1_000_000) }).nullable().optional(),
+    paused: z.boolean().optional(),
+  }).optional(),
+  /** Change only the savings target or its timing; the category lines stay as they are. */
+  keepLines: z.boolean().optional(),
 });
 
 /** Replace the plan. Categories left at $0 are simply not budgeted. */
@@ -102,7 +117,6 @@ export async function POST(request: Request) {
   if ('response' in ctx) return ctx.response;
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Check the amounts and try again.' }, { status: 400 });
-  const lines = parsed.data.lines.filter((l) => l.amount > 0);
   const today = todayIn(ctx.user.timezone);
   const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
   const pay = parsed.data.resetsOn === 'payday' ? await paySchedule(repo, ctx.user.timezone) : null;
@@ -111,19 +125,31 @@ export async function POST(request: Request) {
   // The savings target lives with the budget; keep the current one unless a new one is sent.
   const current = await repo.getActiveBudget();
   const target = parsed.data.savingsTarget === undefined ? savingsTarget(current?.budget.setupAnswers) : parsed.data.savingsTarget === null ? null : Math.round(parsed.data.savingsTarget * 100);
+  // The plan's timing is kept with the target, and changes only in the fields sent.
+  const was = readSavingsPlan(current?.budget.setupAnswers);
+  const sent = parsed.data.savingsPlan;
+  const savingsPlan = {
+    startsOn: sent?.startsOn !== undefined ? sent.startsOn : was.startsOn,
+    oneMonth: sent?.oneMonth !== undefined ? (sent.oneMonth ? { month: sent.oneMonth.month, minor: Math.round(sent.oneMonth.amount * 100) } : null) : was.oneMonth,
+    paused: sent?.paused ?? was.paused,
+  };
+  const keepPlan = savingsPlan.startsOn || savingsPlan.oneMonth || savingsPlan.paused;
+  // Saving only the timing keeps the current lines exactly as they are.
+  const keepLines = Boolean(current) && (parsed.data.keepLines === true || (parsed.data.lines.length === 0 && sent !== undefined && parsed.data.savingsTarget === undefined));
+  const lines = keepLines ? (current?.allocations ?? []).filter((a) => a.categoryId && a.amountMinor !== null).map((a) => ({ categoryId: a.categoryId!, amount: Number(a.amountMinor) / 100 })) : parsed.data.lines.filter((l) => l.amount > 0);
 
   await withUser(ctx.user.id, async (tx) => {
     await tx.update(budgets).set({ isActive: false })
       .where(and(eq(budgets.workspaceId, ctx.workspace.id), eq(budgets.isActive, true)));
-    if (lines.length === 0 && target === null) return;
+    if (lines.length === 0 && target === null && !keepPlan) return;
     const made = await tx.insert(budgets).values({
       workspaceId: ctx.workspace.id,
       name: 'Monthly budget',
       method: 'category',
-      period: pay?.period ?? 'monthly',
-      periodStart: pay?.periodStart ?? startOfMonth(today),
-      rollover: parsed.data.rollover ?? false,
-      setupAnswers: { createdFrom: 'app', ...(target !== null ? { savingsTargetMinor: target } : {}) },
+      period: keepLines && current ? current.budget.period : pay?.period ?? 'monthly',
+      periodStart: keepLines && current ? current.budget.periodStart : pay?.periodStart ?? startOfMonth(today),
+      rollover: parsed.data.rollover ?? (keepLines ? current?.budget.rollover ?? false : false),
+      setupAnswers: { createdFrom: 'app', ...(target !== null ? { savingsTargetMinor: target } : {}), ...(keepPlan ? { savingsPlan } : {}) },
       isActive: true,
     }).returning({ id: budgets.id });
     if (!lines.length) return;

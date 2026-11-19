@@ -379,10 +379,22 @@ export function MobileHeader({ workspaces, activeId }: { workspaces: NavWorkspac
         onClick={() => window.dispatchEvent(new Event('pock:open'))}
         aria-label="Ask Pock"
         data-tour="pock"
-        className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-2)]"
+        className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-2)]"
       >
         <Mascot mood="idle" className="h-8 w-8" />
+        <PockDot />
       </button>
     </header>
   );
+}
+
+/** The quiet dot on the phone header's Pock when there's a new insight card (set by the companion). */
+function PockDot() {
+  const [fresh, setFresh] = useState(0);
+  useEffect(() => {
+    const on = (e: Event) => setFresh(Number((e as CustomEvent<number>).detail) || 0);
+    window.addEventListener('pock:fresh', on);
+    return () => window.removeEventListener('pock:fresh', on);
+  }, []);
+  return fresh ? <span aria-hidden data-testid="pock-dot" className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[var(--surface)] bg-[var(--accent)]" /> : null;
 }

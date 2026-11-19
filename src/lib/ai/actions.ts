@@ -34,7 +34,9 @@ const money = z.number().positive().max(1_000_000);
 export const ACTION_PARAMS = {
   add_purchase: z.object({ amount: money, description: z.string().trim().min(1).max(120), date: iso, categoryId: z.string().uuid().nullable(), accountId: z.string().uuid(), income: z.boolean().default(false) }),
   add_bill: z.object({ name: z.string().trim().min(1).max(80), amount: money, dayOfMonth: z.number().int().min(1).max(31), categoryId: z.string().uuid().nullable() }),
-  create_goal: z.object({ name: z.string().trim().min(1).max(80), target: money, targetDate: iso.nullable() }),
+  create_goal: z.object({ name: z.string().trim().min(1).max(80), target: money, targetDate: iso.nullable(), monthly: money.optional() }),
+  /** The plan's monthly savings target, and optionally when it starts. Sets a number in the plan; moves no money. */
+  set_savings_target: z.object({ amount: z.number().min(0).max(1_000_000), startsOn: iso.nullable().optional() }),
   set_budget: z.object({ categoryId: z.string().uuid(), categoryName: z.string().max(80), amount: z.number().min(0).max(1_000_000) }),
   set_card_due_day: z.object({ accountId: z.string().uuid(), day: z.number().int().min(1).max(31) }),
   open_screen: z.object({ screen: z.enum(Object.keys(SCREENS) as [Screen, ...Screen[]]) }),

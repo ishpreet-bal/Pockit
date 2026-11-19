@@ -11,6 +11,7 @@ import { api, ApiError } from '@/lib/api';
 import { PREVIEW, useSession } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
 import { AiConsentCard, needsAiConsent } from '@/components/AiConsent';
+import { InsightsPanel } from '@/components/Insights';
 import { font, radius, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
 
 /** Something Pock offers to do. Nothing happens until it's tapped (server: /api/pock/act). */
@@ -152,6 +153,7 @@ export default function Pock({ embedded = false }: { embedded?: boolean }) {
         ) : null}
         {messages.length === 0 ? (
           <View style={{ flex: 1, justifyContent: 'center', gap: space.lg }}>
+            {!learn && !anchor ? <InsightsPanel /> : null}
             <View style={{ alignItems: 'center', gap: space.md }}>
               <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: a.soft, alignItems: 'center', justifyContent: 'center' }}><PockMark size={40} color={a.accent} glasses={learn} /></View>
               <Text style={[type.title3, { color: c.text, textAlign: 'center' }]}>{learn ? 'Ask me anything about investing' : anchor ? `Ask about ${anchor.label ?? 'this goal'}` : 'Ask me about your money'}</Text>

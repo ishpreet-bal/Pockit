@@ -145,7 +145,7 @@ ok('the right password removes it', /Set it up/.test(await p.textContent('body')
 
 console.log('\nFeedback and Pock');
 await p.goto(B + '/overview'); await p.waitForTimeout(1500);
-await p.click('button[aria-label="Pock"], button[aria-label="Pock has something to say"]');
+await p.locator('button[data-tour="pock"]:visible').click();
 await p.waitForTimeout(700);
 const bubble = await p.textContent('body');
 ok('the companion offers to answer questions', /Confused\? Ask Pock/.test(bubble));
@@ -158,7 +158,7 @@ await p.click('button:has-text("Send feedback")');
 ok('feedback sends', await p.getByText(/Thank you/i).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
 
 await p.goto(B + '/overview'); await p.waitForTimeout(1200);
-await p.click('button[aria-label="Pock"], button[aria-label="Pock has something to say"]');
+await p.locator('button[data-tour="pock"]:visible').click();
 await p.waitForTimeout(600);
 await p.click('button:has-text("Confused? Ask Pock")');
 await p.waitForTimeout(900);

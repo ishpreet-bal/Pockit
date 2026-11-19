@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     }
     case 'create_goal': {
       const a = p.data as z.infer<typeof ACTION_PARAMS.create_goal>;
-      res = await call(addGoal, { name: a.name, target: a.target, saved: 0, targetDate: a.targetDate });
+      res = await call(addGoal, { name: a.name, target: a.target, saved: 0, targetDate: a.targetDate, ...(a.monthly ? { monthly: a.monthly } : {}) });
       break;
     }
     case 'set_budget': {
@@ -70,6 +70,12 @@ export async function POST(request: Request) {
       const lines = (current.categories ?? []).filter((l) => l.planMinor && l.id !== a.categoryId).map((l) => ({ categoryId: l.id, amount: l.planMinor! / 100 }));
       lines.push({ categoryId: a.categoryId, amount: a.amount });
       res = await call(saveBudget, { lines, rollover: current.rollover, resetsOn: current.resetsOn });
+      break;
+    }
+    case 'set_savings_target': {
+      const a = p.data as z.infer<typeof ACTION_PARAMS.set_savings_target>;
+      // Only the target (and when it starts) changes; the budget's lines stay as they are.
+      res = await call(saveBudget, { lines: [], keepLines: true, savingsTarget: a.amount, ...(a.startsOn !== undefined ? { savingsPlan: { startsOn: a.startsOn } } : {}) });
       break;
     }
     case 'set_card_due_day': {
@@ -88,6 +94,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: err.error ?? 'That couldn’t be done.' }, { status: res.status });
   }
   await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: `pock.act.${kind}`, entity: 'pock' });
-  const OPEN: Partial<Record<ActionKind, string>> = { add_purchase: '/transactions', add_bill: '/bills', create_goal: '/goals', set_budget: '/budget', set_card_due_day: '/accounts' };
+  const OPEN: Partial<Record<ActionKind, string>> = { add_purchase: '/transactions', add_bill: '/bills', create_goal: '/goals', set_budget: '/budget', set_savings_target: '/plan', set_card_due_day: '/accounts' };
   return NextResponse.json({ ok: true, open: OPEN[kind] ?? null });
 }

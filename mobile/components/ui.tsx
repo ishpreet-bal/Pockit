@@ -1,3 +1,4 @@
+import { useSummary } from '@/lib/summary';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -379,11 +380,14 @@ export function HeaderActions() {
   const a = c.section.home;
   const { me } = useSession();
   const initial = me?.name?.trim()[0]?.toUpperCase();
+  // A small dot when Pock has something new to show (an insight card), never a count or a pop-up.
+  const fresh = useSummary().data?.guidance?.unseen ?? 0;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <Pressable onPress={() => router.push('/pock')} accessibilityRole="button" accessibilityLabel="Ask Pock" hitSlop={6}
+      <Pressable onPress={() => router.push('/pock')} accessibilityRole="button" accessibilityLabel={fresh ? `Ask Pock, ${fresh} new insight${fresh === 1 ? '' : 's'}` : 'Ask Pock'} hitSlop={6}
         style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
         <PockMark size={20} color={a.accent} />
+        {fresh ? <View testID="pock-dot" style={{ position: 'absolute', top: 6, right: 6, width: 9, height: 9, borderRadius: 5, backgroundColor: a.accent, borderWidth: 1.5, borderColor: c.surface }} /> : null}
       </Pressable>
       <Pressable onPress={() => router.push('/me')} accessibilityRole="button" accessibilityLabel="Profile and settings" hitSlop={6}
         style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.6 : 1 })}>
