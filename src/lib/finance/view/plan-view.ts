@@ -1,4 +1,5 @@
 import 'server-only';
+import { monthlyIn } from '../goal-start';
 import { and, eq, gte, isNull, ne } from 'drizzle-orm';
 import { withUser } from '@/lib/db/client';
 import { accounts, goalContributions } from '@/lib/db/schema';
@@ -45,13 +46,15 @@ export function cardsFrom(cardRows: CardRow[], today: string): CardDue[] {
 export function planView(d: Overview, contribRows: { goalId: string; amountMinor: bigint }[], cardRows: { id: string }[], cards: CardDue[]) {
   const contributed = new Map<string, number>();
   for (const r of contribRows) contributed.set(r.goalId, (contributed.get(r.goalId) ?? 0) + Number(r.amountMinor));
-  const goalLines: GoalLine[] = d.goalRecords
+  // A goal that starts in a later month takes nothing until then.
+  const linesFor = (month: string): GoalLine[] => d.goalRecords
     .filter((g) => g.status === 'active' || g.status === 'paused')
     .map((g) => ({
       id: g.id, name: g.name, paused: g.status === 'paused',
-      monthlyMinor: g.monthlyContributionMinor === null ? 0 : Number(g.monthlyContributionMinor),
+      monthlyMinor: monthlyIn(g.monthlyContributionMinor === null ? 0 : Number(g.monthlyContributionMinor), g.startsOn, month),
       contributedThisMonthMinor: contributed.get(g.id) ?? 0,
     }));
+  const goalLines = linesFor(d.today.slice(0, 7));
   // A saving transfer shows up twice (out of chequing, into the TFSA): one line per name and kind.
   const seen = new Map<string, (typeof d.series)[number]>();
   for (const x of d.series.filter((y) => y.type !== 'transfer')) {
@@ -95,7 +98,7 @@ export function planView(d: Overview, contribRows: { goalId: string; amountMinor
     .filter((o) => o.date >= nextStart && o.date <= nextEnd)
     .flatMap((o) => { const k = kindOf(o); return k ? [{ name: o.name, date: o.date, amountMinor: Math.abs(Number(o.amountMinor)), kind: k, source: manualKeys.has(o.seriesKey) ? 'you' as const : 'bank' as const }] : []; });
   const nextMonth = nextMonthPlan({
-    month: nextStart.slice(0, 7), occurrences: nextOccurrences, budgets: budgetLines, goals: goalLines,
+    month: nextStart.slice(0, 7), occurrences: nextOccurrences, budgets: budgetLines, goals: linesFor(nextStart.slice(0, 7)),
     cardPaymentsMinor: cards.filter((x) => x.dueDate >= nextStart && x.dueDate <= nextEnd).reduce((t, x) => t + (x.statementMinor ?? 0), 0),
   });
 

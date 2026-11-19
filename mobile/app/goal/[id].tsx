@@ -77,7 +77,10 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
   const left = Math.max(0, goal.targetMinor - goal.currentMinor);
   const needed = goal.targetDate ? goal.neededMinor ?? null : null;
   const projectedMonths = monthly > 0 && left > 0 ? Math.ceil(left / monthly) : null;
-  const projected = projectedMonths ? (() => { const d = new Date(`${today.slice(0, 7)}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + projectedMonths); return d.toISOString().slice(0, 7); })() : null;
+  // A goal that starts later counts its months from the month before it starts.
+  const from = goal.startsOn ? (() => { const d = new Date(`${goal.startsOn.slice(0, 7)}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })() : today.slice(0, 7);
+  const projected = projectedMonths ? (() => { const d = new Date(`${from}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + projectedMonths); return d.toISOString().slice(0, 7); })() : null;
+  const nextMonthStart = (() => { const d = new Date(`${today.slice(0, 7)}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 10); })();
 
   async function patch(body: Record<string, unknown>, after?: () => void) {
     setBusy(true); setError(null);
@@ -134,7 +137,17 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
           {monthly !== (goal.plannedMinor ?? 0) ? (
             <Button label={`Save ${money(monthly)} a month`} accent={a.accent} loading={busy} onPress={() => patch({ monthly: monthly / 100 })} />
           ) : null}
-          <Text style={[type.footnote, { color: c.textMuted }]}>Part of your monthly plan: it comes off what you can spend.</Text>
+          <Text style={[type.footnote, { color: c.textMuted }]}>{goal.startsOn ? `Starts ${monthLabel(goal.startsOn.slice(0, 7))}: nothing comes off your plan before then.` : 'Part of your monthly plan: it comes off what you can spend.'}</Text>
+          {!goal.paused ? (
+            <View style={{ gap: 6 }}>
+              <Text style={[type.footnote, { color: c.textMuted }]}>Start saving</Text>
+              <ChipRow>
+                <Chip section="goals" label="Now" selected={!goal.startsOn} onPress={() => void patch({ startsOn: null })} />
+                <Chip section="goals" label="Next month" selected={goal.startsOn === nextMonthStart} onPress={() => void patch({ startsOn: nextMonthStart })} />
+              </ChipRow>
+              <DatePicker label="Or pick a month" value={goal.startsOn ?? null} onChange={(d) => void patch({ startsOn: d ? `${d.slice(0, 7)}-01` : null })} min={todayIso()} clearable placeholder="Now" />
+            </View>
+          ) : null}
         </Card>
       ) : null}
 

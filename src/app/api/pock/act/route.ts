@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     }
     case 'create_goal': {
       const a = p.data as z.infer<typeof ACTION_PARAMS.create_goal>;
-      res = await call(addGoal, { name: a.name, target: a.target, saved: 0, targetDate: a.targetDate, ...(a.monthly ? { monthly: a.monthly } : {}) });
+      res = await call(addGoal, { name: a.name, target: a.target, saved: 0, targetDate: a.targetDate, ...(a.monthly ? { monthly: a.monthly } : {}), ...(a.startsOn ? { startsOn: a.startsOn } : {}) });
       break;
     }
     case 'set_budget': {

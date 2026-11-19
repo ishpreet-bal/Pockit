@@ -34,7 +34,7 @@ const money = z.number().positive().max(1_000_000);
 export const ACTION_PARAMS = {
   add_purchase: z.object({ amount: money, description: z.string().trim().min(1).max(120), date: iso, categoryId: z.string().uuid().nullable(), accountId: z.string().uuid(), income: z.boolean().default(false) }),
   add_bill: z.object({ name: z.string().trim().min(1).max(80), amount: money, dayOfMonth: z.number().int().min(1).max(31), categoryId: z.string().uuid().nullable() }),
-  create_goal: z.object({ name: z.string().trim().min(1).max(80), target: money, targetDate: iso.nullable(), monthly: money.optional() }),
+  create_goal: z.object({ name: z.string().trim().min(1).max(80), target: money, targetDate: iso.nullable(), monthly: money.optional(), /** Start saving in a later month. */ startsOn: iso.nullable().optional() }),
   /** The plan's monthly savings target, and optionally when it starts. Sets a number in the plan; moves no money. */
   set_savings_target: z.object({ amount: z.number().min(0).max(1_000_000), startsOn: iso.nullable().optional() }),
   set_budget: z.object({ categoryId: z.string().uuid(), categoryName: z.string().max(80), amount: z.number().min(0).max(1_000_000) }),
@@ -152,14 +152,18 @@ export function buildActionTools(ctx: Ctx): { tools: AssistantToolDefinition[]; 
       description: 'Offer to start a savings goal, e.g. "I want to save $3,000 for Japan by next summer".',
       inputSchema: {
         type: 'object', additionalProperties: false, required: ['name', 'target'],
-        properties: { name: { type: 'string' }, target: { type: 'number', description: 'Dollars.' }, targetDate: { type: 'string', description: 'YYYY-MM-DD, if they gave one.' } },
+        properties: {
+          name: { type: 'string' }, target: { type: 'number', description: 'Dollars.' }, targetDate: { type: 'string', description: 'YYYY-MM-DD, if they gave one.' },
+          startsOn: { type: 'string', description: 'YYYY-MM-DD in the month saving should start, if they want to start later (e.g. "from next month").' },
+        },
       },
       run: async (input) => {
         const target = Number(input.target);
         const date = typeof input.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.targetDate) && input.targetDate > ctx.today ? input.targetDate : null;
+        const starts = typeof input.startsOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.startsOn) && input.startsOn.slice(0, 7) > ctx.today.slice(0, 7) ? `${input.startsOn.slice(0, 7)}-01` : null;
         return propose({
-          kind: 'create_goal', title: `Start a goal: ${input.name}`, detail: `${fmt(target)}${date ? ` by ${date}` : ''}`,
-          confirm: 'Start goal', params: { name: String(input.name ?? ''), target, targetDate: date },
+          kind: 'create_goal', title: `Start a goal: ${input.name}`, detail: `${fmt(target)}${date ? ` by ${date}` : ''}${starts ? `, saving from ${starts.slice(0, 7)}` : ''}`,
+          confirm: 'Start goal', params: { name: String(input.name ?? ''), target, targetDate: date, ...(starts ? { startsOn: starts } : {}) },
         });
       },
     },

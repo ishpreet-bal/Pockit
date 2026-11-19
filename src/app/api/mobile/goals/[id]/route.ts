@@ -7,6 +7,7 @@ import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
 import { goals, goalContributions } from '@/lib/db/schema';
 import { audit } from '@/lib/auth/session';
+import { startMonth } from '@/lib/finance/goal-start';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,8 @@ const patchSchema = z.object({
   alreadyHad: z.boolean().optional(),
   /** Pause a goal (it takes nothing from the plan) or start it again. */
   paused: z.boolean().optional(),
+  /** Start saving in a later month (null: start now). */
+  startsOn: z.string().refine(isRealDate, 'Pick a real date.').nullable().optional(),
 });
 
 const toMinor = (n: number) => BigInt(Math.round(n * 100));
@@ -52,8 +55,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: id, occurredOn: todayIn(ctx.user.timezone), amountMinor: amount, source: input.alreadyHad ? 'opening' : 'manual' });
       await tx.update(goals).set({ currentMinor: sql`greatest(0, ${goals.currentMinor} + ${amount})`, updatedAt: new Date() }).where(where);
     }
-    if (input.monthly !== undefined || input.paused !== undefined) {
+    if (input.monthly !== undefined || input.paused !== undefined || input.startsOn !== undefined) {
       await tx.update(goals).set({
+        ...(input.startsOn !== undefined ? { startsOn: startMonth(input.startsOn, todayIn(ctx.user.timezone)) } : {}),
         ...(input.monthly !== undefined ? { monthlyContributionMinor: input.monthly === null ? null : toMinor(input.monthly) } : {}),
         ...(input.paused !== undefined ? { status: input.paused ? 'paused' as const : 'active' as const } : {}),
         updatedAt: new Date(),

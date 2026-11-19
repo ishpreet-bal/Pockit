@@ -647,6 +647,8 @@ export const goals = pockit.table('goals', {
   priority: integer('priority').notNull().default(3),
   accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'set null' }),
   monthlyContributionMinor: bigint('monthly_contribution_minor', { mode: 'bigint' }),
+  /** Saving for it starts in this month (first of the month). Null: it has started. */
+  startsOn: date('starts_on'),
   status: goalStatus('status').notNull().default('active'),
   achievedAt: timestamp('achieved_at', { withTimezone: true }),
   notes: text('notes'),

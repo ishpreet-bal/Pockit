@@ -87,7 +87,7 @@ export interface Summary {
   goals: {
     id: string; name: string; currentMinor: number; targetMinor: number; targetDate: string | null;
     monthlyMinor: number | null; achieved: boolean; status: 'done' | 'open' | 'behind' | 'on_track';
-    plannedMinor?: number | null; paused?: boolean; contributedThisMonthMinor?: number; projected?: string | null; neededMinor?: number | null;
+    plannedMinor?: number | null; paused?: boolean; /** Saving starts in this later month (YYYY-MM-01). */ startsOn?: string | null; contributedThisMonthMinor?: number; projected?: string | null; neededMinor?: number | null;
   }[];
   invest: {
     totalValueMinor: number;

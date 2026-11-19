@@ -74,7 +74,7 @@ export interface Picture {
   billsMonthlyMinor: number;
   recurringCount: number;
   subscriptionChanges: { name: string; change: 'new' | 'up' | 'down'; amountMinor: number; fromMinor?: number }[];
-  goals: { id: string; name: string; targetMinor: number; currentMinor: number; monthlyMinor: number | null; targetDate: IsoDate | null; paused: boolean }[];
+  goals: { id: string; name: string; targetMinor: number; currentMinor: number; monthlyMinor: number | null; targetDate: IsoDate | null; paused: boolean; /** Set when saving for it starts in a later month. */ startsOn?: IsoDate | null }[];
   /** This month's savings target after the plan's timing (0 when paused or not started). */
   savingsTargetMinor: number | null;
   /** Money moved between your own accounts this month: never spending, never income. */
@@ -469,7 +469,7 @@ export function guidanceForPock(p: Picture, insights: Insight[]): string {
     `Bills and subscriptions a month: ${$(p.billsMonthlyMinor)}.`,
     `Accounts: ${p.accounts.map((a) => `${a.name} (${a.role}) ${$(a.minor)}`).join('; ') || 'none'}.`,
     p.cards.length ? `Cards: ${p.cards.map((c) => `${c.name} owes ${$(c.owedMinor)}${c.stillDueMinor !== null ? `, ${$(c.stillDueMinor)} still due${c.dueDate ? ` by ${c.dueDate}` : ''}` : ''}${c.onItsWayMinor ? `, ${$(c.onItsWayMinor)} payment on its way` : ''}`).join('; ')}.` : '',
-    p.goals.length ? `Goals: ${p.goals.map((g) => `${g.name} ${$(g.currentMinor)} of ${$(g.targetMinor)}${g.monthlyMinor ? `, ${$(g.monthlyMinor)}/month` : ''}${g.targetDate ? ` by ${g.targetDate}` : ''}${g.paused ? ' (paused)' : ''}`).join('; ')}.` : 'Goals: none.',
+    p.goals.length ? `Goals: ${p.goals.map((g) => `${g.name} ${$(g.currentMinor)} of ${$(g.targetMinor)}${g.monthlyMinor ? `, ${$(g.monthlyMinor)}/month` : ''}${g.targetDate ? ` by ${g.targetDate}` : ''}${g.paused ? ' (paused)' : ''}${g.startsOn ? ` (starts ${g.startsOn.slice(0, 7)})` : ''}`).join('; ')}.` : 'Goals: none.',
     `Savings target this month: ${p.savingsTargetMinor === null ? 'not set' : $(p.savingsTargetMinor)}.`,
     `Moved between own accounts this month (not spending): ${$(p.transfersThisMonthMinor)}.`,
     `Everyday categories this month (spent / usual a month): ${p.categories.filter((c) => c.flexible && (c.spentMinor || c.averageMinor)).map((c) => `${c.name} ${$(c.spentMinor)} / ${$(c.averageMinor)}`).join('; ') || 'none yet'}.`,

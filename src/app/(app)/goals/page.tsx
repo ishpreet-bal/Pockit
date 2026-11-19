@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import { requireAuth } from '@/lib/auth/guard';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { PageHeader } from '../page-header';
-import { Card, CardHeader, CardBody, EmptyState, ProgressBar, Badge, LinkButton } from '@/components/ui/primitives';
+import { Card, CardHeader, CardBody, EmptyState, ProgressBar, Badge } from '@/components/ui/primitives';
 import { TimelineSlider } from './timeline-slider';
+import { GoalControls, NewGoal } from './goal-editor';
+import { mathDay, startsLater } from '@/lib/finance/goal-start';
 import { Money } from '@/components/finance/money';
 import { Stat } from '@/components/finance/stat';
 import {
@@ -37,6 +39,8 @@ export default async function GoalsPage() {
     monthlyContributionMinor: g.monthlyContributionMinor === null ? null : BigInt(g.monthlyContributionMinor as unknown as string),
   }));
 
+  const row = new Map(rows.map((g) => [g.id, g]));
+  const month = today.slice(0, 7);
   const basis = computeCashFlowBasis(txns, { start: startOfMonth(addMonths(today, -2)), end: today }, 3);
   const portfolio = summarizeGoals(goals, basis, today);
 
@@ -50,7 +54,7 @@ export default async function GoalsPage() {
               icon="◆"
               title="No goals yet"
               description="Set a target amount and date. Pockit works out what you need to save each month, and checks it against the cash flow you actually have."
-              action={<LinkButton href="/overview" variant="primary">Back to overview</LinkButton>}
+              action={<NewGoal today={today} />}
             />
           </Card>
         </div>
@@ -63,6 +67,7 @@ export default async function GoalsPage() {
       <PageHeader
         title="Goals"
         description={`Feasibility is checked against your last ${basis.months} months of income and spending.`}
+        action={<NewGoal today={today} />}
       />
 
       <div className="space-y-4 px-4 py-4 sm:px-6">
@@ -93,11 +98,12 @@ export default async function GoalsPage() {
 
         <div data-tour="goals-list" className="grid gap-4 lg:grid-cols-2">
           {goals.map((goal) => {
-            const math = computeGoalMath(goal, today);
+            const math = computeGoalMath(goal, mathDay(today, row.get(goal.id)?.startsOn));
             // Pace uses what is actually going in, not what was planned.
             const pace = computeGoalPace(goal, math, goal.monthlyContributionMinor ?? 0n, today, cur);
+            // A goal that starts in a later month isn't competing for this month's money.
             const otherCommitments = goals
-              .filter((g) => g.id !== goal.id)
+              .filter((g) => g.id !== goal.id && !startsLater(row.get(g.id)?.startsOn, month))
               .reduce((sum, g) => sum + (g.monthlyContributionMinor ?? 0n), 0n);
             const feasibility = assessFeasibility(goal, math, basis, txns, categories, today, otherCommitments);
 
@@ -184,6 +190,12 @@ export default async function GoalsPage() {
                     label="Ask Pock about this goal"
                     prompt={`How am I doing on ${goal.name}?`}
                   />
+
+                  {!math.isAchieved ? (
+                    <GoalControls id={goal.id} today={today}
+                      monthlyMinor={goal.monthlyContributionMinor === null ? null : Number(goal.monthlyContributionMinor)}
+                      startsOn={row.get(goal.id)?.startsOn ?? null} paused={row.get(goal.id)?.status === 'paused'} />
+                  ) : null}
 
                   {!math.isAchieved ? (
                     <TimelineSlider

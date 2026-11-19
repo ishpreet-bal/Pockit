@@ -8,6 +8,7 @@
  * keyed by the card and the figures it rested on: dismiss "You're $420 short" and it
  * stays gone; become $900 short and it comes back, because that's new.
  */
+import { monthlyIn, startsLater } from '../goal-start';
 import 'server-only';
 import { and, eq, inArray, like } from 'drizzle-orm';
 import { withUser } from '@/lib/db/client';
@@ -77,7 +78,8 @@ export function buildPicture(d: OverviewData, cards: CardFigure[], fromBank: Rea
     subscriptionChanges: changes,
     goals: d.goalRecords.filter((g) => g.status === 'active' || g.status === 'paused').map((g) => ({
       id: g.id, name: g.name, targetMinor: n(g.targetMinor as unknown as bigint), currentMinor: n(g.currentMinor as unknown as bigint),
-      monthlyMinor: g.monthlyContributionMinor === null ? null : n(g.monthlyContributionMinor as unknown as bigint), targetDate: g.targetDate, paused: g.status === 'paused',
+      monthlyMinor: g.monthlyContributionMinor === null ? null : monthlyIn(n(g.monthlyContributionMinor as unknown as bigint), g.startsOn, d.today.slice(0, 7)), targetDate: g.targetDate, paused: g.status === 'paused',
+      startsOn: startsLater(g.startsOn, d.today.slice(0, 7)) ? g.startsOn : null,
     })),
     savingsTargetMinor: d.savingsTargetMinor,
     transfersThisMonthMinor: n(d.transfersThisMonthMinor),

@@ -1,4 +1,5 @@
 import 'server-only';
+import { mathDay } from '../goal-start';
 import { sumMinor, absMinor } from '@/lib/money';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { spendingByCategory, rollUpCategories, monthlySeries, periodTotals, countsAsSpending, spendingAmount } from '@/lib/finance/ledger';
@@ -152,11 +153,13 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
     priority: g.priority,
     monthlyContributionMinor: g.monthlyContributionMinor === null ? null : BigInt(g.monthlyContributionMinor as unknown as string),
   }));
+  // A goal that starts later needs its monthly amount from its start, not from today.
+  const startOf = new Map(goalRows.map((g) => [g.id, g.startsOn]));
   const goalStatus = goals
     .filter((g) => g.currentMinor < g.targetMinor)
     .sort((a, b) => a.priority - b.priority)
     .slice(0, 2)
-    .map((g) => ({ goal: g, math: computeGoalMath(g, today) }));
+    .map((g) => ({ goal: g, math: computeGoalMath(g, mathDay(today, startOf.get(g.id))) }));
 
   /* ---- budget ---- */
   let budgetStatus = null;
@@ -256,7 +259,7 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
     /** Every goal, active first by priority, finished ones last — for the app's Goals tab. */
     allGoals: [...goals]
       .sort((a, b) => Number(a.currentMinor >= a.targetMinor) - Number(b.currentMinor >= b.targetMinor) || a.priority - b.priority)
-      .map((g) => ({ goal: g, math: computeGoalMath(g, today) })),
+      .map((g) => ({ goal: g, math: computeGoalMath(g, mathDay(today, startOf.get(g.id))) })),
     budgetStatus,
     insights,
     series6,

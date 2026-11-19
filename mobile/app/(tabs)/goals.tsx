@@ -31,10 +31,11 @@ function Body({ d }: { d: Summary }) {
   const tint = useTint();
   const active = d.goals.filter((g) => !g.achieved);
   const done = d.goals.filter((g) => g.achieved);
-  const monthly = active.filter((g) => !g.paused).reduce((t, g) => t + (g.plannedMinor ?? 0), 0);
+  // A goal that starts in a later month isn't part of this month's saving.
+  const monthly = active.filter((g) => !g.paused && !g.startsOn).reduce((t, g) => t + (g.plannedMinor ?? 0), 0);
   const saved = d.goals.reduce((t, g) => t + g.currentMinor, 0);
   const thisMonth = d.month?.savedMinor ?? 0;
-  const withAmount = active.filter((g) => !g.paused && (g.plannedMinor ?? 0) > 0);
+  const withAmount = active.filter((g) => !g.paused && !g.startsOn && (g.plannedMinor ?? 0) > 0);
 
   return (
     <View style={{ gap: space.lg }}>
@@ -110,6 +111,7 @@ function GoalCard({ g, color }: { g: Summary['goals'][number]; color: string }) 
   const v = g.targetMinor ? Math.min(1, g.currentMinor / g.targetMinor) : 0;
   const planned = g.plannedMinor ?? 0;
   const line = g.paused ? 'Paused'
+    : g.startsOn ? `${planned ? `${money(planned)}/mo ` : ''}from ${monthLabel(g.startsOn.slice(0, 7))}${g.projected ? ` · done ${monthLabel(g.projected)}` : ''}`
     : planned ? `${money(planned)}/mo${g.projected ? ` · done ${monthLabel(g.projected)}` : ''}`
     : 'No monthly amount yet';
   const behind = !g.paused && g.status === 'behind';

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { projectionFrom, startsLater } from '@/lib/finance/goal-start';
 import { and, eq, ne } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
@@ -160,7 +161,7 @@ export async function GET() {
       })),
     },
 
-    goals: d.allGoals.map(({ goal, math }) => ({
+    goals: d.allGoals.map(({ goal, math }) => { const rec = d.goalRecords.find((r) => r.id === goal.id); const from = projectionFrom(d.today, rec?.startsOn); return {
       id: goal.id,
       name: goal.name,
       currentMinor: n(goal.currentMinor),
@@ -169,9 +170,11 @@ export async function GET() {
       monthlyMinor: n(goal.monthlyContributionMinor ?? math.requiredMonthlyMinor),
       /** What's actually planned each month (null: nothing set yet). */
       plannedMinor: goal.monthlyContributionMinor === null ? null : n(goal.monthlyContributionMinor),
-      paused: d.goalRecords.find((r) => r.id === goal.id)?.status === 'paused',
+      paused: rec?.status === 'paused',
+      /** Saving starts in this month (YYYY-MM-01) when that's later than now; otherwise null. */
+      startsOn: startsLater(rec?.startsOn, d.today.slice(0, 7)) ? rec!.startsOn : null,
       contributedThisMonthMinor: contributed.get(goal.id) ?? 0,
-      projected: projectedFinish(d.today, Number(goal.targetMinor - goal.currentMinor), Number(goal.monthlyContributionMinor ?? 0n)),
+      projected: projectedFinish(from, Number(goal.targetMinor - goal.currentMinor), Number(goal.monthlyContributionMinor ?? 0n)),
       // A goal picked in setup has no amount yet; that is "not started", not "done".
       achieved: goal.targetMinor > 0n && math.isAchieved,
       // Plain status: ahead/on pace, behind by more than a month, or no date to judge by.
@@ -181,10 +184,10 @@ export async function GET() {
         if (goal.targetMinor === 0n) return 'open';
         if (math.isAchieved) return 'done';
         if (!goal.targetDate) return 'open';
-        const finish = projectedFinish(d.today, Number(goal.targetMinor - goal.currentMinor), Number(goal.monthlyContributionMinor ?? 0n));
+        const finish = projectedFinish(from, Number(goal.targetMinor - goal.currentMinor), Number(goal.monthlyContributionMinor ?? 0n));
         return !finish || finish > goal.targetDate.slice(0, 7) ? 'behind' : 'on_track';
       })(),
-    })),
+    }; }),
 
     invest: {
       totalValueMinor: Number(baseTotal?.valueMinor ?? 0n),

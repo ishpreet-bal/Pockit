@@ -7,6 +7,7 @@ import { withUser } from '@/lib/db/client';
 import { goalContributions, goals } from '@/lib/db/schema';
 import { audit } from '@/lib/auth/session';
 import { inferKind } from '@/lib/finance/goal-kinds';
+import { startMonth } from '@/lib/finance/goal-start';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,8 @@ const createSchema = z.object({
   targetDate: z.string().refine(isRealDate, 'Pick a real date.').nullable().optional(),
   /** Put toward it each month, in dollars: part of the monthly plan. */
   monthly: dollars.optional(),
+  /** Start saving in a later month (any day in it; stored as the 1st). Omitted: now. */
+  startsOn: z.string().refine(isRealDate, 'Pick a real date.').nullable().optional(),
 });
 
 const toMinor = (n: number) => BigInt(Math.round(n * 100));
@@ -41,6 +44,7 @@ export async function POST(request: Request) {
       currency: ctx.workspace.baseCurrency,
       targetDate: input.targetDate ?? null,
       monthlyContributionMinor: input.monthly ? toMinor(input.monthly) : null,
+      startsOn: startMonth(input.startsOn, todayIn(ctx.user.timezone)),
     }).returning({ id: goals.id });
     // What's already saved shows in the history as a starting balance, not as this month's saving.
     if (input.saved) {

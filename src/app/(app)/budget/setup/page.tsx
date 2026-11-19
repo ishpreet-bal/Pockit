@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { startsLater } from '@/lib/finance/goal-start';
 import { requireAuth } from '@/lib/auth/guard';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { PageHeader } from '../../page-header';
@@ -51,7 +52,8 @@ export default async function BudgetSetupPage() {
   const assistantAvailable = provider.capabilities.tools;
 
   const goalCommitment = sumMinor(
-    goals.map((g) => (g.monthlyContributionMinor === null ? 0n : BigInt(g.monthlyContributionMinor as unknown as string))),
+    // A goal that starts in a later month takes nothing this month.
+    goals.map((g) => (g.monthlyContributionMinor === null || startsLater(g.startsOn, today.slice(0, 7)) ? 0n : BigInt(g.monthlyContributionMinor as unknown as string))),
   );
 
   return (
