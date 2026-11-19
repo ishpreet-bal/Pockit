@@ -18,6 +18,8 @@ interface Detail {
   thisMonth: { spentMinor: number; contributions: { userId: string; name: string; paidMinor: number; pct: number }[] };
   balances: { totalMinor: number; people: { id: string; name: string; paidMinor: number; shareMinor: number; balanceMinor: number }[]; settle: { fromId: string; from: string; toId: string; to: string; amountMinor: number }[] };
   settlements: { id: string; from: string; to: string; amountMinor: number; date: string; note: string | null; yours: boolean }[];
+  recent?: { id: string; name: string; date: string; amountMinor: number; by: string | null }[];
+  upcoming?: { name: string; date: string; amountMinor: number }[];
 }
 
 const money = (m: number) => formatMoney(m);
@@ -131,6 +133,40 @@ export function SpaceDetail({ id, onLeave }: { id: string; onLeave: () => void }
             </View>
           ))}
         </Card>
+      ) : null}
+
+      {d.recent?.length ? (
+        <>
+          <SectionHeader title="Recent shared purchases" />
+          <Card>
+            {d.recent.map((t, i, l) => (
+              <View key={t.id} style={[row, line(i === l.length - 1)]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{t.name}</Text>
+                  <Text style={[type.footnote, { color: c.textMuted }]}>{short(t.date)}{t.by ? ` · ${t.by}` : ''}</Text>
+                </View>
+                <Text style={[type.bodyStrong, { color: c.text, fontVariant: ['tabular-nums'] }]}>{money(t.amountMinor)}</Text>
+              </View>
+            ))}
+          </Card>
+        </>
+      ) : null}
+
+      {d.upcoming?.length ? (
+        <>
+          <SectionHeader title="Coming up" />
+          <Card>
+            {d.upcoming.map((u, i, l) => (
+              <View key={`${u.name}-${u.date}-${i}`} style={[row, line(i === l.length - 1)]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{u.name}</Text>
+                  <Text style={[type.footnote, { color: c.textMuted }]}>{short(u.date)}</Text>
+                </View>
+                <Text style={[type.bodyStrong, { color: c.text, fontVariant: ['tabular-nums'] }]}>{money(u.amountMinor)}</Text>
+              </View>
+            ))}
+          </Card>
+        </>
       ) : null}
 
       <SectionHeader title="How it splits" action={d.owner && !editingSplit ? 'Change' : undefined} onAction={() => setEditingSplit(Object.fromEntries(d.split.people.map((p) => [p.userId, String(p.pct)])))} />

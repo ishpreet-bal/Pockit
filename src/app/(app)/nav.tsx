@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ComponentType } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  LayoutDashboard, ArrowLeftRight, Target, LineChart, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Monitor, Sun, Moon, ChevronDown, X,
+  LayoutDashboard, ArrowLeftRight, Target, Users, LineChart, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Monitor, Sun, Moon, ChevronDown, X,
 } from 'lucide-react';
 import { Logo, Mark } from '@/components/brand/logo';
 import { MORE_ITEMS } from './nav-items';
@@ -27,6 +27,7 @@ const PRIMARY: { href: string; label: string; icon: Icon }[] = [
   { href: '/overview', label: 'Home', icon: LayoutDashboard },
   { href: '/transactions', label: 'Spending', icon: ArrowLeftRight },
   { href: '/goals', label: 'Goals', icon: Target },
+  { href: '/together', label: 'Together', icon: Users },
 ];
 
 /**

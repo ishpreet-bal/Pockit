@@ -52,6 +52,10 @@ export async function spaceDetail(userId: string, spaceId: string, timezone: str
     withUser(userId, (tx) => tx.select({ by: transactions.createdBy, amt: transactions.baseAmountMinor, type: transactions.type, date: transactions.postedDate })
       .from(transactions).where(and(eq(transactions.workspaceId, spaceId), isNull(transactions.deletedAt), inArray(transactions.type, ['expense', 'refund'])))),
   ]);
+  // The latest shared purchases, with who added each.
+  const recentRows = await withUser(userId, (tx) => tx.select({ id: transactions.id, description: transactions.description, merchant: transactions.merchantName, date: transactions.postedDate, amt: transactions.baseAmountMinor, type: transactions.type, by: transactions.createdBy })
+    .from(transactions).where(and(eq(transactions.workspaceId, spaceId), isNull(transactions.deletedAt), inArray(transactions.type, ['expense', 'refund'])))
+    .orderBy(desc(transactions.postedDate), desc(transactions.createdAt)).limit(8));
   const repo = new WorkspaceRepo(userId, spaceId, space.baseCurrency);
   const d = await buildOverview(repo, timezone, locale);
   const month = d.today.slice(0, 7);
@@ -97,6 +101,10 @@ export async function spaceDetail(userId: string, spaceId: string, timezone: str
       ],
     },
     balances: result,
+    /** The latest shared purchases (who added each). */
+    recent: recentRows.map((r) => ({ id: r.id, name: r.merchant ?? r.description, date: r.date, amountMinor: (r.type === 'refund' ? -1 : 1) * Math.abs(Number(r.amt)), by: r.by ? name.get(r.by) ?? 'A former member' : null })),
+    /** Shared bills coming up in the next few weeks. */
+    upcoming: d.position.soonCommitments.filter((c) => c.kind === 'bill').slice(0, 6).map((c) => ({ name: c.name, date: c.date, amountMinor: Math.abs(Number(c.amountMinor)) })),
     settlements: settled.map((s) => ({
       id: s.id, fromUserId: s.fromUser, from: name.get(s.fromUser) ?? 'A former member', toUserId: s.toUser, to: name.get(s.toUser) ?? 'A former member',
       amountMinor: Number(s.amountMinor), date: s.settledOn, note: s.note, yours: s.createdBy === userId,
