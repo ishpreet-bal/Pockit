@@ -16,6 +16,8 @@ export interface Place { name: string; address: string; lat: number; lon: number
 export interface Route {
   distanceKm: number; durationMin: number; points: [number, number][]; source: 'google' | 'osm' | 'demo';
   tolls?: boolean | null; highways?: boolean | null; tollCost?: { amount: number; currency: string } | null; note?: string | null;
+  /** Other ways to go, when the map service offers them. */
+  alternatives?: Omit<Route, 'source' | 'note' | 'alternatives'>[];
 }
 export interface Avoid { tolls: boolean; highways: boolean }
 export interface LocalPrice {

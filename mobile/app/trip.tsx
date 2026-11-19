@@ -202,6 +202,23 @@ export default function Trip() {
           {route?.note && !routing ? (
             <Text style={[type.footnote, { color: c.warning, marginTop: 6, lineHeight: 18 }]}>{route.note}</Text>
           ) : null}
+          {route?.alternatives?.length && !routing ? (
+            <View style={{ marginTop: 8, gap: 6 }}>
+              <Text style={[type.footnote, { color: c.textMuted }]}>Other ways to go</Text>
+              {route.alternatives.map((alt, i) => (
+                <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Use the route of ${Math.round(alt.distanceKm)} kilometres`}
+                  // Picking another way swaps it with the one shown, so you can always switch back.
+                  onPress={() => setRoute({ ...route, ...alt, note: null, alternatives: [route, ...route.alternatives!.filter((_, j) => j !== i)].map((r) => ({ distanceKm: r.distanceKm, durationMin: r.durationMin, points: r.points, tolls: r.tolls, highways: r.highways, tollCost: r.tollCost })) })}
+                  style={({ pressed }) => ({ paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+                  <Text style={[type.footnote, { color: c.text }]}>
+                    {Math.round(alt.distanceKm).toLocaleString()} km · {hours(alt.durationMin)}
+                    {alt.tolls === true ? (alt.tollCost ? ` · about ${money(Math.round(alt.tollCost.amount * 100), { currency: alt.tollCost.currency })} in tolls` : ' · toll roads') : alt.tolls === false ? ' · no tolls' : ''}
+                    {alt.highways === false ? ' · no highways' : ''}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
         </View>
       ) : null}
       {routing ? <ActivityIndicator style={{ marginTop: space.md }} color={a.accent} /> : null}

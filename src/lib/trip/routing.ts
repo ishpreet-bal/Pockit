@@ -20,7 +20,11 @@ export interface Route {
   tollCost: { amount: number; currency: string } | null;
   /** Set when an avoid option couldn't be honoured, e.g. no toll-free road exists. */
   note: string | null;
+  /** Other ways to go (up to two), when the map service offers them. */
+  alternatives?: RouteOption[];
 }
+export type RouteOption = Omit<Route, 'source' | 'note' | 'alternatives'>;
+const option = (r: Route): RouteOption => ({ distanceKm: r.distanceKm, durationMin: r.durationMin, points: r.points, tolls: r.tolls, highways: r.highways, tollCost: r.tollCost });
 
 const KEY = () => process.env.GOOGLE_MAPS_API_KEY?.trim() || null;
 const UA = { 'user-agent': 'Pockit/1.0 (personal finance app)' };
@@ -49,17 +53,46 @@ export async function searchPlaces(q: string, near?: { lat: number; lon: number 
     }));
   }
   // Free OpenStreetMap search: Photon first; if it's down, busy or finds nothing,
-  // Nominatim (the OpenStreetMap Foundation's own geocoder) gets a turn.
+  // Nominatim (the OpenStreetMap Foundation's own geocoder) gets a turn. A street
+  // address Photon didn't find to the door (no result with that house number) is
+  // checked with Nominatim too, and its answer comes first.
+  const query = expandPlaceQuery(q);
+  const number = query.match(/^\s*(\d+[a-z]?)\s+\S/i)?.[1]?.toLowerCase() ?? null;
   let photonError: unknown = null;
+  let found: Place[] = [];
+  try { found = await photon(query, near); } catch (e) { photonError = e; }
+  const exact = (p: Place) => number !== null && `${p.name} ${p.address}`.toLowerCase().split(/[\s,]+/).includes(number);
+  if (found.length && (!number || found.some(exact))) return dedupePlaces(number ? [...found.filter(exact), ...found.filter((p) => !exact(p))] : found);
   try {
-    const found = await photon(q, near);
-    if (found.length) return found;
-  } catch (e) { photonError = e; }
-  try {
-    return await nominatim(q);
+    const more = await nominatim(query);
+    return dedupePlaces([...more.filter(exact), ...found.filter(exact), ...more.filter((p) => !exact(p)), ...found.filter((p) => !exact(p))]);
   } catch (e) {
+    if (found.length) return dedupePlaces(found);
     throw photonError ?? e;
   }
+}
+
+/** Short names people type that the free geocoders don't all know. */
+const ALIASES: [RegExp, string][] = [
+  [/^nyc$/i, 'New York City'], [/^n\.?y\.?c\.?$/i, 'New York City'], [/^la$/i, 'Los Angeles'], [/^sf$/i, 'San Francisco'],
+  [/^(dc|d\.c\.)$/i, 'Washington, DC'], [/^mtl$/i, 'Montréal'], [/^(gta|the 6ix|the six)$/i, 'Toronto'], [/^yyc$/i, 'Calgary'], [/^yvr$/i, 'Vancouver'],
+];
+export function expandPlaceQuery(q: string): string {
+  const t = q.trim();
+  for (const [re, full] of ALIASES) if (re.test(t)) return full;
+  // "123 Main St, NYC" → "…, New York City"
+  return t.replace(/,\s*nyc\s*$/i, ', New York City');
+}
+
+/** The same place twice (two geocoders, or one listing it twice) is shown once. */
+export function dedupePlaces(places: Place[]): Place[] {
+  const seen = new Set<string>();
+  return places.filter((p) => {
+    const k = `${p.name.toLowerCase()}|${p.lat.toFixed(3)}|${p.lon.toFixed(3)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).slice(0, 6);
 }
 
 /** Photon search. "Near me" is a gentle nudge (bias scale 0.1), so a city across the border still comes first when you type its name. */
@@ -105,6 +138,22 @@ export function fromNominatim(rows: NominatimResult[]): Place[] {
 
 export async function reverse(lat: number, lon: number): Promise<Place> {
   const fallback = { name: 'Current location', address: `${lat.toFixed(4)}, ${lon.toFixed(4)}`, lat, lon };
+  const key = KEY();
+  if (key) {
+    // Google's Geocoding API: the street address at these coordinates. The coordinates
+    // themselves are kept, so the route starts exactly where you are.
+    try {
+      const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+      url.searchParams.set('latlng', `${lat},${lon}`); url.searchParams.set('key', key); url.searchParams.set('result_type', 'street_address|premise|route');
+      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const j = (await res.json()) as { results?: { formatted_address: string; address_components: { long_name: string; short_name: string; types: string[] }[] }[] };
+      const r = j.results?.[0];
+      if (res.ok && r) {
+        const part = (t: string) => r.address_components.find((x) => x.types.includes(t));
+        return { name: 'Current location', address: r.formatted_address, lat, lon, country: part('country')?.short_name.toUpperCase() ?? null, region: part('administrative_area_level_1')?.long_name ?? null, city: part('locality')?.long_name ?? null };
+      }
+    } catch { /* the free service below */ }
+  }
   try {
     const res = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}`, { headers: UA, signal: AbortSignal.timeout(6000) });
     if (!res.ok) return fallback;
@@ -131,11 +180,12 @@ export async function drivingRoute(from: { lat: number; lon: number }, to: { lat
         travelMode: 'DRIVE',
         routeModifiers: { avoidTolls: Boolean(avoid.tolls), avoidHighways: Boolean(avoid.highways) },
         extraComputations: ['TOLLS'],
+        computeAlternativeRoutes: true,
       }),
     });
-    if (!res.ok) throw new Error(`routes ${res.status}`);
+    if (!res.ok) throw new RouteError('unavailable', `routes ${res.status}`);
     const j = (await res.json()) as GoogleRoutes;
-    if (j.routes?.length) return fromGoogle(j, avoid);
+    if (j.routes?.length) return googleWithAlternatives(j, avoid);
     if (avoid.tolls || avoid.highways) {
       const plain = await drivingRoute(from, to, {});
       return { ...plain, note: unmet(avoid, plain) };
@@ -143,30 +193,28 @@ export async function drivingRoute(from: { lat: number; lon: number }, to: { lat
     throw new RouteError('none', 'no route');
   }
   // OpenStreetMap: the car profile can leave out toll roads or motorways (one at a time on the public server).
-  const base = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=simplified&geometries=polyline&steps=true`;
+  const base = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=simplified&geometries=polyline&steps=true&alternatives=true`;
   const wanted = [avoid.tolls ? 'toll' : null, avoid.highways ? 'motorway' : null].filter(Boolean) as string[];
   const tries = wanted.length === 2 ? [wanted, ['motorway'], ['toll']] : [wanted];
-  let note: string | null = null;
+  let refused = false;
   for (const [i, ex] of tries.entries()) {
     const res = await fetch(ex.length ? `${base}&exclude=${ex.join(',')}` : base, { headers: UA, signal: AbortSignal.timeout(10_000), next: { revalidate: 3600 } })
       .catch((e) => { throw new RouteError('unavailable', String(e)); });
     const j = (await res.json().catch(() => null)) as OsrmResponse | null;
     if (res.ok && j?.code === 'Ok' && j.routes?.[0]) {
-      if (i > 0) note = `This map service can’t leave out tolls and highways together, so this route only avoids ${ex[0] === 'toll' ? 'tolls' : 'highways'}.`;
-      return { ...fromOsrm(j), note };
+      const r = osrmWithAlternatives(j);
+      return { ...r, note: i > 0 ? `This map service can’t leave out tolls and highways together, so this route only avoids ${ex[0] === 'toll' ? 'tolls' : 'highways'}.` : null };
     }
-    if (i === tries.length - 1) {
-      // The road network can't meet the preference (or this server won't take it):
-      // show the best route there is and say so, rather than "no route".
-      if (ex.length) {
-        const plain = await drivingRoute(from, to, {});
-        return { ...plain, note: unmet(avoid, plain) };
-      }
+    if (!ex.length) {
       if (j?.code === 'NoRoute') throw new RouteError('none', 'no route');
       throw new RouteError('unavailable', `osrm ${res.status} ${j?.code ?? ''}`);
     }
+    // "NoRoute" with an exclude means the road network really has no such route. Anything
+    // else (the option refused, the server busy) says nothing about the roads.
+    if (j?.code !== 'NoRoute') refused = true;
   }
-  throw new RouteError('none', 'no route');
+  const plain = await drivingRoute(from, to, {});
+  return { ...plain, note: unmet(avoid, plain, refused ? 'unsupported' : 'none') };
 }
 
 /** Why a route couldn't be shown: no road connects the places, or the map service didn't answer. */
@@ -174,11 +222,37 @@ export class RouteError extends Error {
   constructor(public kind: 'none' | 'unavailable', message: string) { super(message); }
 }
 
-/** The note shown when an avoid option couldn't be honoured. */
-export function unmet(avoid: Avoid, route: Pick<Route, 'tolls' | 'highways'>): string {
+/**
+ * The note shown when an avoid option couldn't be applied. Never says there's no
+ * toll-free route unless the map service said so; and says nothing when the usual
+ * route already avoids what was asked (no tolls on it anyway).
+ */
+export function unmet(avoid: Avoid, route: Pick<Route, 'tolls' | 'highways'>, why: 'none' | 'unsupported' = 'none'): string | null {
+  const uses = [avoid.tolls && route.tolls !== false ? 'toll roads' : null, avoid.highways && route.highways !== false ? 'highways' : null].filter(Boolean);
+  if (!uses.length) return null;
   const wanted = [avoid.tolls ? 'tolls' : null, avoid.highways ? 'highways' : null].filter(Boolean).join(' and ');
-  const uses = [avoid.tolls && route.tolls !== false ? 'toll roads' : null, avoid.highways && route.highways !== false ? 'highways' : null].filter(Boolean).join(' and ');
-  return `There’s no route that avoids ${wanted} between these places, so this is the best one${uses ? `, and it uses ${uses}` : ''}.`;
+  const unknown = (avoid.tolls && route.tolls === null) || (avoid.highways && route.highways === null);
+  if (why === 'unsupported') {
+    return `The map service couldn’t apply “avoid ${wanted}” for this trip, so this is the usual route${unknown ? '. It may use' : ', which uses'} ${uses.join(' and ')}. That doesn’t mean there’s no other way.`;
+  }
+  return `There’s no route that avoids ${wanted} between these places, so this is the best one${unknown ? '. It may use' : ', and it uses'} ${uses.join(' and ')}.`;
+}
+
+/** Google's first route, plus up to two others; and an honest note if tolls couldn't all be avoided. */
+export function googleWithAlternatives(j: GoogleRoutes, avoid: Avoid = {}): Route {
+  const all = (j.routes ?? []).map((_, i) => fromGoogle({ routes: [j.routes![i]!] }, avoid));
+  // With "avoid tolls", prefer a toll-free one if Google offered any.
+  const order = avoid.tolls ? [...all].sort((a, b) => Number(a.tolls) - Number(b.tolls)) : all;
+  const first = order[0]!;
+  const note = avoid.tolls && first.tolls
+    ? `Every route Google found uses a toll road${first.tollCost ? ` (about ${first.tollCost.currency} ${first.tollCost.amount.toFixed(2)} in tolls)` : ''}, so this is the one with the least.`
+    : null;
+  return { ...first, note, alternatives: order.slice(1, 3).map(option) };
+}
+
+export function osrmWithAlternatives(j: OsrmResponse): Route {
+  const all = (j.routes ?? []).map((_, i) => fromOsrm({ code: j.code, routes: [j.routes![i]!] }));
+  return { ...all[0]!, alternatives: all.slice(1, 3).map(option) };
 }
 
 /* ---------- response shapes, and turning them into a Route (exported for tests) ---------- */
