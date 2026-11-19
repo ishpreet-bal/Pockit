@@ -78,6 +78,9 @@ console.log('\n▸ The spending wheel, with its numbers arriving late');
   for (const [i, amt] of [120, 80, 45, 30].entries()) {
     await api('/api/transactions', { accountId: acct.id, postedDate: today, amount: String(amt), type: 'expense', description: `Shop ${i}`, categoryId: cats[i].id }, token);
   }
+  // The dev server compiles an endpoint the first time it's called; on a CI runner that
+  // can add seconds on top of the deliberate 700 ms below. Call the ones Spending uses first.
+  for (const path of ['/api/mobile/outlook', '/api/mobile/summary', '/api/mobile/budget', '/api/mobile/me']) await api(path, null, token).catch(() => null);
   await ctx.addInitScript((t) => { sessionStorage.setItem('pockit.session', t); try { localStorage.setItem('pockit.tourDone', '1'); } catch {} }, token);
   const p = await ctx.newPage();
   // A slow phone connection: the budget answer takes 700 ms.
@@ -98,13 +101,15 @@ console.log('\n▸ The spending wheel, with its numbers arriving late');
     requestAnimationFrame(tick);
   });
   await p.getByText('Spending', { exact: true }).first().click();
+  // Wait for the wheel to appear (slower on a cold server), then for it to fill.
+  await p.waitForFunction(() => window.__cover.length > 0, null, { timeout: 30000 }).catch(() => null);
   await p.waitForTimeout(2600);
   const { cover, empty } = await p.evaluate(() => ({ cover: window.__cover, empty: window.__empty }));
   const drops = cover.filter((v, i) => i > 0 && v < cover[i - 1] - 0.5).length;
   ok('the wheel was drawn and filled in', cover.length > 10 && Math.max(...cover) > 300, `${cover.length} frames, max ${Math.max(0, ...cover).toFixed(0)}`);
   ok('it fills once: never snaps back and starts again', drops === 0, `${drops} snap-backs`);
   ok('it never says “nothing spent” while loading', !empty);
-  ok('the categories it shows are the real ones', await p.getByText(cats[0].name, { exact: true }).count() > 0);
+  ok('the categories it shows are the real ones', await p.getByText(cats[0].name, { exact: true }).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
 
   // Back to Overview and in again: drawn at once, from what was already loaded.
   await p.getByText('Overview', { exact: true }).first().click();
