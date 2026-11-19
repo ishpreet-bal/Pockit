@@ -7,6 +7,7 @@ import { projectedFinish } from '@/lib/finance/plan';
 import { inArray } from 'drizzle-orm';
 import { gte } from 'drizzle-orm';
 import { cardsDue } from '@/lib/finance/cards';
+import { cardFigures } from '@/lib/finance/reconcile';
 import { plaidConfigured } from '@/lib/bank/plaid';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { buildOverview } from '@/lib/finance/view/overview';
@@ -93,15 +94,33 @@ export async function GET() {
     // Purchases (and refunds) after the statement closed. Payments and transfers aren't spending.
     const since = from ? cardTxns.filter((t) => t.accountId === r.id && t.date > from && (t.type === 'expense' || t.type === 'refund')) : [];
     const due = cards.find((x) => x.id === r.id);
+    const part = d.position.cashParts.find((p) => p.accountId === r.id);
+    // Payments received on the card since the statement was issued (its own side of a card payment).
+    const paidSince = from ? cardTxns.filter((t) => t.accountId === r.id && t.date > from && t.type === 'transfer' && Number(t.amountMinor) < 0).reduce((t, x) => t - Number(x.amountMinor), 0) : 0;
+    const fig = cardFigures({
+      owedMinor: part?.bankMinor ?? part?.minor ?? 0n,
+      statementMinor: r.statementBalanceMinor, statementDate: from, dueDate: due?.dueDate ?? null, minimumMinor: r.minimumPaymentMinor,
+      paidSinceStatementMinor: BigInt(paidSince), onItsWayMinor: part?.onItsWayMinor ?? 0n,
+    });
     return {
       id: r.id, name: r.name,
-      balanceMinor: n(d.position.cashParts.find((p) => p.accountId === r.id)?.minor ?? 0n),
+      /** What's taken off what you can spend: the bank's balance less payments already on their way. */
+      balanceMinor: n(part?.minor ?? 0n),
+      /** The three figures that are easy to mix up, kept apart. */
+      owedMinor: n(fig.owedMinor), onItsWayMinor: n(fig.onItsWayMinor), owedAfterPaymentsMinor: n(fig.owedAfterPaymentsMinor),
+      statementBalanceMinor: n(fig.statementMinor), stillDueMinor: n(fig.stillDueMinor), minimumMinor: n(fig.minimumMinor),
       statementMinor: due && !due.paid ? due.statementMinor : null, dueDate: due?.dueDate ?? null,
       statementDate: from,
       sinceStatementMinor: from ? since.reduce((t, x) => t + Number(x.amountMinor), 0) : null,
       sinceStatementCount: since.length,
     };
   });
+  // Card payments that left an everyday account and haven't reached the card yet, or need matching by hand.
+  const accountName = new Map([...d.position.cashParts.map((p) => [p.accountId, p.name] as const), ...cardRows.map((r) => [r.id, r.name] as const)]);
+  const cardPayments = d.position.cardPayments.map((p) => ({
+    transactionId: p.txnId, amountMinor: Number(p.amountMinor), date: p.date, state: p.state,
+    from: accountName.get(p.fromAccountId) ?? 'Your account', cardId: p.cardAccountId, card: p.cardAccountId ? accountName.get(p.cardAccountId) ?? null : null,
+  }));
 
   // The next five weeks, day by day: pay, bills and the goal money set aside each month.
   const calendarEnd = new Date(new Date(`${d.today}T12:00:00Z`).getTime() + 35 * 86_400_000).toISOString().slice(0, 10);
@@ -135,6 +154,7 @@ export async function GET() {
     incomeMonth: d.incomeMonth,
     /** Per card: owed at the bank, the statement, and purchases since it (tap to see them). */
     cardDetail,
+    cardPayments,
     /** Right now, line by line. An estimate from real balances, never shown as bank money. */
     allowance: { ...allow, payday: d.position.nextPayday ?? null },
     /** Money in and out this month and last. */
@@ -157,7 +177,7 @@ export async function GET() {
       /** Credit card payments coming up. Reminders only: card balances already count against safe to spend. */
       cards,
       /** Every account in the safe-to-spend sum, and what's set aside, so the number can be checked and changed. */
-      parts: d.position.cashParts.map((p) => ({ id: p.accountId, name: p.name, type: p.type, minor: n(p.minor), role: p.role })),
+      parts: d.position.cashParts.map((p) => ({ id: p.accountId, name: p.name, type: p.type, minor: n(p.minor), role: p.role, ...(p.onItsWayMinor ? { bankMinor: n(p.bankMinor!), onItsWayMinor: n(p.onItsWayMinor) } : {}) })),
       dueBeforePaydayMinor: n(d.position.nextPayday ? d.position.dueBeforePaydayMinor : d.position.committedMinor),
       /** Monthly net cash flow for the small chart: positive months saved, negative spent more than came in. */
       trend: d.series6.map((m) => ({ month: m.month, netMinor: n(m.net) })),

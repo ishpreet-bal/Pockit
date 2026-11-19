@@ -11,6 +11,7 @@ import type { Summary } from '@/lib/summary';
 import { useToolTint } from '@/theme/palette';
 import { font, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
 import { BalanceCard, ConnectBankCard } from './Setup';
+import { CardPayments } from '@/components/CardPayments';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -49,6 +50,7 @@ export function Overview({ d, onSeeActivity }: { d: Summary; onSeeActivity: () =
         ]} />
       </TourTarget>
       {!guest && !PREVIEW ? <Checklist d={d} /> : !d.home.nextIncome && !PREVIEW ? <PlanPrompt /> : null}
+      <CardPayments d={d} />
       <FocusCards d={d} />
       {d.bank?.available && !d.bank.connected && !PREVIEW && !guest ? <ConnectBankCard /> : !d.hasBalance && !PREVIEW ? <BalanceCard /> : null}
       <Animated.View entering={FadeInDown.delay(80).duration(380)}><ThisMonth d={d} /></Animated.View>

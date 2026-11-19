@@ -7,6 +7,8 @@
  * raises what's owed on a credit card. Getting this backwards flips every number.
  */
 
+import { looksLikeCardPayment } from '../finance/reconcile';
+
 export type PockitAccountType = 'chequing' | 'savings' | 'credit_card' | 'line_of_credit' | 'loan' | 'mortgage' | 'investment' | 'other';
 export type TxType = 'expense' | 'income' | 'transfer' | 'refund' | 'debt_payment';
 
@@ -64,7 +66,7 @@ const ETRANSFER = /e-?\s*transfer|interac\s+e?\s*tfr|virement\s+interac/i;
 
 export function textType(name: string, acct: PockitAccountType, out: boolean): TxType | null {
   if (isLiability(acct)) return !out && CARD_PAYMENT_ON_CARD.test(name) ? 'transfer' : null;
-  if (out && CARD_PAYMENT_FROM_BANK.test(name)) return 'debt_payment';
+  if (out && (CARD_PAYMENT_FROM_BANK.test(name) || looksLikeCardPayment(name))) return 'debt_payment';
   if (ETRANSFER.test(name)) return out ? 'expense' : null;
   if (OWN_TRANSFER.test(name)) return 'transfer';
   return null;

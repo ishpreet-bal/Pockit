@@ -35,6 +35,10 @@ export interface LedgerTxn {
   recurringSeriesId: string | null;
   transferGroupId: string | null;
   offsetsTransactionId: string | null;
+  /** The person said which card this payment paid (reconcile.ts). */
+  paysAccountId?: string | null;
+  /** The person said this isn't a card payment, whatever its wording. */
+  notCardPayment?: boolean;
   tags?: string[];
   splits?: LedgerSplit[];
   /**

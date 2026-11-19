@@ -117,3 +117,13 @@ describe('card balances count pending purchases', () => {
     expect(balanceMinor({ account_id: 'a', name: 'Chq', type: 'depository', subtype: 'checking', balances: { current: 2840.17, available: 2790.17 } }, 'chequing')).toBe(284017n);
   });
 });
+
+describe('card payments out of chequing, in the wording Canadian banks use', () => {
+  it('are card payments, never purchases', async () => {
+    const { txType } = await import('./map');
+    for (const name of ['PAYMENT CIBC VISA', 'Internet Banking BILL PAY AMEX', 'TD VISA PYMT', 'MBNA MASTERCARD PMT']) {
+      expect(txType({ amount: 1200, name, personal_finance_category: { primary: 'GENERAL_SERVICES', detailed: '' } }, 'chequing'), name).toBe('debt_payment');
+    }
+    expect(txType({ amount: 42, name: 'VISA DEBIT PURCHASE LOBLAWS', personal_finance_category: { primary: 'FOOD_AND_DRINK', detailed: '' } }, 'chequing')).toBe('expense');
+  });
+});

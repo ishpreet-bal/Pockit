@@ -16,6 +16,8 @@ const schema = z.object({
   type: z.enum(['expense', 'income', 'transfer', 'refund', 'investment', 'debt_payment']),
   businessClassification: z.enum(['personal', 'business']).default('personal'),
   notes: z.string().max(2000).nullable().optional(),
+  /** For money moving between your own accounts (paying a card, topping up savings): the other side. */
+  toAccountId: z.string().uuid().optional(),
 });
 
 export async function POST(request: Request) {
@@ -52,6 +54,14 @@ export async function POST(request: Request) {
       : account.normalBalance === 'credit';
   const signed = increasesAccount ? magnitude : -magnitude;
 
+  // Paying a card or moving money between your own accounts is one transfer with
+  // two sides: both are recorded, tied together, so neither is spending and both
+  // balances move at once.
+  const to = input.toAccountId ? accounts.find((a) => a.id === input.toAccountId) : undefined;
+  if (input.toAccountId && (!to || to.id === account.id)) return NextResponse.json({ error: 'Pick the other account it went to.' }, { status: 400 });
+  if (to && input.type !== 'transfer' && input.type !== 'debt_payment' && input.type !== 'investment') return NextResponse.json({ error: 'Only a transfer or a card payment goes to another account.' }, { status: 400 });
+  const group = to ? crypto.randomUUID() : null;
+
   const merchantName = input.description.trim();
   const normalized = normalizeMerchant(merchantName);
   const merchantId = normalized ? await repo.upsertMerchant(merchantName, normalized, input.categoryId ?? null) : null;
@@ -72,7 +82,20 @@ export async function POST(request: Request) {
     businessClassification: input.businessClassification,
     notes: input.notes ?? null,
     source: 'manual',
+    transferGroupId: group,
   });
+
+  if (to) {
+    // Into an asset account the balance goes up; into a card, what's owed goes down.
+    const toSigned = to.normalBalance === 'credit' ? -magnitude : magnitude;
+    const label = to.normalBalance === 'credit' ? `Payment from ${account.name}` : `From ${account.name}`;
+    await repo.insertTransaction({
+      accountId: to.id, postedDate: input.postedDate, description: label, originalDescription: label, merchantName: null,
+      amountMinor: toSigned, currency: to.currency, baseAmountMinor: toSigned,
+      type: input.type === 'investment' ? 'investment' : 'transfer', categoryId: null,
+      businessClassification: input.businessClassification, notes: null, source: 'manual', transferGroupId: group,
+    });
+  }
 
   await audit({
     actorUserId: ctx.user.id, workspaceId: ctx.workspace.id,

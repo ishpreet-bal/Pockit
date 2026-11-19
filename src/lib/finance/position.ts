@@ -20,6 +20,7 @@
  * `availableNow` is the headline figure: what is actually free once the bills the user
  * already knows about are covered.
  */
+import { inTransitByCard, reconcileCardPayments, type InTransit } from './reconcile';
 import { sumMinor, absMinor } from '@/lib/money';
 import type { DateRange, IsoDate, LedgerTxn, LedgerAccount, LedgerCategory } from './types';
 import { spendingAmount, incomeAmount, isInternalTransfer, cashPosition, allAccountBalances } from './ledger';
@@ -72,7 +73,9 @@ export interface MoneyPosition {
   /** What's owed on credit cards right now; already taken out of cashNowMinor. */
   cardsOwedMinor: bigint;
   /** Each account in the starting figure: spending money, cards, and what's set aside. */
-  cashParts: { accountId: string; name: string; type: string; minor: bigint; role: 'spending' | 'card' | 'set-aside' }[];
+  cashParts: { accountId: string; name: string; type: string; minor: bigint; role: 'spending' | 'card' | 'set-aside'; bankMinor?: bigint; onItsWayMinor?: bigint }[];
+  /** Card payments that left an everyday account and haven't reached the card yet, or need matching. */
+  cardPayments: InTransit[];
   /** The next pay that's expected, if one is known. */
   nextPayday: IsoDate | null;
   /** Bills due from today up to the next payday (or the end of the month when no payday is known). */
@@ -212,7 +215,13 @@ export function computePosition(input: PositionInput): MoneyPosition {
   // Balances count only transactions that have actually posted.
   const postedTxns = txns.filter((t) => !isScheduled(t, today));
   const balances = allAccountBalances(accounts, postedTxns, today);
-  const cash = cashPosition(accounts, balances);
+  // Card payments whose card side hasn't arrived yet: not taken off twice.
+  const cardPayments = reconcileCardPayments({
+    accounts: accounts.map((a) => ({ id: a.id, name: a.name, type: a.type, normalBalance: a.normalBalance })),
+    txns: postedTxns.filter((t) => t.postedDate >= addDays(today, -45)),
+    today,
+  });
+  const cash = cashPosition(accounts, balances, inTransitByCard(cardPayments));
 
   void categoryById;
 
@@ -227,6 +236,7 @@ export function computePosition(input: PositionInput): MoneyPosition {
     cashNowMinor: cash.spendableMinor,
     cardsOwedMinor: cash.cardsMinor,
     cashParts: cash.parts,
+    cardPayments: cardPayments.inTransit,
     nextPayday: nextPay?.date ?? null,
     dueBeforePaydayMinor: dueBeforePayday,
     availableNowMinor: cash.spendableMinor - (nextPay ? dueBeforePayday : committed),

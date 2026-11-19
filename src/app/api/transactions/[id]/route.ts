@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { eq, and, isNull, ne, sql } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
-import { transactions, merchantRules } from '@/lib/db/schema';
+import { transactions, merchantRules, accounts as accountsTable } from '@/lib/db/schema';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { parseMoney, absMinor, MoneyParseError } from '@/lib/money';
 import { normalizeMerchant } from '@/lib/finance/duplicates';
@@ -24,6 +24,10 @@ const patchSchema = z.object({
   needsReview: z.boolean().optional(),
   /** Remember this category for this merchant in future (spec: learn my choices). */
   rememberCategory: z.boolean().optional(),
+  /** Matching a payment by hand: which card it paid (reconcile.ts), or null to clear. */
+  paysAccountId: z.string().uuid().nullable().optional(),
+  /** "This isn't a card payment", whatever the wording says. */
+  notCardPayment: z.boolean().optional(),
 });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -109,6 +113,29 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     values.baseAmountMinor = signed;
   }
 
+  // Matching a card payment by hand.
+  let cardSide: { accountId: string; currency: string; amountMinor: bigint; group: string } | null = null;
+  if (input.paysAccountId !== undefined || input.notCardPayment !== undefined) {
+    const card = input.paysAccountId ? accounts.find((a) => a.id === input.paysAccountId && a.normalBalance === 'credit') : null;
+    if (input.paysAccountId && !card) return NextResponse.json({ error: 'That card wasn’t found.' }, { status: 404 });
+    values.provenance = {
+      ...((current.provenance as Record<string, unknown> | null) ?? {}), ...((values.provenance as Record<string, unknown> | undefined) ?? {}),
+      paysAccountId: input.notCardPayment ? null : input.paysAccountId ?? null, notCardPayment: input.notCardPayment === true,
+    };
+    if (card && current.type === 'expense') values.type = 'debt_payment';
+    // A card added by hand has no bank to send its side, so it's recorded now and
+    // both balances move together. A bank-connected card's side arrives with its
+    // next sync and is paired then.
+    const cardId = card?.id ?? null;
+    const manualCard = cardId ? !(await withUser(ctx.user.id, (tx) => tx.select({ p: accountsTable.externalProvider }).from(accountsTable)
+      .where(and(eq(accountsTable.id, cardId), eq(accountsTable.workspaceId, ctx.workspace.id))).limit(1)))[0]?.p : false;
+    if (card && manualCard && !current.transferGroupId) {
+      const raw = BigInt(current.amountMinor as unknown as string);
+      cardSide = { accountId: card.id, currency: card.currency, amountMinor: raw < 0n ? raw : -raw, group: crypto.randomUUID() };
+      values.transferGroupId = cardSide.group;
+    }
+  }
+
   if (Object.keys(values).length === 0) return NextResponse.json({ ok: true, id });
 
   await withUser(ctx.user.id, (tx) =>
@@ -117,6 +144,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       eq(transactions.workspaceId, ctx.workspace.id),
     )),
   );
+  if (cardSide) {
+    const from = accounts.find((a) => a.id === current.accountId);
+    const label = `Payment from ${from?.name ?? 'your account'}`;
+    await repo.insertTransaction({
+      accountId: cardSide.accountId, postedDate: current.postedDate, description: label, originalDescription: label, merchantName: null,
+      amountMinor: cardSide.amountMinor, currency: cardSide.currency, baseAmountMinor: cardSide.amountMinor,
+      type: 'transfer', categoryId: null, businessClassification: 'personal', notes: null, source: 'manual', transferGroupId: cardSide.group,
+    });
+  }
 
   // Correcting a category is the clearest possible signal of intent, so it becomes a
   // visible rule rather than hidden model state.

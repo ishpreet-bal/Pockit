@@ -42,7 +42,15 @@ export interface Summary {
     transfersInMinor: number; receivedPayMinor: number; extraMinor: number; refundsMinor: number; upcomingMinor: number; notSeenMinor: number; projectedMinor: number;
   };
   /** Per card: owed at the bank, the statement, purchases since it. */
-  cardDetail?: { id: string; name: string; balanceMinor: number; statementMinor: number | null; dueDate: string | null; statementDate: string | null; sinceStatementMinor: number | null; sinceStatementCount: number }[];
+  cardDetail?: {
+    id: string; name: string; balanceMinor: number; statementMinor: number | null; dueDate: string | null; statementDate: string | null; sinceStatementMinor: number | null; sinceStatementCount: number;
+    /** The bank's balance, a payment on its way to it, and the balance once that arrives. */
+    owedMinor?: number; onItsWayMinor?: number; owedAfterPaymentsMinor?: number;
+    /** The last statement, what's still due from it, and the minimum. */
+    statementBalanceMinor?: number | null; stillDueMinor?: number | null; minimumMinor?: number | null;
+  }[];
+  /** Card payments that left an everyday account and haven't reached the card yet, or need matching. */
+  cardPayments?: { transactionId: string; amountMinor: number; date: string; state: 'on-its-way' | 'needs-match'; from: string; cardId: string | null; card: string | null }[];
   month?: { incomeMinor: number; spentMinor: number; savedMinor: number; prevIncomeMinor: number; prevSpentMinor: number };
   calendar?: { date: string; name: string; amountMinor: number; kind: 'bill' | 'income' | 'saving' | 'goal' }[];
   insights?: { key: string; headline: string; detail: string | null; severity: 'info' | 'notice' | 'attention' }[];
@@ -59,7 +67,7 @@ export interface Summary {
     /** Credit card payments coming up (reminders: card balances already count against safe to spend). */
     cards?: CardDue[];
     /** Every account in the safe-to-spend sum, and what's set aside. */
-    parts?: { id: string; name: string; type: string; minor: number; role: 'spending' | 'card' | 'set-aside' }[];
+    parts?: { id: string; name: string; type: string; minor: number; role: 'spending' | 'card' | 'set-aside'; bankMinor?: number; onItsWayMinor?: number }[];
     /** Bills counted before payday (or this month when no pay is known). */
     dueBeforePaydayMinor?: number;
     trend: { month: string; netMinor: number }[];

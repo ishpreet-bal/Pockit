@@ -98,6 +98,7 @@ function dayName(iso: string, today: string) {
  * next month's bill. Says so, with the split, when the statement is known.
  */
 function cardDetail(p: Part, d: Summary): string {
+  if (p.onItsWayMinor) return `${formatMoney(p.bankMinor ?? 0, { cents: false })} at the bank · ${formatMoney(p.onItsWayMinor, { cents: false })} payment on its way`;
   const card = d.home.cards?.find((x) => x.id === p.id);
   const statement = card?.statementMinor ?? null;
   if (statement === null || card?.paid) return 'Includes new purchases';

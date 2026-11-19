@@ -396,7 +396,7 @@ export interface CashPosition {
   /** What's owed on credit cards (part of what spendable takes off). */
   cardsMinor: bigint;
   /** Every account in the sum, so the figure can be checked line by line. */
-  parts: { accountId: string; name: string; type: string; minor: bigint; role: 'spending' | 'card' | 'set-aside' }[];
+  parts: { accountId: string; name: string; type: string; minor: bigint; role: 'spending' | 'card' | 'set-aside'; bankMinor?: bigint; onItsWayMinor?: bigint }[];
 }
 
 const LIQUID_TYPES = new Set(['chequing', 'savings', 'cash', 'business_chequing']);
@@ -417,6 +417,12 @@ export function isSpendingAccount(a: LedgerAccount, everydayHasMoney: boolean): 
 export function cashPosition(
   accounts: readonly LedgerAccount[],
   balances: readonly AccountBalance[],
+  /**
+   * Card payments that have left an everyday account but that the card's bank
+   * hasn't posted yet (see reconcile.ts). The card is counted at what's left after
+   * them, so the same money isn't taken off twice; the bank's figure is kept beside it.
+   */
+  onItsWay?: ReadonlyMap<string, bigint>,
 ): CashPosition {
   const byId = new Map(balances.map((b) => [b.accountId, b]));
   const live = accounts.filter((a) => !a.excludeFromNetWorth && a.isActive && byId.has(a.id));
@@ -431,7 +437,12 @@ export function cashPosition(
     const b = byId.get(a.id)!;
     if (a.normalBalance === 'credit') {
       debt += b.rawMinor;
-      if (a.type === 'credit_card' && a.countsAsSpending !== false) { cards += b.rawMinor; parts.push({ accountId: a.id, name: a.name, type: a.type, minor: b.rawMinor, role: 'card' }); }
+      if (a.type === 'credit_card' && a.countsAsSpending !== false) {
+        const away = b.rawMinor > 0n ? (onItsWay?.get(a.id) ?? 0n) : 0n;
+        const counted = away > b.rawMinor ? 0n : b.rawMinor - away;
+        cards += counted;
+        parts.push({ accountId: a.id, name: a.name, type: a.type, minor: counted, role: 'card', ...(away > 0n ? { bankMinor: b.rawMinor, onItsWayMinor: away } : {}) });
+      }
       continue;
     }
     if (LIQUID_TYPES.has(a.type)) cash += b.rawMinor;

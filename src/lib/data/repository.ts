@@ -158,6 +158,8 @@ export class WorkspaceRepo {
       recurringSeriesId: r.recurringSeriesId,
       transferGroupId: r.transferGroupId,
       offsetsTransactionId: r.offsetsTransactionId,
+      paysAccountId: (r.provenance as { paysAccountId?: string } | null)?.paysAccountId ?? null,
+      notCardPayment: (r.provenance as { notCardPayment?: boolean } | null)?.notCardPayment === true,
     }));
 
     if (includeSplits && mapped.length > 0) {

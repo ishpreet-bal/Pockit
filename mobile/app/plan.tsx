@@ -314,11 +314,15 @@ function LineDetail({ k, d, draft, paused, onAccounts }: { k: string; d: Summary
           {parts.filter((p) => p.role === 'card').map((p) => {
             const cd = d.cardDetail?.find((x) => x.id === p.id);
             const rows: [string, string][] = [];
-            if (cd?.statementMinor !== null && cd?.statementMinor !== undefined) rows.push([`Statement${cd.dueDate ? `, due ${cd.dueDate.slice(5)}` : ''}`, money(cd.statementMinor)]);
+            // Three figures that are easy to mix up, kept apart.
+            if (cd?.onItsWayMinor) rows.push([`Payment on its way (taken off here)`, `−${money(cd.onItsWayMinor)}`]);
+            if (cd?.statementBalanceMinor !== null && cd?.statementBalanceMinor !== undefined) rows.push(['Last statement balance', money(cd.statementBalanceMinor)]);
+            if (cd?.stillDueMinor !== null && cd?.stillDueMinor !== undefined) rows.push([`Still due${cd.dueDate ? ` by ${cd.dueDate.slice(5)}` : ''}`, money(cd.stillDueMinor)]);
+            if (cd?.minimumMinor) rows.push(['Minimum payment', money(cd.minimumMinor)]);
             if (cd?.sinceStatementMinor !== null && cd?.sinceStatementMinor !== undefined) rows.push([`${cd.sinceStatementCount} purchase${cd.sinceStatementCount === 1 ? '' : 's'} since the statement`, money(cd.sinceStatementMinor)]);
             return (
               <View key={p.id} style={{ paddingVertical: 4 }}>
-                {sub(`${p.name} · owed at the bank`, p.minor, `${p.id}-t`)}
+                {sub(`${p.name} · owed now${p.onItsWayMinor ? ', after the payment on its way' : ''}`, p.minor, `${p.id}-t`)}
                 {rows.map(([l, v]) => (
                   <View key={l} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingLeft: 12, marginTop: 2 }}>
                     <Text style={[type.footnote, { color: c.textMuted }]}>{l}</Text>

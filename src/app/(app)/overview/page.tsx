@@ -15,6 +15,7 @@ import { DemoBanner } from '../demo-banner';
 import { isDemoTour } from '@/lib/data/demo-workspace';
 import { Hero } from './hero';
 import { FocusCards } from './focus-cards';
+import { CardPayments } from './card-payments';
 import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/ui/cn';
 import { isAdminEmail } from '@/lib/billing/plan';
@@ -119,6 +120,12 @@ export default async function OverviewPage() {
         />
       </section>
 
+      <CardPayments currency={cur}
+        cards={d.position.cashParts.filter((p) => p.role === 'card').map((p) => ({ id: p.accountId, name: p.name }))}
+        items={d.position.cardPayments.map((p) => {
+          const name = (id: string | null) => (id ? d.position.cashParts.find((x) => x.accountId === id)?.name ?? null : null);
+          return { transactionId: p.txnId, amountMinor: Number(p.amountMinor), date: p.date, state: p.state, from: name(p.fromAccountId) ?? 'your account', card: name(p.cardAccountId) };
+        })} />
       <FocusCards userId={user.id} d={d} />
 
       {d.leftThisPeriod.amountMinor < 0n ? (

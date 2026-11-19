@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, notExists, sql } from 'drizzle-orm';
 import { withUser } from '@/lib/db/client';
 import { accounts, bankConnections, categories, debts, goals, holdings, merchantRules, transactions } from '@/lib/db/schema';
 import { matchesRule, resolveMerchant } from '@/lib/import/normalize';
+import { pairCardPayments } from './pair';
 import { accountType, balanceMinor, categorySlug, isLiability, signedMinor, txType, type PlaidAccount, type PlaidTxn, type TxType } from './map';
 import { getAccounts, getCardStatements, openToken, setItemWebhook, syncTransactions, PlaidError, TokenUnreadable, type PlaidCardStatement } from './plaid';
 
@@ -166,6 +167,10 @@ export async function applySync(
     }
 
     return { accounts: plaidAccounts.length, added, updated, removed };
+  }).then(async (r) => {
+    // Both sides of a card payment, once they've both arrived, become one transfer.
+    await pairCardPayments({ userId: ctx.userId, workspaceId: ctx.workspaceId }).catch(() => 0);
+    return r;
   });
 }
 
