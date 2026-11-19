@@ -145,6 +145,9 @@ jobs:
       - name: Reset sign-up limits
         run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
       - run: node e2e/guidance.mjs
+      - name: Reset sign-up limits
+        run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
+      - run: node e2e/together.mjs
       - name: Server log on failure
         if: failure()
         run: tail -n 200 next.log; tail -n 50 plaid.log

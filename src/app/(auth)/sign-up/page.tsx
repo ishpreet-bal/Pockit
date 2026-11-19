@@ -6,9 +6,19 @@ import { getSessionUser } from '@/lib/auth/session';
 
 export const metadata: Metadata = { title: 'Create account' };
 
-export default async function SignUpPage() {
+export default async function SignUpPage({ searchParams }: { searchParams: Promise<{ invite?: string }> }) {
   const current = await getSessionUser();
   // A guest looking around may sign up or in; anyone else is already in.
   if (current && !current.isGuest) redirect('/overview');
-  return <AuthForm mode="sign-up" action={signUpAction} />;
+  const { invite } = await searchParams;
+  return (
+    <>
+      {invite ? (
+        <p role="status" className="mx-auto mb-4 max-w-sm rounded-xl bg-[var(--accent-soft)] px-4 py-3 text-sm">
+          You’ve been invited to a shared space. Create an account, or <a href="/sign-in" className="font-semibold text-[var(--accent)] underline">sign in</a>, and you’ll join it.
+        </p>
+      ) : null}
+      <AuthForm mode="sign-up" action={signUpAction} />
+    </>
+  );
 }

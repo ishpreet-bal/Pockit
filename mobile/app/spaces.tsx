@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Share, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Button, FormError } from '@/components/form';
-import { Card, Loading, Screen, SectionHeader, formatMoney } from '@/components/ui';
+import { FormError } from '@/components/form';
+import { Card, Loading, Screen, SectionHeader } from '@/components/ui';
 import { getActiveSpace } from '@/lib/api';
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
-import { createSpace, inviteToSpace, joinSpace, leaveSpace, listSpaces, switchSpace, type Space, type Split } from '@/lib/spaces';
+import { createSpace, joinSpace, leaveSpace, listSpaces, switchSpace, type Space, type Split } from '@/lib/spaces';
+import { SpaceDetail } from '@/components/SpaceDetail';
 import { soft, useTint } from '@/theme/palette';
-import { font, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
+import { font, type, useColors, useIsDark, fs } from '@/theme/tokens';
 
 /**
  * Shared spaces: a household budget you run with a partner or roommates. Each
@@ -35,7 +36,6 @@ export default function Spaces() {
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [code, setCode] = useState('');
-  const [invite, setInvite] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -62,7 +62,6 @@ export default function Spaces() {
 
   if (!data) return <Screen section="more" title="Shared spaces" back><Loading error={error} /></Screen>;
   const active = data.spaces.find((s) => s.id === (getActiveSpace() ?? data.active)) ?? data.spaces.find((s) => s.id === data.active);
-  const split = active?.kind === 'household' ? data.split : null;
 
   return (
     <Screen section="more" title="Shared spaces" back>
@@ -86,45 +85,8 @@ export default function Spaces() {
         })}
       </Card>
 
-      {split ? (
-        <>
-          <SectionHeader title="This month, split evenly" />
-          <Text style={[type.hero, { color: c.text }]}>{formatMoney(split.totalMinor, { cents: false })}</Text>
-          <Text style={[type.subhead, { color: c.textMuted }]}>shared spending · {formatMoney(split.shareMinor, { cents: false })} each</Text>
-          <View style={{ gap: 8, marginTop: space.lg }}>
-            {split.settle.length ? split.settle.map((x) => (
-              <View key={`${x.from}-${x.to}`} style={{ padding: 14, borderRadius: 12, backgroundColor: soft(c.section.home.accent, dark) }}>
-                <Text style={[type.bodyStrong, { color: c.text }]}>{x.from === 'You' ? `You owe ${x.to}` : `${x.from} owes ${x.to === 'You' ? 'you' : x.to}`} {formatMoney(x.amountMinor)}</Text>
-              </View>
-            )) : <Text style={[type.subhead, { color: c.positive }]}>All square — nobody owes anything.</Text>}
-          </View>
-          <Card style={{ marginTop: space.lg }}>
-            {split.people.map((p, i) => (
-              <View key={p.id} style={{ flexDirection: 'row', paddingVertical: 12, borderBottomWidth: i < split.people.length - 1 ? 0.5 : 0, borderBottomColor: c.border }}>
-                <Text style={[type.body, { color: c.text, flex: 1 }]}>{p.name}</Text>
-                <Text style={[type.subhead, { color: c.textMuted }]}>paid {formatMoney(p.paidMinor, { cents: false })}</Text>
-              </View>
-            ))}
-          </Card>
-          <Text style={[type.footnote, { color: c.textSubtle, marginTop: space.sm }]}>Whoever adds a purchase counts as the one who paid.</Text>
-
-          <View style={{ marginTop: space.xl, gap: space.sm }}>
-            {invite ? (
-              <View style={{ alignItems: 'center', padding: space.lg, borderRadius: 12, borderWidth: 1, borderColor: c.border }}>
-                <Text style={[type.label, { color: c.textMuted }]}>Invite code · works once, for 7 days</Text>
-                <Text selectable style={{ fontFamily: font.bold, fontSize: fs(32), letterSpacing: 6, color: c.text, marginTop: 6 }}>{invite}</Text>
-                <Pressable onPress={() => void Share.share({ message: `Join my "${active!.name}" budget on Pockit — open the app, go to Shared spaces → Join, and enter ${invite}` })} hitSlop={8} style={{ marginTop: 10 }}>
-                  <Text style={[type.label, { color: c.section.home.accent }]}>Share code</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <Button label="Invite someone" loading={busy} onPress={() => void run(async () => setInvite(PREVIEW ? 'GB9VNEJH' : (await inviteToSpace(active!.id)).code))} />
-            )}
-            {active!.role !== 'owner' ? (
-              <Button label="Leave this space" variant="secondary" onPress={() => void run(async () => { if (!PREVIEW) { await leaveSpace(active!.id); await switchSpace(null); await refresh(); } router.back(); })} />
-            ) : null}
-          </View>
-        </>
+      {active?.kind === 'household' && !PREVIEW ? (
+        <SpaceDetail key={active.id} id={active.id} onLeave={() => void run(async () => { await leaveSpace(active.id); await switchSpace(null); await refresh(); router.back(); })} />
       ) : null}
 
       <SectionHeader title="Start a shared space" />
@@ -138,10 +100,10 @@ export default function Spaces() {
         })} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: newName.trim() ? c.section.home.accent : c.textSubtle }]}>Create</Text></Pressable>
       </Card>
 
-      <SectionHeader title="Join with a code" />
+      <SectionHeader title="Join with a code or link" />
       <Card style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 6 }}>
-        <TextInput value={code} onChangeText={(t) => setCode(t.toUpperCase())} placeholder="8-letter code" placeholderTextColor={c.textSubtle} autoCapitalize="characters" maxLength={12} accessibilityLabel="Invite code"
-          style={{ flex: 1, height: 46, fontFamily: font.medium, fontSize: fs(18), letterSpacing: 3, color: c.text }} />
+        <TextInput value={code} onChangeText={(t) => setCode(t.includes('/') ? t.trim() : t.toUpperCase())} placeholder="8-letter code, or paste the link" placeholderTextColor={c.textSubtle} autoCapitalize="none" maxLength={300} accessibilityLabel="Invite code or link"
+          style={{ flex: 1, height: 46, fontFamily: font.medium, fontSize: fs(16), letterSpacing: code && !code.includes('/') ? 3 : 0, color: c.text }} />
         <Pressable disabled={code.length < 6 || busy} onPress={() => void run(async () => {
           if (PREVIEW) return;
           const { id } = await joinSpace(code); setCode('');

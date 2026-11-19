@@ -1156,6 +1156,32 @@ export const spaceInvites = pockit.table('space_invites', {
   usedBy: uuid('used_by').references(() => users.id, { onDelete: 'set null' }),
   usedAt: timestamp('used_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Who it was sent to (drizzle/0022): only that account can use it. */
+  email: text('email'),
+  /** SHA-256 of the link's token; the token itself is never stored. */
+  tokenHash: text('token_hash'),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+});
+
+/** How a shared space splits its spending, in basis points per member (drizzle/0022). Equal when empty. */
+export const spaceSplitShares = pockit.table('space_split_shares', {
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  weightBps: integer('weight_bps').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })]);
+
+/** "I paid you back", recorded (drizzle/0022). Not a transaction, and not a payment Pockit makes. */
+export const spaceSettlements = pockit.table('space_settlements', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  fromUser: uuid('from_user').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  toUser: uuid('to_user').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+  settledOn: date('settled_on').notNull(),
+  note: text('note'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /**

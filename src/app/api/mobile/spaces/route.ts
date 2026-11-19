@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { and, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { getUserWorkspaces } from '@/lib/auth/session';
 import { withUser, withoutUser } from '@/lib/db/client';
-import { accounts, spaceInvites, transactions, userProfiles, users, workspaceMembers, workspaces } from '@/lib/db/schema';
+import { accounts, transactions, userProfiles, users, workspaceMembers, workspaces } from '@/lib/db/schema';
 import { seedCategories, seedNotificationRules } from '@/lib/data/bootstrap';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 import { splitEvenly } from '@/lib/finance/split';
+import { INVITE_DAYS, createInvite, redeemInvite } from '@/lib/data/together';
 import { GUEST_BLOCKED_MESSAGE } from '@/lib/auth/guest';
 
 export const dynamic = 'force-dynamic';
@@ -60,7 +61,8 @@ export async function GET(request: Request) {
 const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('create'), name: z.string().trim().min(1).max(40) }),
   z.object({ action: z.literal('invite'), spaceId: z.string().uuid() }),
-  z.object({ action: z.literal('join'), code: z.string().trim().min(4).max(12) }),
+  /** A typed code, or an invite link (pasted whole, or its token). */
+  z.object({ action: z.literal('join'), code: z.string().trim().min(4).max(300) }),
   z.object({ action: z.literal('leave'), spaceId: z.string().uuid() }),
 ]);
 
@@ -90,24 +92,22 @@ export async function POST(request: Request) {
 
   if (input.action === 'invite') {
     if (!mine.some((w) => w.id === input.spaceId && w.kind === 'household')) return NextResponse.json({ error: 'You can only invite people to a shared space.' }, { status: 400 });
-    // 8 letters from an alphabet without look-alikes (no 0/O, 1/I/L).
-    const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    const code = [...randomBytes(8)].map((b) => alphabet[b % alphabet.length]).join('');
-    await withUser(ctx.user.id, (tx) => tx.insert(spaceInvites).values({ code, workspaceId: input.spaceId, createdBy: ctx.user.id, expiresAt: new Date(Date.now() + 7 * 86_400_000) }));
-    return NextResponse.json({ code, expiresInDays: 7 });
+    const { code, token } = await createInvite(ctx.user.id, input.spaceId, null);
+    return NextResponse.json({ code, link: `${new URL(request.url).origin}/join/${token}`, expiresInDays: INVITE_DAYS });
   }
 
   if (input.action === 'join') {
     const limit = await checkRateLimit(`join:${ctx.user.id}`, 10, 15 * 60);
     if (!limit.allowed) return NextResponse.json({ error: 'Too many tries. Wait a few minutes.' }, { status: 429 });
-    const code = input.code.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    // Invites are read server-side by code — the joiner isn't a member yet, so RLS would hide it.
-    const inv = (await withoutUser((tx) => tx.select().from(spaceInvites).where(eq(spaceInvites.code, code)).limit(1)))[0];
-    if (inv && mine.some((w) => w.id === inv.workspaceId)) return NextResponse.json({ id: inv.workspaceId, already: true });
-    if (!inv || inv.usedAt || inv.expiresAt < new Date()) return NextResponse.json({ error: 'That code didn’t work. It may have expired — ask for a new one.' }, { status: 404 });
-    await withUser(ctx.user.id, (tx) => tx.insert(workspaceMembers).values({ workspaceId: inv.workspaceId, userId: ctx.user.id, role: 'member' }));
-    await withoutUser((tx) => tx.update(spaceInvites).set({ usedBy: ctx.user.id, usedAt: new Date() }).where(eq(spaceInvites.code, code)));
-    return NextResponse.json({ id: inv.workspaceId });
+    // A link (".../join/<token>") or its token, or the 8-letter code.
+    const raw = input.code.trim();
+    const token = raw.match(/\/join\/([A-Za-z0-9_-]{20,})/)?.[1] ?? (/^[A-Za-z0-9_-]{24,}$/.test(raw) ? raw : null);
+    // The database checks the invite (drizzle/0022): unused, not revoked, not expired, for your email.
+    const joined = await redeemInvite(ctx.user.id, token ? { token } : { code: raw });
+    if ('error' in joined) {
+      return NextResponse.json({ error: joined.error === 'someone-else' ? 'That invite was sent to a different email address. Ask for one sent to yours.' : 'That invite didn’t work. It may have been used, cancelled or expired: ask for a new one.' }, { status: joined.error === 'someone-else' ? 403 : 404 });
+    }
+    return NextResponse.json({ id: joined.id, already: mine.some((w) => w.id === joined.id) });
   }
 
   // leave

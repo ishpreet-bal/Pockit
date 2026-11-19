@@ -1,3 +1,5 @@
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { requireAuth } from '@/lib/auth/guard';
 import { requireOnboarded } from './onboarding-gate';
 import { Sidebar, MobileTabs, MobileHeader } from './nav';
@@ -15,6 +17,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Runs before anything renders, so a new account never sees the shell flash past
   // on its way to the setup flow.
   await requireOnboarded(user.id);
+  // An invite link opened before signing in: finish joining now (the link clears it).
+  const pendingInvite = (await cookies()).get('pockit-join')?.value;
+  if (pendingInvite && !user.isGuest && /^[A-Za-z0-9_-]{20,100}$/.test(pendingInvite)) redirect(`/join/${pendingInvite}`);
   const admin = isAdminEmail(user.email);
   const navWorkspaces = workspaces.map((w) => ({ id: w.id, name: w.name, kind: w.kind, isDemo: w.isDemo }));
 
