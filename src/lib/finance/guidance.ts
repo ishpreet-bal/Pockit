@@ -174,10 +174,12 @@ export function buildGuidance(p: Picture): Insight[] {
       steps.push(`Everyday spending usually comes to about ${$(flexUntil)} over ${daysLeft} days${top.length ? `, mostly ${list(top.map((c) => c.name.toLowerCase()))}` : ''}. Halving it until ${until} keeps about ${$(half)}.`);
     }
     // 3. Goal money set aside this month that could wait.
+    let goalLink: Evidence | null = null;
     const pausable = p.goals.filter((g) => !g.paused && (g.monthlyMinor ?? 0) > 0).sort((a, b) => (b.monthlyMinor ?? 0) - (a.monthlyMinor ?? 0))[0];
     if (pausable && covered < short_) {
       covered += pausable.monthlyMinor!;
       steps.push(`Skip this month’s ${$(pausable.monthlyMinor!)} for ${pausable.name}. You can catch up after payday.`);
+      goalLink = { label: `${pausable.name}: this month`, minor: pausable.monthlyMinor!, confidence: 'confirmed', link: { screen: 'goals', id: pausable.id } };
     }
     // 4. Savings you already have: you move it, in your bank.
     if (savingsMinor > 0 && covered < short_) {
@@ -199,6 +201,7 @@ export function buildGuidance(p: Picture): Insight[] {
         ev.available(),
         ...p.billsBeforePay.slice(0, 4).map((b): Evidence => ({ label: `${b.name}, ${short(b.date)}`, minor: b.amountMinor, confidence: b.confidence, link: { screen: 'bills' } })),
         ev.pay(),
+        ...(goalLink ? [goalLink] : []),
       ],
       because: `What’s free to spend is ${$(p.availableMinor)} with ${daysLeft} day${daysLeft === 1 ? '' : 's'} to ${payDate ? 'payday' : 'the end of the month'}.`,
       fingerprint: `${bucket(short_)}:${payDate}`,

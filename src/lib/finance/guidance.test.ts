@@ -50,8 +50,10 @@ describe('overspent: a recovery plan from real figures', () => {
   });
   it('shows the records it rests on, with how sure each is', () => {
     expect(first!.evidence.map((e) => [e.label, e.confidence])).toEqual([
-      ['Free to spend now', 'confirmed'], ['Rent, Nov 25', 'confirmed'], ['Claude, Nov 24', 'estimated'], ['Next pay, Nov 28', 'confirmed'],
+      ['Free to spend now', 'confirmed'], ['Rent, Nov 25', 'confirmed'], ['Claude, Nov 24', 'estimated'], ['Next pay, Nov 28', 'confirmed'], ['Trip: this month', 'confirmed'],
     ]);
+    // The goal it suggests skipping links to that goal itself.
+    expect(first!.evidence.at(-1)!.link).toEqual({ screen: 'goals', id: 'g' });
   });
   it('no “on track” card while short', () => expect(kinds(p)).not.toContain('on-track'));
 });

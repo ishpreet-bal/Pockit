@@ -15,12 +15,21 @@ type Screen = 'home' | 'plan' | 'budget' | 'bills' | 'goals' | 'accounts' | 'spe
 interface Evidence { label: string; minor?: number; text?: string; confidence: Confidence; link?: { screen: Screen; id?: string } }
 interface Action { kind: string; label: string; params: Record<string, unknown>; preview: { label: string; beforeMinor: number; afterMinor: number }[]; note: string }
 interface Insight {
-  id: string; kind: string; tone: 'act' | 'watch' | 'idea' | 'good' | 'info'; title: string; why: string; recommendation: string;
+  id: string; kind: string; group?: string; tone: 'act' | 'watch' | 'idea' | 'good' | 'info'; title: string; why: string; recommendation: string;
   steps: string[]; next: { label: string; screen: Screen; id?: string }; evidence: Evidence[]; because: string; action?: Action;
 }
 interface Data { insights: Insight[]; dismissed: { id: string; title: string }[]; unseen: number }
 
 const ROUTE: Record<Screen, string> = { home: '/', plan: '/plan', budget: '/budget', bills: '/bills', goals: '/goals', accounts: '/accounts', spending: '/transactions' };
+/** The most specific place for a link: a goal opens that goal. */
+const href = (l: { screen: Screen; id?: string }) => (l.screen === 'goals' && l.id ? `/goal/${l.id}` : ROUTE[l.screen]);
+const GROUP: Record<string, string> = { 'this-month': 'This month', cards: 'Cards', savings: 'Saving', subscriptions: 'Subscriptions', accounts: 'Your accounts', 'getting-started': 'Getting started' };
+/** Cards under their group, groups in the order of their most pressing card. */
+export function grouped<T extends { group?: string }>(items: T[]): [string, T[]][] {
+  const out = new Map<string, T[]>();
+  for (const i of items) { const g = i.group ?? 'other'; out.set(g, [...(out.get(g) ?? []), i]); }
+  return [...out];
+}
 const TONE: Record<Insight['tone'], string> = { act: 'Needs attention', watch: 'Keep an eye on', idea: 'Idea', good: 'Going well', info: 'Good to know' };
 const SURE: Record<Confidence, string> = { confirmed: 'Confirmed', estimated: 'Estimated', pending: 'Pending', missing: 'Missing', assumed: 'Assumed' };
 const money = (m: number) => formatMoney(m, { cents: Math.abs(m) < 10_000 });
@@ -58,7 +67,12 @@ export function InsightsPanel() {
   return (
     <View style={{ gap: space.sm }}>
       <Text style={[type.label, { color: c.textMuted, paddingHorizontal: 4 }]}>For you</Text>
-      {d.insights.map((i, n) => <Card key={i.id} insight={i} index={n} onDismiss={() => void post('dismiss', i.id)} onDone={async () => { await Promise.all([load(), refresh()]); }} />)}
+      {grouped(d.insights).map(([g, items]) => (
+        <View key={g} style={{ gap: space.sm }}>
+          {d.insights.length > 2 ? <Text style={[type.caption, { color: c.textSubtle, paddingHorizontal: 4, marginTop: 4 }]}>{(GROUP[g] ?? '').toUpperCase()}</Text> : null}
+          {items.map((i) => <Card key={i.id} insight={i} index={d.insights.indexOf(i)} onDismiss={() => void post('dismiss', i.id)} onDone={async () => { await Promise.all([load(), refresh()]); }} />)}
+        </View>
+      ))}
       {d.dismissed.length ? (
         <Pressable onPress={() => setShowDismissed(!showDismissed)} accessibilityRole="button" hitSlop={6} style={{ paddingHorizontal: 4, paddingVertical: 4 }}>
           <Text style={[type.footnote, { color: c.textMuted }]}>{showDismissed ? 'Hide' : 'Show'} {d.dismissed.length} dismissed</Text>
@@ -121,7 +135,7 @@ function Card({ insight: i, index, onDismiss, onDone }: { insight: Insight; inde
         <View style={{ gap: 6, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
           <Text style={[type.caption, { color: c.textMuted }]}>Why you’re seeing this: {i.because}</Text>
           {i.evidence.map((e, n) => (
-            <Pressable key={n} disabled={!e.link} onPress={() => e.link && router.push(ROUTE[e.link.screen] as never)} accessibilityRole={e.link ? 'link' : undefined}
+            <Pressable key={n} disabled={!e.link} onPress={() => e.link && router.push(href(e.link) as never)} accessibilityRole={e.link ? 'link' : undefined}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Text style={[type.footnote, { color: c.text, flex: 1 }]} numberOfLines={2}>{e.label}</Text>
               <Text style={[type.footnote, { color: c.text, fontVariant: ['tabular-nums'] }]}>{e.minor !== undefined ? money(e.minor) : e.text ?? ''}</Text>
@@ -167,7 +181,7 @@ function Card({ insight: i, index, onDismiss, onDone }: { insight: Insight; inde
             <Text style={{ fontFamily: font.semibold, color: onAccent, fontSize: fs(14) }}>{i.action.label}</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={() => router.push(ROUTE[i.next.screen] as never)} accessibilityRole="link"
+        <Pressable onPress={() => router.push(href(i.next) as never)} accessibilityRole="link"
           style={({ pressed }) => ({ paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', borderRadius: 18, backgroundColor: a.soft, opacity: pressed ? 0.75 : 1 })}>
           <Text style={{ fontFamily: font.semibold, color: a.accent, fontSize: fs(14) }}>{i.next.label}</Text>
         </Pressable>

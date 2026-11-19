@@ -118,7 +118,7 @@ export default async function GoalsPage() {
             });
 
             return (
-              <Card key={goal.id}>
+              <Card key={goal.id} id={`goal-${goal.id}`} className="scroll-mt-20">
                 <CardHeader
                   title={goal.name}
                   action={

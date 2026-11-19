@@ -7,15 +7,24 @@ import { cn } from '@/lib/ui/cn';
 
 type Confidence = 'confirmed' | 'estimated' | 'pending' | 'missing' | 'assumed';
 type Screen = 'home' | 'plan' | 'budget' | 'bills' | 'goals' | 'accounts' | 'spending';
-interface Evidence { label: string; minor?: number; text?: string; confidence: Confidence; link?: { screen: Screen } }
+interface Evidence { label: string; minor?: number; text?: string; confidence: Confidence; link?: { screen: Screen; id?: string } }
 interface Action { kind: string; label: string; params: Record<string, unknown>; preview: { label: string; beforeMinor: number; afterMinor: number }[]; note: string }
 export interface InsightCard {
-  id: string; kind: string; tone: 'act' | 'watch' | 'idea' | 'good' | 'info'; title: string; why: string; recommendation: string;
-  steps: string[]; next: { label: string; screen: Screen }; evidence: Evidence[]; because: string; action?: Action;
+  id: string; kind: string; group?: string; tone: 'act' | 'watch' | 'idea' | 'good' | 'info'; title: string; why: string; recommendation: string;
+  steps: string[]; next: { label: string; screen: Screen; id?: string }; evidence: Evidence[]; because: string; action?: Action;
 }
 export interface InsightData { currency?: string; insights: InsightCard[]; dismissed: { id: string; title: string }[]; unseen: number }
 
 const ROUTE: Record<Screen, string> = { home: '/', plan: '/budget', budget: '/budget', bills: '/recurring', goals: '/goals', accounts: '/accounts', spending: '/transactions' };
+/** The most specific place: a goal's own card, a card's or a category's purchases. */
+const href = (l: { screen: Screen; id?: string }) => {
+  if (!l.id) return ROUTE[l.screen];
+  if (l.screen === 'goals') return `/goals#goal-${l.id}`;
+  if (l.screen === 'accounts') return `/transactions?account=${l.id}`;
+  if (l.screen === 'budget' || l.screen === 'spending') return `/transactions?category=${l.id}`;
+  return ROUTE[l.screen];
+};
+const GROUP: Record<string, string> = { 'this-month': 'This month', cards: 'Cards', savings: 'Saving', subscriptions: 'Subscriptions', accounts: 'Your accounts', 'getting-started': 'Getting started' };
 const TONE: Record<InsightCard['tone'], string> = { act: 'Needs attention', watch: 'Keep an eye on', idea: 'Idea', good: 'Going well', info: 'Good to know' };
 const SURE: Record<Confidence, string> = { confirmed: 'Confirmed', estimated: 'Estimated', pending: 'Pending', missing: 'Missing', assumed: 'Assumed' };
 const DOT: Record<InsightCard['tone'], string> = { act: 'bg-[var(--negative)]', watch: 'bg-[var(--accent)]', idea: 'bg-[var(--accent)]', good: 'bg-[var(--positive)]', info: 'bg-[var(--text-subtle)]' };
@@ -48,7 +57,12 @@ export function InsightCards({ data, onChanged, onNavigate, post }: { data: Insi
   if (data.currency) currency = data.currency;
   return (
     <div className="space-y-2">
-      {data.insights.map((i) => <Card key={i.id} i={i} onNavigate={onNavigate} onDismiss={async () => { await post({ action: 'dismiss', id: i.id }); await onChanged(); }} onDone={onChanged} />)}
+      {groupedCards(data.insights).map(([g, items]) => (
+        <div key={g} className="space-y-2">
+          {data.insights.length > 2 ? <p className="px-1 pt-1 text-2xs font-semibold uppercase tracking-wide text-[var(--text-subtle)]">{GROUP[g] ?? ''}</p> : null}
+          {items.map((i) => <Card key={i.id} i={i} onNavigate={onNavigate} onDismiss={async () => { await post({ action: 'dismiss', id: i.id }); await onChanged(); }} onDone={onChanged} />)}
+        </div>
+      ))}
       {data.dismissed.length ? (
         <button type="button" onClick={() => setShowDismissed(!showDismissed)} className="px-1 text-xs text-[var(--text-muted)] hover:underline">
           {showDismissed ? 'Hide' : 'Show'} {data.dismissed.length} dismissed
@@ -94,7 +108,7 @@ function Card({ i, onDismiss, onDone, onNavigate }: { i: InsightCard; onDismiss:
           <p className="text-[var(--text-muted)]">Why you’re seeing this: {i.because}</p>
           {i.evidence.map((e, n) => (
             <div key={n} className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate">{e.label}</span>
+              {e.link ? <Link href={href(e.link)} onClick={onNavigate} className="min-w-0 flex-1 truncate hover:underline">{e.label}</Link> : <span className="min-w-0 flex-1 truncate">{e.label}</span>}
               <span className="tabular-nums">{e.minor !== undefined ? money(e.minor) : e.text ?? ''}</span>
               <span className={cn('rounded border px-1 text-2xs', e.confidence === 'missing' ? 'border-[var(--negative)] text-[var(--negative)]' : 'border-[var(--border)] text-[var(--text-muted)]')}>{SURE[e.confidence]}</span>
             </div>
@@ -124,9 +138,16 @@ function Card({ i, onDismiss, onDone, onNavigate }: { i: InsightCard; onDismiss:
         {i.action && !confirming && state !== 'done' ? (
           <button type="button" onClick={() => setConfirming(true)} className="rounded-full bg-[var(--accent)] px-3 py-1 font-semibold text-[var(--on-accent,#fff)]">{i.action.label}</button>
         ) : null}
-        <Link href={ROUTE[i.next.screen]} onClick={onNavigate} className="rounded-full bg-[var(--accent-soft)] px-3 py-1 font-semibold text-[var(--accent)]">{i.next.label}</Link>
+        <Link href={href(i.next)} onClick={onNavigate} className="rounded-full bg-[var(--accent-soft)] px-3 py-1 font-semibold text-[var(--accent)]">{i.next.label}</Link>
         <button type="button" onClick={() => setOpen(!open)} className="px-1 text-[var(--text-muted)] hover:underline">{open ? 'Less' : 'Why?'}</button>
       </div>
     </article>
   );
+}
+
+/** Cards under their group, groups in the order of their most pressing card. */
+function groupedCards(items: InsightCard[]): [string, InsightCard[]][] {
+  const out = new Map<string, InsightCard[]>();
+  for (const i of items) { const g = i.group ?? 'other'; out.set(g, [...(out.get(g) ?? []), i]); }
+  return [...out];
 }
