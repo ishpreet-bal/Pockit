@@ -33,6 +33,16 @@ const hiddenInMiddle = (p) => p.evaluate(() => {
     if (el.closest('#how')) continue; // checked on its own below: upcoming steps are faint on purpose
     const r = el.getBoundingClientRect();
     if (r.height === 0 || r.top < band[0] || r.bottom > band[1]) continue;
+    // Off to the side in a horizontal strip (the features, the protections): not on
+    // screen until it's swiped or tabbed to, when it fades in.
+    if (r.right <= 0 || r.left >= innerWidth) continue;
+    let clipped = false;
+    for (let e = el.parentElement; e && e.nodeType === 1; e = e.parentElement) {
+      if (getComputedStyle(e).overflowX === 'visible') continue;
+      const c = e.getBoundingClientRect();
+      if (r.right <= c.left + 1 || r.left >= c.right - 1) { clipped = true; break; }
+    }
+    if (clipped) continue;
     let o = 1;
     for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
     if (o < 0.9 && getComputedStyle(el).visibility !== 'hidden') bad.push(`${(el.textContent ?? '').trim().slice(0, 40)} (${o.toFixed(2)})`);
@@ -231,6 +241,29 @@ async function run(name, viewport, extra = {}) {
   const still = await p.locator('#works-with .pk-ribbon-track').first().evaluate((el) => getComputedStyle(el).animationName);
   ok('the logo ribbons stand still, as a wrapped list', still === 'none', still);
   ok('no errors in the page', errs.length === 0, errs.slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
+step('Features and protections sit side by side, not stacked down the page');
+for (const [w, h] of [[1280, 800], [390, 844]]) {
+  const ctx = await b.newContext({ viewport: { width: w, height: h } });
+  const p = await ctx.newPage();
+  await p.goto(`${B}/welcome`, { waitUntil: 'load' });
+  const tall = await p.evaluate(() => ({ f: document.querySelector('#features').offsetHeight, s: document.querySelector('#security').offsetHeight }));
+  ok(`${w}px: Features is one feature tall (${tall.f}px), Security ${tall.s}px`, tall.f < (w > 600 ? 1300 : 1700) && tall.s < (w > 600 ? 950 : 800), JSON.stringify(tall));
+  await p.locator('#features').scrollIntoViewIfNeeded();
+  await p.getByRole('button', { name: 'Purchases' }).click();
+  await p.waitForFunction(() => { const s = document.querySelector('#slide-activity').getBoundingClientRect(); return s.left >= -2 && s.left < 40; }, null, { timeout: 5000 }).catch(() => null);
+  await p.evaluate(() => { const r = document.querySelector('#slide-activity').getBoundingClientRect(); window.scrollTo({ top: scrollY + r.top - 80, behavior: 'instant' }); });
+  await p.waitForTimeout(900);
+  const shown = await p.evaluate(() => {
+    const el = [...document.querySelectorAll('#slide-activity h3')][0];
+    const r = el.getBoundingClientRect();
+    let o = 1; for (let e = el; e && e.nodeType === 1; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+    return { left: Math.round(r.left), o, pressed: document.querySelector('[aria-controls="slide-activity"]').getAttribute('aria-pressed') };
+  });
+  ok(`${w}px: the Purchases tab brings that feature into view, fully shown`, shown.left >= 0 && shown.left < w / 2 && shown.o > 0.9 && shown.pressed === 'true', JSON.stringify(shown));
+  ok(`${w}px: no sideways scrolling of the page`, await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0);
   await ctx.close();
 }
 

@@ -8,15 +8,72 @@
  * across its own scroll range and is done by the time the row is mid-screen.
  */
 
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useTransform } from 'framer-motion';
 import { PockMark } from '@/components/brand/pock-mark';
 import { Count, Draw, Fill, Lines, Rise, Stage, useMap, useScene } from './scroll';
 
-/** A feature: words on one side, its live illustration on the other, alternating. */
+/**
+ * The main features side by side in one horizontal strip instead of stacked down
+ * the page: pick one from the tabs (or the arrows), or swipe on a phone, where the
+ * next one peeks in from the side. One feature's height, not four.
+ */
+export function FeatureTabs({ items }: { items: { key: string; label: string; color: string; node: ReactNode }[] }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+        let best = 0, dist = Infinity;
+        [...el.children].forEach((k, i) => { const d = Math.abs((k as HTMLElement).offsetLeft - pad - el.scrollLeft); if (d < dist) { dist = d; best = i; } });
+        setActive(best);
+      });
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => { el.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); };
+  }, []);
+  const go = (i: number) => {
+    const el = track.current;
+    const k = el?.children[Math.max(0, Math.min(items.length - 1, i))] as HTMLElement | undefined;
+    if (!el || !k) return;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ left: k.offsetLeft - (parseFloat(getComputedStyle(el).paddingLeft) || 0), behavior: calm ? 'auto' : 'smooth' });
+  };
+  const arrow = 'grid h-10 w-10 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] transition-colors hover:text-[var(--text)] disabled:opacity-40';
+  return (
+    <div className="mt-6">
+      <div className="flex items-center gap-3">
+        <div className="-mx-4 flex flex-1 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
+          {items.map((it, i) => (
+            <button key={it.key} type="button" onClick={() => go(i)} aria-pressed={active === i} aria-controls={`slide-${it.key}`}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${active === i ? 'border-transparent bg-[var(--accent-soft)] text-[var(--text)]' : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'}`}>
+              <span className="h-2 w-2 rounded-full" style={{ background: it.color }} aria-hidden />{it.label}
+            </button>
+          ))}
+        </div>
+        <div className="hidden shrink-0 gap-2 sm:flex">
+          <button type="button" className={arrow} onClick={() => go(active - 1)} disabled={active === 0} aria-label="Previous feature">←</button>
+          <button type="button" className={arrow} onClick={() => go(active + 1)} disabled={active === items.length - 1} aria-label="Next feature">→</button>
+        </div>
+      </div>
+      <div ref={track} className="relative -mx-4 mt-2 flex items-center snap-x snap-mandatory gap-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:gap-10 sm:px-0 [&::-webkit-scrollbar]:hidden">
+        {items.map((it) => (
+          <div key={it.key} id={`slide-${it.key}`} className="w-[88%] shrink-0 snap-start sm:w-full">{it.node}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A feature: words on one side, its live illustration on the other. */
 function Row({ eyebrow, title, body, points, color, flip, children, id }: { eyebrow: string; title: string[]; body: string; points: string[]; color: string; flip?: boolean; children: ReactNode; id?: string }) {
   return (
-    <Stage as="article" id={id} offset={['start 0.92', 'center 0.55']} className="grid items-center gap-6 py-8 md:grid-cols-2 md:gap-12 md:py-10">
+    <Stage as="article" id={id} offset={['start 0.92', 'center 0.55']} className="grid items-center gap-6 py-4 md:grid-cols-2 md:gap-12 md:py-6">
       <div className={flip ? 'md:order-2' : ''}>
         <Rise at={[0, 0.3]} y={16}>
           <span className="inline-flex items-center gap-2 text-sm font-semibold" style={{ color }}>
@@ -140,7 +197,7 @@ export function Transactions() {
           {TXNS.map((t, i) => {
             const a = 0.1 + i * 0.07;
             return (
-              <Rise key={t.name} as="li" at={[a, a + 0.18]} x={48} y={0} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-[var(--bg)]">
+              <Rise key={t.name} as="li" at={[a, a + 0.18]} x={48} y={0} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-[var(--bg)]">
                 <Rise as="span" at={[a + 0.1, a + 0.2]} scale={0} y={0} fade={false} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl" style={{ background: `color-mix(in oklab, ${t.color} 15%, transparent)` }}>
                   <span className="h-2.5 w-2.5 rounded-full" style={{ background: t.color }} />
                 </Rise>
@@ -235,7 +292,7 @@ function Bubble({ who, at, children }: { who: 'you' | 'pock'; at: [number, numbe
 /* ---------- And the rest, smaller ---------- */
 export function More() {
   return (
-    <div className="grid gap-3 pb-2 pt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+    <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 pt-6 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-4 [&::-webkit-scrollbar]:hidden">
       <Small i={0} title="Bills and due dates" body="Found from your bank, with reminders before they’re due." color="var(--hue-coral)"><Calendar /></Small>
       <Small i={1} title="Next month, planned" body="Card purchases on next month’s statement count next month." color="var(--hue-violet)"><NextMonth /></Small>
       <Small i={2} title="Trip costs" body="Gas for a drive, with or without tolls and highways." color="var(--hue-gold)"><Route /></Small>
@@ -249,9 +306,9 @@ function Small({ i, title, body, color, children }: { i: number; title: string; 
   const from = [{ x: -30, y: 10 }, { x: 0, y: 40 }, { x: 0, y: 40 }, { x: 30, y: 10 }][i]!;
   const lag = i * 0.08;
   return (
-    <Stage offset={['start 0.98', 'start 0.5']}>
-    <Rise at={[lag, 0.5 + lag]} {...from} className="pk-lift flex h-full items-center gap-4 rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-4 sm:flex-col sm:items-stretch sm:p-5">
-      <div className="h-14 w-28 shrink-0 sm:h-16 sm:w-auto">{children}</div>
+    <Stage offset={['start 0.98', 'start 0.5']} className="w-[72%] shrink-0 snap-start sm:w-auto">
+    <Rise at={[lag, 0.5 + lag]} {...from} className="pk-lift flex h-full flex-col gap-4 rounded-[22px] border border-[var(--border)] bg-[var(--surface)] p-5">
+      <div className="h-16">{children}</div>
       <div>
         <h3 className="flex items-center gap-2 font-bold"><span className="h-2 w-2 rounded-full" style={{ background: color }} />{title}</h3>
         <p className="mt-1 text-sm text-[var(--text-muted)]">{body}</p>
@@ -273,8 +330,8 @@ function Calendar() {
 function NextMonth() {
   return (
     <div aria-hidden className="grid h-full grid-cols-2 gap-2 text-sm">
-      <div className="rounded-xl bg-[var(--bg)] p-1.5 sm:p-2.5"><p className="text-[10px] text-[var(--text-muted)] sm:text-xs"><span className="sm:hidden">Now</span><span className="hidden sm:inline">This statement</span></p><Count to={642} at={[0.3, 0.6]} className="font-bold" /></div>
-      <div className="rounded-xl bg-[var(--bg)] p-1.5 sm:p-2.5"><p className="text-[10px] text-[var(--text-muted)] sm:text-xs"><span className="sm:hidden">Next</span><span className="hidden sm:inline">Next month</span></p><Count to={218} at={[0.4, 0.7]} className="font-bold" /></div>
+      <div className="rounded-xl bg-[var(--bg)] p-2.5"><p className="text-xs text-[var(--text-muted)]">This statement</p><Count to={642} at={[0.3, 0.6]} className="font-bold" /></div>
+      <div className="rounded-xl bg-[var(--bg)] p-2.5"><p className="text-xs text-[var(--text-muted)]">Next month</p><Count to={218} at={[0.4, 0.7]} className="font-bold" /></div>
     </div>
   );
 }

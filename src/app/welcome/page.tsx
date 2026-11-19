@@ -7,7 +7,7 @@ import { LivePhone } from './live-phone';
 import { TabTour } from './tab-tour';
 import { Aurora, Drift, Glow, NavLinks, ReadingLine } from './chrome';
 import { HowItWorks } from './how';
-import { Goals, Insights, More, Spending, Transactions } from './features';
+import { FeatureTabs, Goals, Insights, More, Spending, Transactions } from './features';
 import { Together } from './together';
 import { Security } from './security';
 import { Closing, Questions } from './closing';
@@ -230,13 +230,14 @@ function FeaturesSection() {
         <Rise at={[0, 0.3]} y={14}><p className={eyebrow}>Features</p></Rise>
         <Lines lines={['Everything your money needs,', <span key="l2">in <span className="bg-gradient-to-r from-[var(--accent)] to-[var(--hue-violet)] bg-clip-text text-transparent">one app</span>.</span>]} at={[0.05, 0.55]} className={`mt-3 ${h2}`} />
       </Stage></Quiet>
-      <div className="mt-6 divide-y divide-[var(--border)]">
-        {/* One feature keeps its animation (saving toward a goal); the rest are shown finished. */}
-        <Quiet><Spending /></Quiet>
-        <Goals />
-        <Quiet><Transactions /></Quiet>
-        <Quiet><Insights /></Quiet>
-      </div>
+      {/* One feature at a time, side by side: tabs, arrows, or a swipe on a phone.
+          Saving toward a goal keeps its animation, so it comes first; the rest are shown finished. */}
+      <FeatureTabs items={[
+        { key: 'goals', label: 'Goals', color: 'var(--hue-violet)', node: <Goals /> },
+        { key: 'spending', label: 'Available to spend', color: 'var(--accent)', node: <Quiet><Spending /></Quiet> },
+        { key: 'activity', label: 'Purchases', color: 'var(--hue-coral)', node: <Quiet><Transactions /></Quiet> },
+        { key: 'insights', label: 'Insights', color: 'var(--hue-sky)', node: <Quiet><Insights /></Quiet> },
+      ]} />
       <Quiet><More /></Quiet>
     </section>
   );
