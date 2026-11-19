@@ -3,9 +3,9 @@ import { sumMinor, absMinor } from '@/lib/money';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { spendingByCategory, rollUpCategories, monthlySeries, periodTotals, countsAsSpending, spendingAmount } from '@/lib/finance/ledger';
 import { todayIn, startOfMonth, endOfMonth, addMonths, addDays, previousPeriod } from '@/lib/finance/period';
-import { detectRecurring, mergeRecurring, upcomingOccurrences } from '@/lib/finance/recurring';
-import { normalizeMerchant } from '@/lib/finance/duplicates';
-import { manualScheduleToSeries, occurrencesBetween } from '@/lib/finance/schedule';
+import { upcomingOccurrences } from '@/lib/finance/recurring';
+import { allRecurring } from '@/lib/finance/recurring-all';
+import { occurrencesBetween } from '@/lib/finance/schedule';
 import { reconcileIncome, type Deposit, type ExpectedPay } from '@/lib/finance/income';
 import { computePosition, explainAvailable, explainLeftThisPeriod, isScheduled } from '@/lib/finance/position';
 import { computeGoalMath, type GoalInput } from '@/lib/finance/goals';
@@ -57,14 +57,8 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
 
   // Manual schedules and detected ones are merged into a single list, so no downstream
   // calculation can treat "what the user told us" differently from "what we noticed".
-  const detected = detectRecurring(
-    allTxns, today, undefined, new Map(accounts.map((a) => [a.id, a.normalBalance])),
-    new Map(categories.map((c) => [c.id, c.slug])),
-  );
-  // Yours win over detected ones with the same name; ones you said aren't recurring stay out.
-  const series = mergeRecurring(
-    manual.filter((m) => m.isActive).map((m) => manualScheduleToSeries(m, today)), detected, dismissed, normalizeMerchant,
-  );
+  const { series } = allRecurring({ txns: allTxns, accounts, categories, manual, dismissed, today });
+
 
   // Money in this month: real deposits reconciled with expected paydays, so a
   // payday whose deposit has landed is counted once (see finance/income.ts).

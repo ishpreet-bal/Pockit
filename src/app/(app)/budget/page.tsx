@@ -7,14 +7,13 @@ import { Card, CardBody, EmptyState, ProgressBar, LinkButton } from '@/component
 import { Money } from '@/components/finance/money';
 import { evaluateBudget, type BudgetInput } from '@/lib/finance/budget';
 import { computePosition } from '@/lib/finance/position';
-import { detectRecurring } from '@/lib/finance/recurring';
-import { manualScheduleToSeries } from '@/lib/finance/schedule';
 import { todayIn, startOfMonth, endOfMonth } from '@/lib/finance/period';
 import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/ui/cn';
 import { MonthPlan } from './month-plan';
 import { MoneyIn } from './money-in';
 import { buildOverview } from '@/lib/finance/view/overview';
+import { allRecurring } from '@/lib/finance/recurring-all';
 
 export const metadata: Metadata = { title: 'Budget' };
 export const dynamic = 'force-dynamic';
@@ -26,9 +25,9 @@ export default async function BudgetPage() {
   const cur = workspace.baseCurrency;
   const period = { start: startOfMonth(today), end: endOfMonth(today) };
 
-  const [bundle, categories, txns, accounts, manual, overview] = await Promise.all([
+  const [bundle, categories, txns, accounts, manual, overview, dismissed] = await Promise.all([
     repo.getActiveBudget(), repo.listCategories(), repo.listTransactions(),
-    repo.listAccounts(), repo.listManualSchedules(), buildOverview(repo, user.timezone, user.locale),
+    repo.listAccounts(), repo.listManualSchedules(), buildOverview(repo, user.timezone, user.locale), repo.listDismissedRecurring(),
   ]);
   const moneyIn = overview.incomeMonth ? <MoneyIn m={overview.incomeMonth} currency={cur} /> : null;
 
@@ -80,10 +79,7 @@ export default async function BudgetPage() {
 
   const status = evaluateBudget(budget, txns, categories, today, period);
 
-  const series = [
-    ...manual.filter((m) => m.isActive).map((m) => manualScheduleToSeries(m, today)),
-    ...detectRecurring(txns, today, undefined, new Map(accounts.map((a) => [a.id, a.normalBalance]))),
-  ];
+  const { series } = allRecurring({ txns, accounts, categories, manual, dismissed, today });
   const position = computePosition({
     txns, accounts, categories, series, today, currency: cur, period,
   });

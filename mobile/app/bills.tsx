@@ -14,16 +14,26 @@ import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
 import { font, space, type, useColors, fs } from '@/theme/tokens';
 
-interface Yours { id: string; name: string; amountMinor: number; cadence: string; interval: number; dayOfMonth?: number | null; direction: 'inflow' | 'outflow'; type: string; next: string | null; category: string | null; monthlyMinor: number }
-interface Found { key: string; name: string; amountMinor: number; cadence: string; next: string; kind: string; type: string; times: number; category: string | null; monthlyMinor: number }
+interface Yours { id: string; name: string; amountMinor: number; cadence: string; interval: number; dayOfMonth?: number | null; direction: 'inflow' | 'outflow'; type: string; next: string | null; paused?: boolean; category: string | null; categoryId?: string | null; account?: string | null; monthlyMinor: number }
+interface Found {
+  key: string; name: string; amountMinor: number; minMinor: number | null; maxMinor: number | null; cadence: string; next: string; kind: string; type: string; times: number;
+  status: 'detected' | 'suggested'; isNew: boolean; category: string | null; categoryId: string | null; account: string | null; accountId: string | null; accounts: string[];
+  priceChange: { date: string; fromMinor: number; toMinor: number } | null; monthlyMinor: number;
+}
+interface Hint { key: string; name: string; amountMinor: number; date: string; nextIfMonthly: string; account: string | null; accountId: string; categoryId: string | null }
+interface Overview { monthlyMinor: number; annualMinor: number; subscriptionsMonthlyMinor: number; subscriptionsAnnualMinor: number; next30Minor: number; next30Count: number; newCount: number; changedCount: number; estimatedCount: number; obligationsMonthlyMinor: number }
 interface CardDue { id: string; name: string; dueDate: string; daysLeft: number; statementMinor: number | null; minimumMinor: number | null; paid: boolean; source: string }
 interface Debt { id: string; name: string; balanceMinor: number; minPaymentMinor: number | null; paymentDay: number | null }
-interface Data { today: string; yours: Yours[]; found: Found[]; notRecurring: string[]; cards: CardDue[]; debts: Debt[] }
+interface Data { today: string; overview: Overview; yours: Yours[]; found: Found[]; moves: Found[]; hints: Hint[]; notRecurring: { name: string; endedOn: string | null }[]; cards: CardDue[]; debts: Debt[] }
+const EMPTY: Overview = { monthlyMinor: 0, annualMinor: 0, subscriptionsMonthlyMinor: 0, subscriptionsAnnualMinor: 0, next30Minor: 0, next30Count: 0, newCount: 0, changedCount: 0, estimatedCount: 0, obligationsMonthlyMinor: 0 };
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
 const shortDate = (iso: string) => `${MON[at(iso).getUTCMonth()]} ${at(iso).getUTCDate()}`;
 const money = (m: number) => formatMoney(m, { cents: false });
+const exact = (m: number) => formatMoney(m);
+/** One amount, or the range it moves in (a bill, or a service billed in US dollars). */
+const amountLine = (f: Found) => (f.minMinor !== null && f.maxMinor !== null && f.maxMinor - f.minMinor >= 50 ? `${exact(f.minMinor)}–${exact(f.maxMinor)}` : exact(f.amountMinor));
 const CADENCE: Record<string, string> = { weekly: 'Weekly', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month', monthly: 'Monthly', quarterly: 'Every 3 months', annual: 'Yearly', custom: 'Repeats' };
 const OFTEN = [
   { value: 'monthly', label: 'Monthly' }, { value: 'weekly', label: 'Weekly' }, { value: 'biweekly', label: 'Every 2 weeks' },
@@ -40,7 +50,7 @@ export default function Bills() {
   const c = useColors();
   const a = useAccent();
   const { refresh } = useSummary();
-  const [d, setD] = useState<Data | null>(PREVIEW ? { today: todayIso(), yours: [], found: [], notRecurring: [], cards: [], debts: [] } : null);
+  const [d, setD] = useState<Data | null>(PREVIEW ? { today: todayIso(), overview: EMPTY, yours: [], found: [], moves: [], hints: [], notRecurring: [], cards: [], debts: [] } : null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Yours | null>(null);
@@ -53,12 +63,17 @@ export default function Bills() {
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   const after = async () => { await Promise.all([load(), refresh()]); void Haptics.selectionAsync(); };
 
-  async function keep(f: Found) {
+  /** Confirm: it becomes yours (exact, editable), on the account and category it was seen on. */
+  async function confirm(x: { name: string; amountMinor: number; cadence: string; next: string; income?: boolean; accountId: string | null; categoryId: string | null }) {
     if (PREVIEW) return;
-    await api('/api/schedules', { body: { name: f.name, amount: String(f.amountMinor / 100), cadence: f.cadence === 'custom' ? 'monthly' : f.cadence, startDate: f.next, direction: f.kind === 'income' ? 'inflow' : 'outflow', ...(f.cadence === 'monthly' ? { dayOfMonth: Number(f.next.slice(8)) } : {}) } });
+    await api('/api/schedules', { body: {
+      name: x.name, amount: String(x.amountMinor / 100), cadence: x.cadence === 'custom' ? 'monthly' : x.cadence, startDate: x.next,
+      direction: x.income ? 'inflow' : 'outflow', accountId: x.accountId, categoryId: x.categoryId,
+      ...(x.cadence === 'monthly' ? { dayOfMonth: Number(x.next.slice(8)) } : {}),
+    } });
     await after();
   }
-  async function notRecurring(name: string) { if (!PREVIEW) { await api('/api/mobile/recurring', { body: { action: 'not-recurring', name } }); await after(); } }
+  async function dismiss(name: string, action: 'not-recurring' | 'ended') { if (!PREVIEW) { await api('/api/mobile/recurring', { body: { action, name } }); await after(); } }
   async function restore(name: string) { if (!PREVIEW) { await api('/api/mobile/recurring', { body: { action: 'restore', name } }); await after(); } }
 
   if (!d) return <Screen section="home" title="Bills & recurring" back><Loading error={error} /></Screen>;
@@ -67,12 +82,10 @@ export default function Bills() {
   const horizon = new Date(at(d.today).getTime() + 30 * 86_400_000).toISOString().slice(0, 10);
   const soon = [
     ...d.yours.filter((y) => y.next && y.next <= horizon).map((y) => ({ key: `y${y.id}`, name: y.name, date: y.next!, minor: y.amountMinor, inflow: y.direction === 'inflow', category: y.category })),
-    ...d.found.filter((f) => f.next >= d.today && f.next <= horizon).map((f) => ({ key: `f${f.key}`, name: f.name, date: f.next, minor: f.amountMinor, inflow: f.kind === 'income', category: f.category })),
+    ...d.found.filter((f) => f.next >= d.today && f.next <= horizon).map((f) => ({ key: `f${f.key}`, name: f.status === 'suggested' ? `${f.name} (estimate)` : f.name, date: f.next, minor: f.amountMinor, inflow: f.kind === 'income', category: f.category })),
     ...d.cards.filter((x) => !x.paid && x.dueDate <= horizon && (x.statementMinor ?? x.minimumMinor ?? 0) > 0).map((x) => ({ key: `c${x.id}`, name: `${x.name} payment`, date: x.dueDate, minor: x.statementMinor ?? x.minimumMinor ?? 0, inflow: false, category: 'credit card' })),
   ].sort((p, q) => p.date.localeCompare(q.date));
-  // Money moved to savings or investments isn't a bill: the plan counts it under savings.
-  const saving = (t: string) => t === 'investment' || t === 'transfer';
-  const monthlyOut = [...d.yours.filter((y) => y.direction === 'outflow' && !saving(y.type)), ...d.found.filter((f) => f.kind !== 'income' && !saving(f.type))].reduce((t, x) => t + x.monthlyMinor, 0);
+  const o = d.overview;
   const inDays = (date: string) => { const n = Math.round((at(date).getTime() - at(d.today).getTime()) / 86_400_000); return n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`; };
 
   const row = (key: string, left: React.ReactNode, title: string, detail: string, right: React.ReactNode, last: boolean, onPress?: () => void) => (
@@ -89,9 +102,59 @@ export default function Bills() {
   );
 
   return (
-    <Screen section="home" title="Bills & recurring" eyebrow={monthlyOut ? `${money(monthlyOut)} a month in bills and subscriptions` : undefined} back>
+    <Screen section="home" title="Bills & recurring" back>
       <View style={{ gap: space.lg }}>
+        {o.monthlyMinor ? (
+          <Card style={{ paddingVertical: space.lg, gap: 10 }}>
+            <View style={{ flexDirection: 'row', gap: space.lg }}>
+              <View style={{ flex: 1 }}>
+                <Text style={[type.footnote, { color: c.textMuted }]}>Bills and subscriptions</Text>
+                <Text style={{ fontFamily: font.bold, fontSize: fs(24), color: c.text, fontVariant: ['tabular-nums'] }}>{money(o.monthlyMinor)}<Text style={[type.footnote, { color: c.textMuted }]}> a month</Text></Text>
+                <Text style={[type.footnote, { color: c.textMuted }]}>{money(o.annualMinor)} a year</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[type.footnote, { color: c.textMuted }]}>Subscriptions</Text>
+                <Text style={{ fontFamily: font.bold, fontSize: fs(24), color: c.text, fontVariant: ['tabular-nums'] }}>{money(o.subscriptionsMonthlyMinor)}<Text style={[type.footnote, { color: c.textMuted }]}> a month</Text></Text>
+                <Text style={[type.footnote, { color: c.textMuted }]}>{money(o.subscriptionsAnnualMinor)} a year</Text>
+              </View>
+            </View>
+            <Text style={[type.footnote, { color: c.textMuted, lineHeight: 18 }]}>
+              {[
+                o.next30Count ? `${money(o.next30Minor)} due in the next 30 days` : null,
+                o.obligationsMonthlyMinor > o.monthlyMinor ? `${money(o.obligationsMonthlyMinor)} a month with debt payments` : null,
+                o.newCount ? `${o.newCount} new` : null,
+                o.changedCount ? `${o.changedCount} changed price` : null,
+                o.estimatedCount ? `${o.estimatedCount} still an estimate` : null,
+              ].filter(Boolean).join(' · ')}
+            </Text>
+          </Card>
+        ) : null}
         <Button label="Add a bill or subscription" accent={a.accent} onPress={() => { setEditing(null); setAdding(true); }} />
+
+        {d.hints.length ? (
+          <View>
+            <SectionHeader title="Looks like a subscription" />
+            <Card>
+              {d.hints.map((h, i) => (
+                <View key={h.key} style={{ paddingVertical: 10, borderBottomWidth: i < d.hints.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <CategoryIcon name={h.name} size={36} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{h.name}</Text>
+                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={3}>Charged once so far, {shortDate(h.date)}{h.account ? ` on ${h.account}` : ''}. If it’s monthly, the next one is around {shortDate(h.nextIfMonthly)}.</Text>
+                    </View>
+                    <Text style={[type.body, { color: c.text, fontVariant: ['tabular-nums'] }]}>{exact(h.amountMinor)}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginLeft: 48 }}>
+                    <Pill label="It’s monthly" strong onPress={() => void confirm({ name: h.name, amountMinor: h.amountMinor, cadence: 'monthly', next: h.nextIfMonthly, accountId: h.accountId, categoryId: h.categoryId })} />
+                    <Pill label="Not a subscription" onPress={() => void dismiss(h.name, 'not-recurring')} />
+                  </View>
+                </View>
+              ))}
+            </Card>
+            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Not counted in anything until you say so.</Text>
+          </View>
+        ) : null}
         {adding || editing ? <RecurringForm editing={editing} onDone={async () => { setAdding(false); setEditing(null); await after(); }} onCancel={() => { setAdding(false); setEditing(null); }} /> : null}
 
         <View>
@@ -135,59 +198,97 @@ export default function Bills() {
         ) : null}
 
         <View>
-          <SectionHeader title="Yours" />
+          <SectionHeader title="Confirmed" />
           <Card>
             {d.yours.length ? d.yours.map((y, i) => row(y.id, <CategoryIcon name={y.category ?? y.name} size={36} />, y.name,
-              `${scheduleLine(y.cadence, y.next, y.direction === 'inflow', y.dayOfMonth)}${y.next ? ` · next ${shortDate(y.next)}` : ''}${y.category ? ` · ${y.category}` : ''}`,
+              y.paused ? 'Paused: not counted' : `${scheduleLine(y.cadence, y.next, y.direction === 'inflow', y.dayOfMonth)}${y.next ? ` · next ${shortDate(y.next)}` : ''}${y.account ? ` · ${y.account}` : ''}${y.category ? ` · ${y.category}` : ''}`,
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[type.body, { color: y.direction === 'inflow' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{money(y.amountMinor)}</Text>
                 {y.cadence !== 'monthly' ? <Text style={[type.footnote, { color: c.textMuted }]}>{money(y.monthlyMinor)}/mo</Text> : null}
-              </View>, i === d.yours.length - 1, () => { setAdding(false); setEditing(y); })) : <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 14 }]}>Nothing yet. Add your pay, rent, phone and subscriptions.</Text>}
+              </View>, i === d.yours.length - 1, () => { setAdding(false); setEditing(y); })) : <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 14 }]}>Nothing yet. Add your pay, rent, phone and subscriptions, or confirm what Pockit found.</Text>}
           </Card>
         </View>
 
         {d.found.length ? (
           <View>
-            <SectionHeader title="Found in your bank" />
+            <SectionHeader title="Found in your accounts" />
             <Card>
               {d.found.map((f, i) => (
                 <View key={f.key} style={{ paddingVertical: 10, borderBottomWidth: i < d.found.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <CategoryIcon name={f.category ?? f.name} size={36} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{f.name}</Text>
-                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{scheduleLine(f.cadence, f.next, f.kind === 'income')} · next {shortDate(f.next)} · seen {f.times} times</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={[type.body, { color: c.text, flexShrink: 1 }]} numberOfLines={1}>{f.name}</Text>
+                        {f.status === 'suggested' ? <Tag label="Suggested" /> : f.isNew ? <Tag label="New" /> : null}
+                      </View>
+                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={3}>
+                        {amountLine(f)} · {scheduleLine(f.cadence, f.next, f.kind === 'income')} · next {shortDate(f.next)}
+                        {f.accounts.length ? ` · ${f.accounts.join(', then ')}` : ''}
+                        {` · seen ${f.times} times`}
+                        {f.priceChange ? ` · went ${f.priceChange.toMinor > f.priceChange.fromMinor ? 'up' : 'down'} from ${exact(f.priceChange.fromMinor)} to ${exact(f.priceChange.toMinor)}` : ''}
+                      </Text>
                     </View>
                     <Text style={[type.body, { color: f.kind === 'income' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{money(f.monthlyMinor)}/mo</Text>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, marginLeft: 48 }}>
-                    <Pressable onPress={() => void keep(f)} accessibilityRole="button" style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: a.soft }}>
-                      <Text style={[type.label, { color: a.accent }]}>Keep</Text>
-                    </Pressable>
-                    <Pressable onPress={() => void notRecurring(f.name)} accessibilityRole="button" style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: c.surface2 }}>
-                      <Text style={[type.label, { color: c.text }]}>Not recurring</Text>
-                    </Pressable>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginLeft: 48 }}>
+                    <Pill label="Confirm" strong onPress={() => void confirm({ name: f.name, amountMinor: f.amountMinor, cadence: f.cadence, next: f.next, income: f.kind === 'income', accountId: f.accountId, categoryId: f.categoryId })} />
+                    {f.kind !== 'income' ? <Pill label="It ended" onPress={() => void dismiss(f.name, 'ended')} /> : null}
+                    <Pill label="Not recurring" onPress={() => void dismiss(f.name, 'not-recurring')} />
                   </View>
                 </View>
               ))}
             </Card>
+            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Suggested ones have only been charged twice: they’re counted as an estimate until you confirm them. Confirm one to make it exact and change its amount or date.</Text>
+          </View>
+        ) : null}
+
+        {d.moves.length ? (
+          <View>
+            <SectionHeader title="Transfers and repayments that repeat" />
+            <Card>
+              {d.moves.map((f, i) => row(f.key, <CategoryIcon name="transfer" size={36} />, f.name,
+                `${scheduleLine(f.cadence, f.next)} · next ${shortDate(f.next)}${f.account ? ` · from ${f.account}` : ''}`,
+                <Text style={[type.body, { color: c.text, fontVariant: ['tabular-nums'] }]}>{exact(f.amountMinor)}</Text>, i === d.moves.length - 1))}
+            </Card>
+            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Money moved between your own accounts or onto a debt. Not a bill, and not counted as spending.</Text>
           </View>
         ) : null}
 
         {d.notRecurring.length ? (
           <Pressable onPress={() => setShowNo(!showNo)} accessibilityRole="button" style={{ paddingHorizontal: 4 }}>
-            <Text style={[type.label, { color: c.textMuted }]}>{showNo ? 'Hide' : 'Show'} {d.notRecurring.length} you said aren’t recurring</Text>
+            <Text style={[type.label, { color: c.textMuted }]}>{showNo ? 'Hide' : 'Show'} {d.notRecurring.length} you said ended or aren’t recurring</Text>
           </Pressable>
         ) : null}
         {showNo ? (
           <Card>
-            {d.notRecurring.map((nm, i) => row(nm, <Icon name="xmark" size={14} color={c.textMuted} />, nm, 'Not counted as a bill',
-              <Pressable onPress={() => void restore(nm)} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: a.accent }]}>Undo</Text></Pressable>, i === d.notRecurring.length - 1))}
+            {d.notRecurring.map((x, i) => row(x.name, <Icon name="xmark" size={14} color={c.textMuted} />, x.name, x.endedOn ? `Ended ${shortDate(x.endedOn)}: back if it’s charged again` : 'Not counted as a bill',
+              <Pressable onPress={() => void restore(x.name)} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: a.accent }]}>Undo</Text></Pressable>, i === d.notRecurring.length - 1))}
           </Card>
         ) : null}
         {error ? <Text style={[type.footnote, { color: c.negative }]}>{error}</Text> : null}
       </View>
     </Screen>
+  );
+}
+
+function Pill({ label, onPress, strong }: { label: string; onPress: () => void; strong?: boolean }) {
+  const c = useColors();
+  const a = useAccent();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: strong ? a.soft : c.surface2, opacity: pressed ? 0.6 : 1 })}>
+      <Text style={[type.label, { color: strong ? a.accent : c.text }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Suggested or new: small, quiet, never colour alone. */
+function Tag({ label }: { label: string }) {
+  const c = useColors();
+  return (
+    <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, borderWidth: 1, borderColor: c.border }}>
+      <Text style={[type.footnote, { fontSize: fs(11), color: c.textMuted }]}>{label}</Text>
+    </View>
   );
 }
 
@@ -222,7 +323,11 @@ function RecurringForm({ editing, onDone, onCancel }: { editing: Yours | null; o
     try {
       if (!PREVIEW) {
         if (editing) {
-          await api(`/api/schedules/${editing.id}`, { method: 'PATCH', body: { name: name.trim(), amount: String(minor! / 100), ...(category ? { categoryId: category.id } : {}) } });
+          await api(`/api/schedules/${editing.id}`, { method: 'PATCH', body: {
+            name: name.trim(), amount: String(minor! / 100), ...(category ? { categoryId: category.id } : {}),
+            ...(often !== editing.cadence && often !== 'weekdays' ? { cadence: often } : {}),
+            ...(next && next !== editing.next ? { nextDate: next } : {}),
+          } });
         } else {
           const start = next ?? todayIso();
           await api('/api/schedules', { body: {
@@ -234,6 +339,13 @@ function RecurringForm({ editing, onDone, onCancel }: { editing: Yours | null; o
       }
       await onDone();
     } catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
+    finally { setBusy(false); }
+  }
+  async function pause(paused: boolean) {
+    if (!editing) return;
+    setBusy(true);
+    try { if (!PREVIEW) await api(`/api/schedules/${editing.id}`, { method: 'PATCH', body: { status: paused ? 'paused' : 'active' } }); await onDone(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
     finally { setBusy(false); }
   }
   async function remove() {
@@ -255,13 +367,9 @@ function RecurringForm({ editing, onDone, onCancel }: { editing: Yours | null; o
       ) : null}
       <Field label="Name" value={name} onChangeText={setName} placeholder={inflow ? 'Pay' : 'Spotify, rent, breakfast…'} />
       <Field label={weekdays ? 'About how much each day' : 'Amount'} prefix="$" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder={weekdays ? '5' : '11.99'} />
-      {!editing ? (
-        <>
-          <ChipRow>{OFTEN.map((o) => <Chip key={o.value} label={o.label} selected={often === o.value} onPress={() => setOften(o.value)} />)}</ChipRow>
-          {weekdays && minor ? <Text style={[type.footnote, { color: c.textMuted }]}>{money(minor * 5)} a week, about {money(Math.round((minor * 5 * 52) / 12))} a month.</Text> : null}
-          <DatePicker label={weekdays ? 'Starting' : 'Next one'} value={next} onChange={setNext} />
-        </>
-      ) : null}
+      <ChipRow>{OFTEN.filter((o) => !editing || o.value !== 'weekdays').map((o) => <Chip key={o.value} label={o.label} selected={often === o.value} onPress={() => setOften(o.value)} />)}</ChipRow>
+      {weekdays && minor ? <Text style={[type.footnote, { color: c.textMuted }]}>{money(minor * 5)} a week, about {money(Math.round((minor * 5 * 52) / 12))} a month.</Text> : null}
+      <DatePicker label={weekdays ? 'Starting' : 'Next one'} value={next} onChange={setNext} />
       <Pressable onPress={() => void openCats()} accessibilityRole="button"
         style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: c.border }}>
         <CategoryIcon name={category?.name ?? editing?.category ?? null} size={26} />
@@ -270,6 +378,7 @@ function RecurringForm({ editing, onDone, onCancel }: { editing: Yours | null; o
       </Pressable>
       <FormError message={error} />
       <Button label={editing ? 'Save' : 'Add'} accent={a.accent} loading={busy} disabled={!name.trim() || !minor || (!editing && !next)} onPress={save} />
+      {editing ? <Button label={editing.paused ? 'Resume' : 'Pause (stop counting it)'} variant="secondary" accent={a.accent} onPress={() => void pause(!editing.paused)} /> : null}
       {editing ? <Button label="Remove" variant="plain" accent={c.negative} onPress={remove} /> : null}
       <Button label="Cancel" variant="plain" accent={a.accent} onPress={onCancel} />
       <PickerSheet open={pick} title="Category" value={category?.id ?? null} onClose={() => setPick(false)}

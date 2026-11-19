@@ -57,6 +57,7 @@ export default async function ForecastPage({
   const position = cashPosition(accounts, balances);
   const series = detectRecurring(
     txns, today, undefined, new Map(accounts.map((a) => [a.id, a.normalBalance])),
+    new Map(categories.map((c) => [c.id, c.slug])),
   );
   const historyRange = { start: startOfMonth(addMonths(today, -2)), end: today };
 

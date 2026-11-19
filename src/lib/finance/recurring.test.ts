@@ -45,11 +45,15 @@ describe('recurring detection', () => {
     expect(series?.confidence).toBeGreaterThan(70);
   });
 
-  it('needs three occurrences before calling something recurring', () => {
+  it('two charges a month apart at the same amount: suggested, not detected', () => {
     const two = ['2026-08-08', '2026-09-08'].map((d) =>
       txn({ postedDate: d, amountMinor: 2099n, description: 'Netflix' }),
     );
-    expect(detectRecurring(two, '2026-09-14', undefined, NORMAL)).toHaveLength(0);
+    const [s] = detectRecurring(two, '2026-09-14', undefined, NORMAL);
+    expect(s).toMatchObject({ status: 'suggested', cadence: 'monthly', nextExpectedDate: '2026-10-08' });
+    // Two charges a week apart is too little to call anything.
+    const weekly = ['2026-09-01', '2026-09-08'].map((d) => txn({ postedDate: d, amountMinor: 2099n, description: 'Lessons' }));
+    expect(detectRecurring(weekly, '2026-09-14', undefined, NORMAL)).toHaveLength(0);
   });
 
   it('reports a price increase above 3%', () => {
@@ -183,5 +187,88 @@ describe('bills, not habits (a real month of spending)', () => {
   it('a subscription that stopped is not coming up', () => {
     const old = ['2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01'].map((d) => txn({ postedDate: d, amountMinor: 999n, description: 'Old app', accountId: 'visa', categoryId: 'c-subs' }));
     expect(detectRecurring(old, today, undefined, NORMAL, SLUG)).toHaveLength(0);
+  });
+});
+
+describe('subscriptions the way banks really show them', () => {
+  const SLUG = new Map([['c-misc', 'miscellaneous'], ['c-shop', 'shopping'], ['c-subs', 'subscriptions']]);
+  const today = '2026-11-19';
+
+  it('Claude on a CIBC card: wording varies, billed in US dollars, filed as shopping: still one monthly subscription', () => {
+    const txns = [
+      txn({ postedDate: '2026-08-14', amountMinor: 2771n, description: 'CLAUDE.AI SUBSCRIPTION ANTHROPIC.COM CA', merchantName: 'CLAUDE.AI SUBSCRIPTION ANTHROPIC.COM CA', accountId: 'visa', categoryId: 'c-shop' }),
+      txn({ postedDate: '2026-09-15', amountMinor: 2803n, description: 'ANTHROPIC* CLAUDE SAN FRANCISCO', merchantName: 'Anthropic', accountId: 'visa', categoryId: 'c-misc' }),
+      txn({ postedDate: '2026-10-14', amountMinor: 2846n, description: 'CLAUDE.AI SUBSCRIPTION', merchantName: 'Claude.ai', accountId: 'visa', categoryId: 'c-shop' }),
+      txn({ postedDate: '2026-11-14', amountMinor: 2790n, description: 'CLAUDE.AI SUBSCRIPTION ANTHROPIC.COM CA', merchantName: 'CLAUDE.AI SUBSCRIPTION ANTHROPIC.COM CA', accountId: 'visa', categoryId: 'c-shop' }),
+    ];
+    const [s, ...rest] = detectRecurring(txns, today, undefined, NORMAL, SLUG);
+    expect(rest).toHaveLength(0);
+    expect(s).toMatchObject({ name: 'Claude', status: 'detected', cadence: 'monthly', occurrenceCount: 4, nextExpectedDate: '2026-12-14', kind: 'subscription', direction: 'outflow' });
+    expect([s!.minAmountMinor, s!.maxAmountMinor]).toEqual([2771n, 2846n]);
+    // It's in what's coming up.
+    expect(upcomingOccurrences([s!], today, '2026-12-31').map((o) => o.date)).toEqual(['2026-12-14']);
+  });
+
+  it('only two Claude charges so far: suggested, with the next date', () => {
+    const txns = ['2026-10-14', '2026-11-14'].map((d, i) => txn({ postedDate: d, amountMinor: i ? 2790n : 2846n, description: 'CLAUDE.AI SUBSCRIPTION', accountId: 'visa', categoryId: 'c-shop' }));
+    expect(detectRecurring(txns, today, undefined, NORMAL, SLUG)[0]).toMatchObject({ name: 'Claude', status: 'suggested', nextExpectedDate: '2026-12-14' });
+  });
+
+  it('just one charge: asked about, never counted', async () => {
+    const { subscriptionHints } = await import('./recurring');
+    const txns = [
+      txn({ postedDate: '2026-11-14', amountMinor: 2790n, description: 'CLAUDE.AI SUBSCRIPTION', accountId: 'visa' }),
+      txn({ postedDate: '2026-11-10', amountMinor: 4512n, description: 'LOBLAWS 1029', accountId: 'visa' }),
+    ];
+    expect(detectRecurring(txns, today, undefined, NORMAL)).toHaveLength(0);
+    expect(subscriptionHints(txns, today, [])).toEqual([expect.objectContaining({ name: 'Claude', amountMinor: 2790n, nextIfMonthly: '2026-12-14' })]);
+  });
+
+  it('a new card took over the subscription: one series across both accounts', () => {
+    const txns = [
+      ...['2026-07-03', '2026-08-03', '2026-09-03'].map((d) => txn({ postedDate: d, amountMinor: 1199n, description: 'Spotify P1A2B3', accountId: 'visa' })),
+      ...['2026-10-03', '2026-11-03'].map((d) => txn({ postedDate: d, amountMinor: 1199n, description: 'PAYPAL *SPOTIFY', accountId: 'chq' })),
+    ];
+    const found = detectRecurring(txns, today, undefined, NORMAL);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ name: 'Spotify', occurrenceCount: 5, accountId: 'chq', accountIds: ['visa', 'chq'], status: 'detected' });
+  });
+
+  it('two different fixed prices under one name (iCloud+ and Apple Music) are two subscriptions', () => {
+    const months = ['2026-07-05', '2026-08-05', '2026-09-05', '2026-10-05', '2026-11-05'];
+    const txns = [
+      ...months.map((d) => txn({ postedDate: d, amountMinor: 399n, description: 'APPLE.COM/BILL 866-712-7753 ON', accountId: 'visa' })),
+      ...months.map((d) => txn({ postedDate: d.replace('-05', '-12'), amountMinor: 1099n, description: 'APPLE.COM/BILL 866-712-7753 ON', accountId: 'visa' })),
+    ];
+    const found = detectRecurring(txns, today, undefined, NORMAL);
+    expect(found.map((s) => s.amountMinor).sort()).toEqual([1099n, 399n]);
+    expect(found.every((s) => s.cadence === 'monthly')).toBe(true);
+  });
+
+  it('weekly, every two weeks and yearly, with dates that drift a few days', () => {
+    const weekly = ['2026-10-01', '2026-10-08', '2026-10-16', '2026-10-22', '2026-10-29', '2026-11-05', '2026-11-12'].map((d) => txn({ postedDate: d, amountMinor: 3500n, description: 'Piano lessons', accountId: 'chq', categoryId: 'c-subs' }));
+    const yearly = ['2024-12-01', '2025-12-03'].map((d) => txn({ postedDate: d, amountMinor: 12000n, description: 'Costco membership', accountId: 'visa' }));
+    const biweeklyPay = ['2026-10-09', '2026-10-23', '2026-11-06'].map((d) => txn({ postedDate: d, amountMinor: 210000n, description: 'Payroll', type: 'income', accountId: 'chq' }));
+    const found = detectRecurring([...weekly, ...yearly, ...biweeklyPay], '2026-11-15', undefined, NORMAL, SLUG);
+    expect(found.find((s) => s.name === 'Piano lessons')).toMatchObject({ cadence: 'weekly', status: 'detected' });
+    expect(found.find((s) => s.name === 'Costco membership')).toMatchObject({ cadence: 'annual', status: 'suggested', nextExpectedDate: '2026-12-03' });
+    expect(found.find((s) => s.name === 'Payroll')).toMatchObject({ cadence: 'biweekly', kind: 'income' });
+  });
+
+  it('the same service on two accounts at the same time stays two', () => {
+    const months = ['2026-08', '2026-09', '2026-10', '2026-11'];
+    const txns = [
+      ...months.map((m) => txn({ postedDate: `${m}-10`, amountMinor: 1649n, description: 'Netflix', accountId: 'visa' })),
+      ...months.map((m) => txn({ postedDate: `${m}-12`, amountMinor: 1649n, description: 'NETFLIX.COM', accountId: 'chq' })),
+    ];
+    expect(detectRecurring(txns, today, undefined, NORMAL)).toHaveLength(2);
+  });
+
+  it('confirmed by hand as "Claude": the bank series is not listed again', async () => {
+    const { mergeRecurring } = await import('./recurring');
+    const txns = ['2026-09-14', '2026-10-14', '2026-11-14'].map((d) => txn({ postedDate: d, amountMinor: 2790n, description: 'CLAUDE.AI SUBSCRIPTION ANTHROPIC.COM CA', accountId: 'visa' }));
+    const detected = detectRecurring(txns, today, undefined, NORMAL);
+    expect(mergeRecurring([{ name: 'Claude' }], detected, [])).toEqual([{ name: 'Claude' }]);
+    expect(mergeRecurring([], detected, ['CLAUDE.AI SUBSCRIPTION'])).toEqual([]);
   });
 });

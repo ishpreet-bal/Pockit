@@ -1,4 +1,5 @@
 import 'server-only';
+import type { Dismissal } from '@/lib/finance/recurring';
 import { and, eq, isNull, desc, sql as dsql, inArray, gte, lte } from 'drizzle-orm';
 import { withUser, type Db } from '@/lib/db/client';
 import {
@@ -345,13 +346,17 @@ export class WorkspaceRepo {
     }));
   }
 
-  /** Names the person said aren't recurring: kept as cancelled, not-wanted, non-manual series rows. */
-  async listDismissedRecurring(): Promise<string[]> {
-    const rows = await this.run((tx) => tx.select({ name: recurringSeries.name }).from(recurringSeries).where(and(
+  /**
+   * Names the person said aren't recurring, or that ended (a cancelled subscription):
+   * kept as cancelled, not-wanted, non-manual series rows. An ended one carries the
+   * date it ended, so a charge after that date brings it back.
+   */
+  async listDismissedRecurring(): Promise<Dismissal[]> {
+    const rows = await this.run((tx) => tx.select({ name: recurringSeries.name, endDate: recurringSeries.endDate }).from(recurringSeries).where(and(
       eq(recurringSeries.workspaceId, this.workspaceId), eq(recurringSeries.isManual, false),
       eq(recurringSeries.status, 'cancelled'), eq(recurringSeries.isWanted, false),
     )));
-    return rows.map((r) => r.name);
+    return rows.map((r) => (r.endDate ? { name: r.name, endedOn: r.endDate } : r.name));
   }
 
   async listRecurringSeries() {

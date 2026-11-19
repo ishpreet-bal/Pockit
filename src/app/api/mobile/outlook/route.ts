@@ -1,9 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAuthApi } from '@/lib/auth/api';
 import { WorkspaceRepo } from '@/lib/data/repository';
-import { mergeRecurring, detectRecurring } from '@/lib/finance/recurring';
-import { normalizeMerchant } from '@/lib/finance/duplicates';
-import { manualScheduleToSeries } from '@/lib/finance/schedule';
+import { allRecurring } from '@/lib/finance/recurring-all';
 import { computePosition, isScheduled } from '@/lib/finance/position';
 import { forecast } from '@/lib/finance/forecast';
 import { BILL_SLUGS, everydayPerDay, findHabits } from '@/lib/finance/habits';
@@ -32,8 +30,7 @@ export async function GET(request: Request) {
     repo.listAccounts(), repo.listCategories(), repo.listTransactions(), repo.listManualSchedules(), repo.listDismissedRecurring(),
   ]);
 
-  const detected = detectRecurring(allTxns, today, undefined, new Map(accounts.map((a) => [a.id, a.normalBalance])), new Map(categories.map((c) => [c.id, c.slug])));
-  const series = mergeRecurring(manual.filter((m) => m.isActive).map((m) => manualScheduleToSeries(m, today)), detected, dismissed, normalizeMerchant);
+  const { series, found: detected } = allRecurring({ txns: allTxns, accounts, categories, manual, dismissed, today });
   const position = computePosition({ txns: allTxns, accounts, categories, series, today, currency: workspace.baseCurrency });
   const billIds = new Set(detected.flatMap((s) => s.transactionIds));
   const posted = allTxns.filter((t) => !isScheduled(t, today));

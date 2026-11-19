@@ -16,6 +16,11 @@ const patchSchema = z.object({
   status: z.enum(['active', 'paused', 'cancelled']).optional(),
   isWanted: z.boolean().optional(),
   categoryId: z.string().uuid().nullable().optional(),
+  accountId: z.string().uuid().nullable().optional(),
+  /** Correct how often it comes. */
+  cadence: z.enum(['weekly', 'biweekly', 'semimonthly', 'monthly', 'quarterly', 'annual', 'custom']).optional(),
+  /** Move the next date: the schedule restarts from it (and, monthly, keeps its day). */
+  nextDate: realDate.optional(),
 });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -34,6 +39,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (input.status) values.status = input.status;
   if (input.isWanted !== undefined) values.isWanted = input.isWanted;
   if (input.categoryId !== undefined) values.categoryId = input.categoryId;
+  if (input.accountId !== undefined) values.accountId = input.accountId;
+  if (input.cadence) values.cadence = input.cadence;
+  if (input.nextDate) {
+    values.startDate = input.nextDate;
+    values.nextExpectedDate = input.nextDate;
+    if (input.dayOfMonth === undefined) values.dayOfMonth = Number(input.nextDate.slice(8, 10));
+  }
   if (input.amount) {
     const value = parseMoney(input.amount, ctx.workspace.baseCurrency);
     if (value === null || absMinor(value) === 0n) {
@@ -42,13 +54,19 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     values.amountMinor = absMinor(value);
   }
   if (Object.keys(values).length === 0) return NextResponse.json({ ok: true });
+  values.updatedAt = new Date();
 
-  await withUser(ctx.user.id, (tx) =>
+  // Only schedules you set up or confirmed are edited here; a detected pattern is an
+  // observation, confirmed (which makes it yours) or dismissed instead.
+  const updated = await withUser(ctx.user.id, (tx) =>
     tx.update(recurringSeries).set(values).where(and(
       eq(recurringSeries.id, id),
       eq(recurringSeries.workspaceId, ctx.workspace.id),
-    )),
+      eq(recurringSeries.isManual, true),
+    )).returning({ id: recurringSeries.id }),
   );
+  if (!updated.length) return NextResponse.json({ error: 'Schedule not found' }, { status: 404 });
+  await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: 'schedule.update', entity: 'recurring_series', entityId: id });
   return NextResponse.json({ ok: true });
 }
 

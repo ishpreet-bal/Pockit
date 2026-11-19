@@ -4,13 +4,13 @@ import { WorkspaceRepo } from '@/lib/data/repository';
 import { PageHeader } from '../page-header';
 import { Card, EmptyState, LinkButton } from '@/components/ui/primitives';
 import { CalendarView, type CalendarEvent } from './calendar-view';
-import { detectRecurring, upcomingOccurrences, isExternalCashMovement } from '@/lib/finance/recurring';
-import { manualScheduleToSeries } from '@/lib/finance/schedule';
+import { upcomingOccurrences, isExternalCashMovement } from '@/lib/finance/recurring';
 import { isScheduled } from '@/lib/finance/position';
 import {
   todayIn, startOfMonth, endOfMonth, addMonths, addDays, daysInRange, dayOfWeek,
 } from '@/lib/finance/period';
 import { absMinor, sumMinor, formatMoney } from '@/lib/money';
+import { allRecurring } from '@/lib/finance/recurring-all';
 
 export const metadata: Metadata = { title: 'Calendar' };
 export const dynamic = 'force-dynamic';
@@ -29,16 +29,13 @@ export default async function CalendarPage({
   const monthStart = startOfMonth(anchor);
   const monthEnd = endOfMonth(anchor);
 
-  const [txns, accounts, categories, manual] = await Promise.all([
-    repo.listTransactions(), repo.listAccounts(), repo.listCategories(), repo.listManualSchedules(),
+  const [txns, accounts, categories, manual, dismissed] = await Promise.all([
+    repo.listTransactions(), repo.listAccounts(), repo.listCategories(), repo.listManualSchedules(), repo.listDismissedRecurring(),
   ]);
 
   const normalBalance = new Map(accounts.map((a) => [a.id, a.normalBalance]));
   const categoryById = new Map(categories.map((c) => [c.id, c]));
-  const series = [
-    ...manual.filter((m) => m.isActive).map((m) => manualScheduleToSeries(m, today)),
-    ...detectRecurring(txns, today, undefined, normalBalance),
-  ];
+  const { series } = allRecurring({ txns, accounts, categories, manual, dismissed, today });
 
   const events: CalendarEvent[] = [];
 

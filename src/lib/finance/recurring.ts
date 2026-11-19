@@ -10,6 +10,7 @@ import { absMinor, sumMinor, mulRatio } from '@/lib/money';
 import type { IsoDate, LedgerTxn, TxnType } from './types';
 import { addDays, addMonths, diffDays } from './period';
 import { normalizeMerchant } from './duplicates';
+import { isSubscriptionBrand, recurringKey, recurringName } from './merchant-key';
 
 export type Cadence = 'weekly' | 'biweekly' | 'semimonthly' | 'monthly' | 'quarterly' | 'annual' | 'custom';
 
@@ -28,11 +29,22 @@ export interface DetectedSeries {
   merchantName: string;
   categoryId: string | null;
   accountId: string | null;
+  /** Every account it was charged to (a new card takes over the same subscription). */
+  accountIds?: string[];
   type: TxnType;
   cadence: Cadence;
   intervalDays: number;
   /** Median amount — robust against one unusual month. */
   amountMinor: bigint;
+  /** The range seen, for a charge that varies (a bill, or a service billed in US dollars). */
+  minAmountMinor?: bigint;
+  maxAmountMinor?: bigint;
+  /**
+   * detected: three or more on a steady schedule. suggested: two so far, same amount,
+   * a month or more apart; counted as an estimate until confirmed. Set up by hand
+   * (confirmed) has no status here: it's a manual schedule.
+   */
+  status?: 'detected' | 'suggested';
   amountVarianceBps: number;
   firstSeenDate: IsoDate;
   lastSeenDate: IsoDate;
@@ -74,10 +86,26 @@ const VARIABLE_BILL_SLUGS = new Set([
   'bills', 'utilities', 'phone', 'internet', 'insurance', 'car-insurance', 'housing', 'rent', 'debt-payments', 'education',
 ]);
 
+/** Kinds of movement that never share a series: money in, money moved, money spent. */
+function typeClass(t: TxnType): string {
+  if (t === 'income') return 'in';
+  if (t === 'transfer' || t === 'debt_payment' || t === 'investment') return 'move';
+  return 'out';
+}
+
 /**
- * Find recurring series in a transaction history.
- * `minOccurrences` of 3 is the point where a pattern stops being a coincidence; two
- * transactions a month apart is not yet a subscription.
+ * Find recurring series in a transaction history, across every account.
+ *
+ * - Merchants are matched however the bank words them (merchant-key.ts): processors,
+ *   references, domains and places are ignored, and well-known services are known by
+ *   any of their names ("CLAUDE.AI SUBSCRIPTION" and "ANTHROPIC*" are one).
+ * - One merchant billed from two accounts one after the other (a new card) is one
+ *   series; billed from two accounts at the same time, it's two.
+ * - One merchant with two fixed amounts (iCloud and Apple Music both "APPLE.COM/BILL")
+ *   is split by amount.
+ * - Three charges on a steady schedule is "detected". Two, a month or more apart at
+ *   the same amount, is "suggested": shown as such, counted in what's coming up as an
+ *   estimate, and the person can confirm or dismiss it.
  */
 export function detectRecurring(
   txns: readonly LedgerTxn[],
@@ -89,117 +117,198 @@ export function detectRecurring(
   categorySlug: ReadonlyMap<string, string> = new Map(),
 ): DetectedSeries[] {
   const groups = new Map<string, LedgerTxn[]>();
-
   for (const t of txns) {
     if (t.type === 'refund') continue;
-    const merchant = normalizeMerchant(t.merchantName ?? t.description);
+    const merchant = recurringKey(t.merchantName, t.description);
     if (!merchant) continue;
-    // Group by merchant AND account AND direction: the same vendor billing two cards
-    // is two series, and income is never merged with an expense.
-    const key = `${merchant}|${t.accountId}|${t.type}`;
+    const key = `${merchant}|${typeClass(t.type)}`;
     const list = groups.get(key);
     if (list) list.push(t);
     else groups.set(key, [t]);
   }
 
+  const ctx = { today, minOccurrences, accountNormalBalance, categorySlug };
   const out: DetectedSeries[] = [];
-
   for (const [key, group] of groups) {
-    if (group.length < minOccurrences) continue;
-    const sorted = [...group].sort((a, b) => a.postedDate.localeCompare(b.postedDate));
-
-    const gaps: number[] = [];
-    for (let i = 1; i < sorted.length; i++) {
-      gaps.push(diffDays(sorted[i - 1]!.postedDate, sorted[i]!.postedDate));
-    }
-    // Same-day repeats are not a cadence (two coffees on one morning).
-    if (gaps.every((g) => g === 0)) continue;
-
-    const medianGap = median(gaps.filter((g) => g > 0));
-    if (!medianGap || medianGap < 5 || medianGap > 400) continue;
-
-    const { cadence, intervalDays } = classifyCadence(medianGap);
-
-    const amounts = sorted.map((t) => absMinor(t.baseAmountMinor));
-    const medianAmount = medianBig(amounts);
-    if (medianAmount === 0n) continue;
-
-    const direction = resolveDirection(sorted, accountNormalBalance);
-
-    // Amount stability: a subscription's amount barely moves; groceries vary wildly.
-    const deviations = amounts.map((a) => {
-      const d = a > medianAmount ? a - medianAmount : medianAmount - a;
-      return Number(mulRatio(d, 10_000n, medianAmount));
-    });
-    const meanDeviationBps = Math.round(deviations.reduce((s, d) => s + d, 0) / deviations.length);
-
-    // Cadence stability.
-    const tolerance = cadence === 'custom' ? Math.max(3, medianGap * 0.2) : CADENCE_TOLERANCE[cadence];
-    const onSchedule = gaps.filter((g) => Math.abs(g - medianGap) <= tolerance).length;
-    const cadenceStability = gaps.length > 0 ? onSchedule / gaps.length : 0;
-
-    const confidence = scoreConfidence({
-      occurrences: sorted.length,
-      cadenceStability,
-      meanDeviationBps,
-      cadence,
-    });
-    if (confidence < 40) continue;
-
-    const last = sorted[sorted.length - 1]!;
-
-    // Stopped: no charge for over two intervals means it ended (a cancelled
-    // subscription, a summer of weekly lessons). It isn't coming up any more.
-    if (diffDays(last.postedDate, today) > intervalDays * 2 + tolerance) continue;
-
-    if (direction === 'outflow' && last.type !== 'transfer' && last.type !== 'debt_payment') {
-      const slug = last.categoryId ? categorySlug.get(last.categoryId) ?? null : null;
-      const slowEnough = intervalDays >= 25;
-      if (slug && HABIT_SLUGS.has(slug)) {
-        // Only a truly fixed charge, monthly or slower, counts.
-        if (!(slowEnough && meanDeviationBps <= 300 && cadenceStability >= 0.75)) continue;
-      } else {
-        const allowed = slug && VARIABLE_BILL_SLUGS.has(slug) ? 3500 : 1000;
-        if (meanDeviationBps > allowed || cadenceStability < 0.7) continue;
-        // Weekly "bills" are almost always habits with no category yet.
-        if (!slowEnough && meanDeviationBps > 300) continue;
+    for (const [subKey, part] of splitByAccount(key, group)) {
+      const whole = evaluate(subKey, part, ctx);
+      if (whole) { out.push(whole); continue; }
+      // Two fixed amounts under one name: try each amount on its own.
+      for (const [amountKey, cluster] of clusterByAmount(subKey, part)) {
+        const s = evaluate(amountKey, cluster, ctx);
+        if (s) out.push(s);
       }
-    } else if (direction === 'inflow' && last.type === 'income') {
-      // Paycheques vary with hours and overtime, but they arrive on a schedule.
-      if (cadenceStability < 0.6 || meanDeviationBps > 3000) continue;
     }
-
-    const next = nextExpected(last.postedDate, cadence, intervalDays, today);
-
-    out.push({
-      key,
-      name: displayName(last),
-      merchantName: last.merchantName ?? last.description,
-      categoryId: last.categoryId,
-      accountId: last.accountId,
-      type: last.type,
-      cadence,
-      intervalDays,
-      amountMinor: medianAmount,
-      amountVarianceBps: meanDeviationBps,
-      firstSeenDate: sorted[0]!.postedDate,
-      lastSeenDate: last.postedDate,
-      nextExpectedDate: next,
-      occurrenceCount: sorted.length,
-      confidence,
-      priceChanges: findPriceChanges(sorted),
-      transactionIds: sorted.map((t) => t.id),
-      kind: classifyKind(last, meanDeviationBps),
-      direction,
-    });
   }
-
   return out.sort((a, b) => b.confidence - a.confidence || Number(b.amountMinor - a.amountMinor));
 }
 
-function displayName(t: LedgerTxn): string {
-  const name = (t.merchantName ?? t.description).trim();
-  return name.length > 48 ? `${name.slice(0, 45)}…` : name;
+/** The same merchant on two accounts AT THE SAME TIME is two series; one after the other is one. */
+function splitByAccount(key: string, group: LedgerTxn[]): [string, LedgerTxn[]][] {
+  const byAccount = new Map<string, LedgerTxn[]>();
+  for (const t of group) byAccount.set(t.accountId, [...(byAccount.get(t.accountId) ?? []), t]);
+  if (byAccount.size < 2) return [[key, group]];
+  const spans = [...byAccount.values()].filter((l) => l.length >= 2).map((l) => {
+    const d = l.map((t) => t.postedDate).sort();
+    return [d[0]!, d[d.length - 1]!] as const;
+  });
+  const overlap = spans.some((a, i) => spans.some((b, j) => i < j && diffDays(a[0], b[1]) > 10 && diffDays(b[0], a[1]) > 10));
+  return overlap ? [...byAccount].map(([acct, l]) => [`${key}|${acct}`, l]) : [[key, group]];
+}
+
+/** Charges within 3% of each other, grouped (iCloud and Apple Music under one name). */
+function clusterByAmount(key: string, group: LedgerTxn[]): [string, LedgerTxn[]][] {
+  const sorted = [...group].sort((a, b) => (absMinor(a.baseAmountMinor) < absMinor(b.baseAmountMinor) ? -1 : 1));
+  const clusters: LedgerTxn[][] = [];
+  for (const t of sorted) {
+    const last = clusters[clusters.length - 1];
+    const ref = last ? absMinor(last[0]!.baseAmountMinor) : 0n;
+    const a = absMinor(t.baseAmountMinor);
+    if (last && ref > 0n && mulRatio(a - ref, 10_000n, ref) <= 300n) last.push(t);
+    else clusters.push([t]);
+  }
+  // Only a clean split: a few fixed prices that account for nearly every charge, each
+  // seen three times or more. A habit's prices scatter, so it never qualifies.
+  const real = clusters.filter((c) => c.length >= 3);
+  const covered = real.reduce((n, c) => n + c.length, 0);
+  if (clusters.length < 2 || real.length > 3 || covered < group.length * 0.85) return [];
+  return real.map((c) => [`${key}|${absMinor(c[0]!.baseAmountMinor)}`, c]);
+}
+
+function evaluate(
+  key: string,
+  group: LedgerTxn[],
+  ctx: { today: IsoDate; minOccurrences: number; accountNormalBalance: ReadonlyMap<string, 'debit' | 'credit'>; categorySlug: ReadonlyMap<string, string> },
+): DetectedSeries | null {
+  const { today } = ctx;
+  const sorted = [...group].sort((a, b) => a.postedDate.localeCompare(b.postedDate));
+  const two = sorted.length === 2 && ctx.minOccurrences > 2;
+  if (sorted.length < Math.min(ctx.minOccurrences, 2) || (!two && sorted.length < ctx.minOccurrences)) return null;
+
+  const gaps: number[] = [];
+  for (let i = 1; i < sorted.length; i++) gaps.push(diffDays(sorted[i - 1]!.postedDate, sorted[i]!.postedDate));
+  // Same-day repeats are not a cadence (two coffees on one morning).
+  if (gaps.every((g) => g === 0)) return null;
+
+  const medianGap = median(gaps.filter((g) => g > 0));
+  if (!medianGap || medianGap < 5 || medianGap > 400) return null;
+  const { cadence, intervalDays } = classifyCadence(medianGap);
+
+  const amounts = sorted.map((t) => absMinor(t.baseAmountMinor));
+  const medianAmount = medianBig(amounts);
+  if (medianAmount === 0n) return null;
+  const direction = resolveDirection(sorted, ctx.accountNormalBalance);
+
+  // Amount stability: a subscription's amount barely moves; groceries vary wildly.
+  const deviations = amounts.map((a) => Number(mulRatio(a > medianAmount ? a - medianAmount : medianAmount - a, 10_000n, medianAmount)));
+  const meanDeviationBps = Math.round(deviations.reduce((s, d) => s + d, 0) / deviations.length);
+
+  const tolerance = cadence === 'custom' ? Math.max(3, medianGap * 0.2) : CADENCE_TOLERANCE[cadence];
+  const onSchedule = gaps.filter((g) => Math.abs(g - medianGap) <= tolerance).length;
+  const cadenceStability = gaps.length > 0 ? onSchedule / gaps.length : 0;
+
+  const last = sorted[sorted.length - 1]!;
+  // Stopped: no charge for over two intervals means it ended (a cancelled
+  // subscription, a summer of weekly lessons). It isn't coming up any more.
+  if (diffDays(last.postedDate, today) > intervalDays * 2 + tolerance) return null;
+
+  // A known service (Claude, Netflix…) billed in US dollars moves a little with the
+  // exchange rate; it's still the same subscription, and never an everyday habit.
+  const brand = isSubscriptionBrand(last.merchantName, last.description);
+  const slug = last.categoryId ? ctx.categorySlug.get(last.categoryId) ?? null : null;
+  const slowEnough = intervalDays >= 25;
+
+  if (two) {
+    // Two charges is a suggestion, and only a careful one: a named cadence, monthly
+    // or slower for spending (a pay cheque can be every two weeks), the same amount.
+    if (cadence === 'custom') return null;
+    if (direction === 'inflow' && last.type === 'income') {
+      if (meanDeviationBps > 3000) return null;
+    } else if (typeClass(last.type) === 'move') {
+      if (!slowEnough || meanDeviationBps > 100) return null;
+    } else {
+      if (!slowEnough) return null;
+      if (meanDeviationBps > (brand ? 600 : slug && VARIABLE_BILL_SLUGS.has(slug) ? 1500 : 300)) return null;
+    }
+  } else {
+    const confidence = scoreConfidence({ occurrences: sorted.length, cadenceStability, meanDeviationBps, cadence });
+    if (confidence < 40) return null;
+    if (direction === 'outflow' && last.type !== 'transfer' && last.type !== 'debt_payment') {
+      if (slug && HABIT_SLUGS.has(slug) && !brand) {
+        // Only a truly fixed charge, monthly or slower, counts.
+        if (!(slowEnough && meanDeviationBps <= 300 && cadenceStability >= 0.75)) return null;
+      } else {
+        const allowed = brand ? 1000 : slug && VARIABLE_BILL_SLUGS.has(slug) ? 3500 : 1000;
+        if (meanDeviationBps > allowed || cadenceStability < 0.7) return null;
+        // Weekly "bills" are almost always habits with no category yet.
+        if (!slowEnough && meanDeviationBps > 300) return null;
+      }
+    } else if (direction === 'inflow' && last.type === 'income') {
+      // Paycheques vary with hours and overtime, but they arrive on a schedule.
+      if (cadenceStability < 0.6 || meanDeviationBps > 3000) return null;
+    }
+  }
+
+  const confidence = two ? (brand ? 60 : 45) : scoreConfidence({ occurrences: sorted.length, cadenceStability, meanDeviationBps, cadence });
+  return {
+    key,
+    name: recurringName(last.merchantName, last.description),
+    merchantName: last.merchantName ?? last.description,
+    categoryId: last.categoryId,
+    accountId: last.accountId,
+    accountIds: [...new Set(sorted.map((t) => t.accountId))],
+    type: last.type,
+    cadence,
+    intervalDays,
+    amountMinor: medianAmount,
+    minAmountMinor: amounts.reduce((m, a) => (a < m ? a : m)),
+    maxAmountMinor: amounts.reduce((m, a) => (a > m ? a : m)),
+    amountVarianceBps: meanDeviationBps,
+    firstSeenDate: sorted[0]!.postedDate,
+    lastSeenDate: last.postedDate,
+    nextExpectedDate: nextExpected(last.postedDate, cadence, intervalDays, today),
+    occurrenceCount: sorted.length,
+    confidence,
+    status: two ? 'suggested' : 'detected',
+    priceChanges: findPriceChanges(sorted),
+    transactionIds: sorted.map((t) => t.id),
+    kind: classifyKind(last, meanDeviationBps),
+    direction,
+  };
+}
+
+/**
+ * Subscriptions seen once so far: a well-known service (Claude, Netflix, Spotify…)
+ * charged in the last five weeks with no series yet. Not counted in anything: it's a
+ * question ("Is this monthly?") until the person confirms it.
+ */
+export interface SubscriptionHint {
+  key: string; name: string; amountMinor: bigint; date: IsoDate; accountId: string;
+  categoryId: string | null; transactionId: string; nextIfMonthly: IsoDate;
+}
+export function subscriptionHints(txns: readonly LedgerTxn[], today: IsoDate, known: readonly DetectedSeries[]): SubscriptionHint[] {
+  const taken = new Set(known.map((s) => s.key.split('|')[0]));
+  const latest = new Map<string, LedgerTxn>();
+  for (const t of txns) {
+    if (typeClass(t.type) !== 'out' || t.type === 'refund') continue;
+    if (t.postedDate > today || diffDays(t.postedDate, today) > 35) continue;
+    if (!isSubscriptionBrand(t.merchantName, t.description)) continue;
+    const key = recurringKey(t.merchantName, t.description);
+    if (taken.has(key)) continue;
+    const prev = latest.get(key);
+    if (!prev || prev.postedDate < t.postedDate) latest.set(key, t);
+  }
+  // A brand seen more than once in the window but not as a series is irregular: not asked.
+  const counts = new Map<string, number>();
+  for (const t of txns) {
+    if (typeClass(t.type) !== 'out' || diffDays(t.postedDate, today) > 35 || t.postedDate > today) continue;
+    const k = recurringKey(t.merchantName, t.description);
+    if (latest.has(k)) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return [...latest].filter(([k]) => (counts.get(k) ?? 0) === 1).map(([key, t]) => ({
+    key: `hint:${key}`, name: recurringName(t.merchantName, t.description), amountMinor: absMinor(t.baseAmountMinor), date: t.postedDate,
+    accountId: t.accountId, categoryId: t.categoryId, transactionId: t.id, nextIfMonthly: nextExpected(t.postedDate, 'monthly', 30, today),
+  }));
 }
 
 function classifyCadence(medianGap: number): { cadence: Cadence; intervalDays: number } {
@@ -446,12 +555,24 @@ export function meanBig(values: readonly bigint[]): bigint {
  *    up by hand and Spotify found in the bank count once, not twice);
  *  - names the person said aren't recurring ("Tim Hortons is not a bill") are left
  *    out of detection, every time it would otherwise come back.
- * Names compare loosely (case, punctuation, store numbers), via normalizeMerchant.
+ * Names compare loosely: by the caller's key (case, punctuation, store numbers) and by
+ * the merchant key detection groups on, so "Claude" typed in by hand and
+ * "CLAUDE.AI SUBSCRIPTION" found in the bank are the same thing.
  */
 export function mergeRecurring<M extends { name: string }>(
-  manual: readonly M[], detected: readonly DetectedSeries[], dismissed: readonly string[], key: (name: string) => string,
+  manual: readonly M[], detected: readonly DetectedSeries[], dismissed: readonly Dismissal[], key: (name: string) => string = normalizeMerchant,
 ): (M | DetectedSeries)[] {
-  const taken = new Set(manual.map((m) => key(m.name)));
-  const no = new Set(dismissed.map(key));
-  return [...manual, ...detected.filter((d) => !taken.has(key(d.name)) && !no.has(key(d.name)) && !no.has(key(d.merchantName)))];
+  const rk = (k: string) => (k ? [`rk:${k}`] : []);
+  const both = (name: string) => [key(name), ...rk(recurringKey(name))];
+  const taken = new Set(manual.flatMap((m) => both(m.name)));
+  // Not recurring: always out. Ended: out unless it was charged again after it ended.
+  const no = new Map<string, string | null>();
+  for (const d of dismissed) for (const k of both(dismissalName(d))) no.set(k, typeof d === 'string' ? null : d.endedOn);
+  const of = (d: DetectedSeries) => [key(d.name), key(d.merchantName), ...rk(d.key.split('|')[0]!), ...rk(recurringKey(d.name))].filter(Boolean);
+  const out = (d: DetectedSeries) => of(d).some((k) => taken.has(k) || (no.has(k) && (no.get(k) === null || d.lastSeenDate <= no.get(k)!)));
+  return [...manual, ...detected.filter((d) => !out(d))];
 }
+
+/** "Not recurring" is a name; "it ended" is a name and the day it ended. */
+export type Dismissal = string | { name: string; endedOn: IsoDate };
+export const dismissalName = (d: Dismissal) => (typeof d === 'string' ? d : d.name);

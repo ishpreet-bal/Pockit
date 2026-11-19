@@ -33,6 +33,7 @@ export default async function BudgetSetupPage() {
   const manualIncome = manual.filter((m) => m.direction === 'inflow' && m.isActive);
   const detected = detectRecurring(
     txns, today, undefined, new Map(accounts.map((a) => [a.id, a.normalBalance])),
+    new Map(categories.map((c) => [c.id, c.slug])),
   ).filter((s) => s.kind === 'subscription' || s.kind === 'bill');
 
   const fixedFromManual = sumMinor(manualBills.map(monthlyCostMinor));

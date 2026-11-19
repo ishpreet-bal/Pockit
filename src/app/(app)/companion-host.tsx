@@ -1,11 +1,10 @@
 import { requireAuth } from '@/lib/auth/guard';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { computePosition } from '@/lib/finance/position';
-import { detectRecurring } from '@/lib/finance/recurring';
-import { manualScheduleToSeries } from '@/lib/finance/schedule';
 import { todayIn, startOfMonth, endOfMonth } from '@/lib/finance/period';
 import { formatMoney } from '@/lib/money';
 import { Companion, type CompanionTip } from '@/components/brand/companion';
+import { allRecurring } from '@/lib/finance/recurring-all';
 
 /**
  * Decides what Pock has to say, from the same position calculation the dashboard
@@ -25,9 +24,9 @@ export async function CompanionHost() {
   const cur = workspace.baseCurrency;
   const month = today.slice(0, 7);
 
-  const [accounts, categories, txns, manual, goals] = await Promise.all([
+  const [accounts, categories, txns, manual, goals, dismissed] = await Promise.all([
     repo.listAccounts(), repo.listCategories(), repo.listTransactions(),
-    repo.listManualSchedules(), repo.listGoals(),
+    repo.listManualSchedules(), repo.listGoals(), repo.listDismissedRecurring(),
   ]);
 
   // A brand new workspace gets the one tip that is actually useful there.
@@ -44,10 +43,7 @@ export async function CompanionHost() {
     );
   }
 
-  const series = [
-    ...manual.filter((m) => m.isActive).map((m) => manualScheduleToSeries(m, today)),
-    ...detectRecurring(txns, today, undefined, new Map(accounts.map((a) => [a.id, a.normalBalance]))),
-  ];
+  const { series } = allRecurring({ txns, accounts, categories, manual, dismissed, today });
 
   const position = computePosition({
     txns, accounts, categories, series, today,
