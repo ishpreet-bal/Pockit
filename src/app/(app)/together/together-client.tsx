@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
 import { Button, Card, CardBody, Input, ProgressBar } from '@/components/ui/primitives';
 import { cn } from '@/lib/ui/cn';
 
@@ -46,7 +45,6 @@ async function call<T>(path: string, body?: Record<string, unknown>, space?: str
 }
 
 export function TogetherClient({ activeId }: { activeId: string }) {
-  const router = useRouter();
   const [spaces, setSpaces] = useState<Space[] | null>(null);
   const [friends, setFriends] = useState<Friends | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,9 +60,11 @@ export function TogetherClient({ activeId }: { activeId: string }) {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  // Switching sets the active-space cookie; a full load then shows everything for that
+  // space at once (a client-side push plus refresh to the same page can race).
   const use = async (id: string, then = '/overview') => {
     await fetch('/api/workspace/switch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workspaceId: id }) });
-    router.push(then); router.refresh();
+    window.location.assign(then);
   };
 
   if (!spaces) return <p className="px-4 py-8 text-sm text-[var(--text-muted)] sm:px-6">{error ?? 'Loading…'}</p>;

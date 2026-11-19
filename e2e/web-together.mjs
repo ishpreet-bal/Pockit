@@ -15,6 +15,12 @@ const step = (s) => console.log(`\n▸ ${s}`);
 const stamp = Date.now();
 try { execSync(`psql "${DB}" -tAqc "delete from pockit.rate_limits where key like 'signup:%' or key like 'sign-in:%' or key like 'signin:%'"`, { stdio: 'ignore' }); } catch { /* not local */ }
 
+// The dev server compiles a page the first time it's asked for, which on a CI runner
+// can take longer than a click's 30 seconds: ask for every page used here once, first.
+for (const path of ['/together', '/goals', '/overview', '/sign-in']) {
+  await fetch(`${B}${path}`, { redirect: 'manual', signal: AbortSignal.timeout(180_000) }).catch(() => null);
+}
+
 const b = await chromium.launch();
 async function person(name) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
@@ -25,6 +31,7 @@ async function person(name) {
   await ctx.request.post(`${B}/api/onboarding/apply`, { headers: H });
   await ctx.request.patch(`${B}/api/onboarding/state`, { headers: H, data: { tourCompleted: true } });
   const p = await ctx.newPage();
+  p.setDefaultNavigationTimeout(90_000);
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(`${B}/sign-in`);
@@ -50,7 +57,7 @@ step('Ava starts a space and invites Ben by email');
 await ava.p.getByLabel('Shared space name').fill('Flat');
 await ava.p.getByRole('button', { name: 'Create' }).click();
 await ava.p.getByRole('heading', { name: 'Flat' }).waitFor({ timeout: 30000 });
-ok('the space appears, and Ava is using it', await ava.p.getByText('You’re in this space').waitFor({ timeout: 20000 }).then(() => true, () => false));
+ok('the space appears, and Ava is using it', await ava.p.getByText('You’re in this space').waitFor({ timeout: 60000 }).then(() => true, () => false));
 await ava.p.getByLabel('Email to invite').fill(ben.email);
 await ava.p.getByRole('button', { name: 'Invite', exact: true }).click();
 const link = await ava.p.locator('code').first().textContent({ timeout: 20000 });
