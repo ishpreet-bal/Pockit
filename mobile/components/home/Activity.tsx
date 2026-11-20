@@ -15,9 +15,11 @@ interface Txn {
   id: string; name: string; date: string; amountMinor: number; category: string | null; categoryId?: string | null;
   account?: string | null; accountId?: string; excluded?: boolean;
   split: { label: string; mineMinor: number; owedMinor: number } | null;
+  /** In a category view: how much of it counts toward that category. */
+  inCategoryMinor?: number | null;
 }
 interface ListResponse {
-  transactions: Txn[]; totals: { outMinor: number; inMinor: number };
+  transactions: Txn[]; totals: { outMinor: number; inMinor: number; categoryMinor?: number | null }; scope?: string[] | null;
   categories: { id: string; name: string; kind: string }[]; accounts: { id: string; name: string }[];
 }
 
@@ -43,13 +45,18 @@ function rangeDates(r: Range, from: string | null, to: string | null): { from: s
  * account, sortable, grouped by day. Tap one to change its category, edit it,
  * split it, leave it out of budgets, or flag it.
  */
-export function Activity({ initialCategory, initialAccount, initialFrom }: { initialCategory?: { id: string; name: string } | null; initialAccount?: { id: string; name: string } | null; initialFrom?: string | null }) {
+export function Activity({ initialCategory, initialAccount, initialFrom, initialTo }: { initialCategory?: { id: string; name: string } | null; initialAccount?: { id: string; name: string } | null; initialFrom?: string | null; initialTo?: string | null }) {
   const c = useColors();
   const a = useAccent();
   const [q, setQ] = useState('');
-  const [range, setRange] = useState<Range>(initialFrom ? 'custom' : 'month');
-  const [from, setFrom] = useState<string | null>(initialFrom ?? null);
-  const [to, setTo] = useState<string | null>(initialFrom ? todayIso() : null);
+  // Opened from a budget: its own dates. A budget that runs on the calendar month is
+  // just "This month"; one that resets on payday starts on payday. Never past today,
+  // as spending only counts what has happened.
+  const today = todayIso();
+  const startsMonth = initialFrom === `${today.slice(0, 7)}-01` && (!initialTo || initialTo >= today);
+  const [range, setRange] = useState<Range>(initialFrom && !startsMonth ? 'custom' : 'month');
+  const [from, setFrom] = useState<string | null>(initialFrom && !startsMonth ? initialFrom : null);
+  const [to, setTo] = useState<string | null>(initialFrom && !startsMonth ? (initialTo && initialTo < today ? initialTo : today) : null);
   const [category, setCategory] = useState<{ id: string; name: string } | null>(initialCategory ?? null);
   const [account, setAccount] = useState<{ id: string; name: string } | null>(initialAccount ?? null);
   const [sort, setSort] = useState('newest');
@@ -125,8 +132,11 @@ export function Activity({ initialCategory, initialAccount, initialFrom }: { ini
       ) : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={[type.footnote, { color: c.textMuted }]}>
-          {data ? `${list.length} · ${formatMoney(data.totals.outMinor, { cents: false })} out · ${formatMoney(data.totals.inMinor, { cents: false })} in` : ' '}
+        <Text style={[type.footnote, { color: c.textMuted, flex: 1 }]}>
+          {!data ? ' ' : category && data.totals.categoryMinor != null
+            // The same figure the category shows in Spending and budgets, for these dates.
+            ? `${list.length} · ${formatMoney(data.totals.categoryMinor)} spent in ${category.name}`
+            : `${list.length} · ${formatMoney(data.totals.outMinor, { cents: false })} out · ${formatMoney(data.totals.inMinor, { cents: false })} in`}
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text style={[type.footnote, { color: c.textMuted }]}>Left out</Text>
@@ -134,6 +144,9 @@ export function Activity({ initialCategory, initialAccount, initialFrom }: { ini
         </View>
       </View>
 
+      {category && data?.scope && data.scope.length > 1 ? (
+        <Text style={[type.footnote, { color: c.textMuted, marginTop: -4 }]}>Includes {data.scope.slice(1).join(', ')}</Text>
+      ) : null}
       {error ? <Text style={[type.footnote, { color: c.negative }]}>{error}</Text> : null}
       {!data ? <Text style={[type.footnote, { color: c.textMuted }]}>Loading…</Text>
         : !list.length ? (
@@ -152,7 +165,9 @@ export function Activity({ initialCategory, initialAccount, initialFrom }: { ini
                   <View style={{ flex: 1 }}>
                     <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{t.name}</Text>
                     <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>
-                      {[!g.date ? friendlyDate(t.date, todayIso()) : null, t.category ?? 'Uncategorised', t.account, t.excluded ? 'left out' : null, t.split ? t.split.label : null].filter(Boolean).join(' · ')}
+                      {[!g.date ? friendlyDate(t.date, todayIso()) : null, t.category ?? 'Uncategorised', t.account, t.excluded ? 'left out' : null, t.split ? t.split.label : null,
+                        // Part of a split, or shared: say how much of it counts here.
+                        category && t.inCategoryMinor != null && t.inCategoryMinor !== 0 && Math.abs(t.inCategoryMinor) !== Math.abs(t.amountMinor) ? `${formatMoney(Math.abs(t.inCategoryMinor))} in ${category.name}` : null].filter(Boolean).join(' · ')}
                     </Text>
                   </View>
                   <Text style={[type.body, { color: t.amountMinor > 0 ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{formatMoney(t.amountMinor, { signed: t.amountMinor > 0 })}</Text>

@@ -4,6 +4,7 @@ import { requireAuthApi } from '@/lib/auth/api';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { listShares } from '@/lib/data/cost-shares';
 import { todayIn } from '@/lib/finance/period';
+import { categorySpendingAmount, categoryWithDescendants, inCategoryScope, type CategoryScope } from '@/lib/finance/ledger';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,8 +44,10 @@ export async function GET(request: Request) {
   const withExcluded = params.get('excluded') === '1';
 
   const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
+  // A category view needs splits and shared purchases: they decide what belongs to it
+  // and how much, exactly as the Spending totals count it.
   const [txns, categories, accounts, shares] = await Promise.all([
-    repo.listTransactions({ range, includeSplits: false, includeShares: false }),
+    repo.listTransactions({ range, includeSplits: Boolean(categoryFilter), includeShares: Boolean(categoryFilter) }),
     repo.listCategories(),
     repo.listAccounts(),
     listShares({ userId: ctx.user.id, workspaceId: ctx.workspace.id }),
@@ -53,9 +56,12 @@ export async function GET(request: Request) {
   const shareOf = new Map(shares.map((s) => [s.transactionId, s]));
 
   const accountById = new Map(accounts.map((a) => [a.id, a]));
+  // "Transportation" means Transportation and everything under it (Gas, Transit…),
+  // the same set its Spending and budget figures add up. See ledger.categoryWithDescendants.
+  const scope: CategoryScope | null = !categoryFilter ? null : categoryFilter === 'none' ? 'uncategorised' : categoryWithDescendants(categoryFilter, categories);
   const rows = txns
     .filter((t) => withExcluded || t.type !== 'transfer')
-    .filter((t) => !categoryFilter || t.categoryId === categoryFilter || (categoryFilter === 'none' && !t.categoryId))
+    .filter((t) => !scope || inCategoryScope(t, scope))
     .filter((t) => !accountFilter || t.accountId === accountFilter)
     .map((t) => {
       const cat = t.categoryId ? byId.get(t.categoryId) : undefined;
@@ -82,6 +88,8 @@ export async function GET(request: Request) {
         /** Between your own accounts: not spending or income, so not in the totals. */
         move,
         type: t.type,
+        /** In a category view: how much of this counts toward that category (a split's part, your share). */
+        inCategoryMinor: scope ? Number(categorySpendingAmount(t, scope)) : null,
         split: (() => {
           const s = shareOf.get(t.id);
           return s ? { label: s.label, mineMinor: s.mineMinor, owedMinor: s.owedMinor } : null;
@@ -102,7 +110,14 @@ export async function GET(request: Request) {
       // Spending and income only: moving money between your own accounts is neither.
       outMinor: rows.filter((r) => r.amountMinor < 0 && !r.move).reduce((s, r) => s - r.amountMinor, 0),
       inMinor: rows.filter((r) => r.amountMinor > 0 && !r.move).reduce((s, r) => s + r.amountMinor, 0),
+      /**
+       * In a category view: spending in that category over these dates, net of refunds,
+       * your share only. Equal to the category's Spending figure for the same dates.
+       */
+      categoryMinor: scope ? rows.reduce((s, r) => s + (r.inCategoryMinor ?? 0), 0) : null,
     },
+    /** The categories a category view covers: itself and everything under it. */
+    scope: scope && scope !== 'uncategorised' ? categories.filter((c) => scope.has(c.id)).map((c) => c.name) : null,
     categories: categories
       .filter((c) => c.kind === 'expense' || c.kind === 'income')
       .map((c) => ({ id: c.id, name: c.name, icon: c.icon, kind: c.kind, parentId: c.parentId })),

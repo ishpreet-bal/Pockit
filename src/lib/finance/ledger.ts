@@ -229,6 +229,65 @@ export function rollUpCategories(
 }
 
 /* ------------------------------------------------------------------ */
+/* One category: which transactions, and how much                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A category and everything under it. A budget line or a Spending row for
+ * "Transportation" is the rolled-up total of Gas, Transit, Parking and the rest,
+ * so the purchases behind it are the ones in any of those.
+ */
+export function categoryWithDescendants(categoryId: string, categories: readonly Pick<LedgerCategory, 'id' | 'parentId'>[]): Set<string> {
+  const children = new Map<string, string[]>();
+  for (const c of categories) if (c.parentId) children.set(c.parentId, [...(children.get(c.parentId) ?? []), c.id]);
+  const out = new Set<string>([categoryId]);
+  const stack = [categoryId];
+  while (stack.length) {
+    for (const child of children.get(stack.pop()!) ?? []) if (!out.has(child)) { out.add(child); stack.push(child); }
+  }
+  return out;
+}
+
+/** Which categories to match: a set (a category and its children), or no category at all. */
+export type CategoryScope = ReadonlySet<string> | 'uncategorised';
+
+/**
+ * Whether a transaction belongs under a category, the way the totals count it: its
+ * own category, or any of its splits' (a $90 Costco trip split into Groceries and
+ * Household belongs under both).
+ */
+export function inCategoryScope(t: Pick<LedgerTxn, 'categoryId' | 'splits'>, scope: CategoryScope): boolean {
+  if (scope === 'uncategorised') {
+    if (t.splits && t.splits.length > 0) return t.splits.some((s) => !s.categoryId);
+    return !t.categoryId;
+  }
+  if (t.splits && t.splits.length > 0) return t.splits.some((s) => s.categoryId !== null && scope.has(s.categoryId));
+  return t.categoryId !== null && scope.has(t.categoryId);
+}
+
+/**
+ * How much of a transaction's spending lands in a category scope: exactly what
+ * `spendingByCategory` + `rollUpCategories` attribute there (splits pro rata, your
+ * share of a purchase split with others, refunds negative). The sum of this over a
+ * category's transactions IS that category's spending figure, which is what lets a
+ * Spending row and the list behind it agree to the cent.
+ */
+export function categorySpendingAmount(t: LedgerTxn, scope: CategoryScope): bigint {
+  if (!countsAsSpending(t)) return 0n;
+  const total = spendingAmount(t);
+  if (total === 0n) return 0n;
+  const hit = (id: string | null) => (scope === 'uncategorised' ? id === null : id !== null && scope.has(id));
+  if (t.splits && t.splits.length > 0) {
+    const splitSum = sumMinor(t.splits.map((s) => absMinor(s.amountMinor)));
+    if (splitSum === 0n) return hit(t.categoryId) ? total : 0n;
+    let out = 0n;
+    for (const s of t.splits) if (hit(s.categoryId)) out += (total * absMinor(s.amountMinor)) / splitSum;
+    return out;
+  }
+  return hit(t.categoryId) ? total : 0n;
+}
+
+/* ------------------------------------------------------------------ */
 /* Merchant rollups                                                    */
 /* ------------------------------------------------------------------ */
 

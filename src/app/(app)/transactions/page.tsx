@@ -16,6 +16,7 @@ import { periodTotals } from '@/lib/finance/ledger';
 import { toDecimalString, absMinor } from '@/lib/money';
 import { cn } from '@/lib/ui/cn';
 import type { LedgerTxn } from '@/lib/finance/types';
+import { categoryWithDescendants, inCategoryScope } from '@/lib/finance/ledger';
 
 export const metadata: Metadata = { title: 'Spending' };
 export const dynamic = 'force-dynamic';
@@ -51,8 +52,10 @@ export default async function TransactionsPage({
   const monthEnd = endOfMonth(today);
 
   const query = params.q?.trim().toLowerCase() ?? '';
+  // A category means it and everything under it, as its spending total counts it.
+  const scope = params.category ? categoryWithDescendants(params.category, categories) : null;
   const matches = (t: LedgerTxn) => {
-    if (params.category && t.categoryId !== params.category) return false;
+    if (scope && !inCategoryScope(t, scope)) return false;
     if (params.account && t.accountId !== params.account) return false;
     if (!query) return true;
     const hay = `${t.description} ${t.merchantName ?? ''} ${categoryById.get(t.categoryId ?? '')?.name ?? ''}`.toLowerCase();

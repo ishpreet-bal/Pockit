@@ -17,14 +17,15 @@ interface BudgetCat { id: string; name: string; icon: string | null; spentMinor:
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const money = (m: number) => formatMoney(m, { cents: false });
 // Kept for the session, per person and space, so it never shows across accounts.
-let lastCats: { owner: string; cats: BudgetCat[] } | null = null;
+let lastCats: { owner: string; cats: BudgetCat[]; period: Period | null } | null = null;
+type Period = { start: string; end: string };
 
 /**
  * Spending: where this month's money went, against the plan for each category,
  * how it compares with earlier months, and what repeats. Tap a category to see
  * its purchases in Activity.
  */
-export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: string, name: string) => void }) {
+export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: string, name: string, period: Period | null) => void }) {
   const c = useColors();
   const a = useAccent();
   const dark = useIsDark();
@@ -34,12 +35,15 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
   const { me } = useSession();
   const owner = `${me?.email ?? ''}:${getActiveSpace() ?? ''}`;
   const [cats, setCats] = useState<BudgetCat[] | null>(PREVIEW ? d.spending.categories.map((x) => ({ id: x.id, name: x.name, icon: x.icon, spentMinor: x.amountMinor, planMinor: x.budgetMinor })) : lastCats?.owner === owner ? lastCats.cats : null);
+  // The dates the budget counts over (the calendar month, or since payday), so a
+  // tapped row opens exactly the purchases its figure adds up.
+  const [period, setPeriod] = useState<Period | null>(lastCats?.owner === owner ? lastCats.period : null);
   const load = useCallback(async () => {
     if (PREVIEW) return;
     try {
-      const next = (await api<{ categories: BudgetCat[] }>('/api/mobile/budget')).categories;
-      lastCats = { owner, cats: next };
-      setCats(next);
+      const r = await api<{ categories: BudgetCat[]; period?: Period }>('/api/mobile/budget');
+      lastCats = { owner, cats: r.categories, period: r.period ?? null };
+      setCats(r.categories); setPeriod(r.period ?? null);
     } catch { setCats((was) => was ?? []); }
   }, [owner]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
@@ -113,7 +117,7 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
               const over = plan > 0 && x.spentMinor > plan;
               const v = plan > 0 ? x.spentMinor / plan : 0;
               return (
-                <Pressable key={x.id} onPress={() => onCategory(x.id, x.name)} accessibilityRole="button"
+                <Pressable key={x.id} onPress={() => onCategory(x.id, x.name, period)} accessibilityRole="button"
                   style={({ pressed }) => ({ paddingVertical: 12, borderBottomWidth: i < all.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <CategoryIcon name={x.name} size={34} />
