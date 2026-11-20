@@ -101,7 +101,9 @@ try {
 
   check('upload succeeds', upload.status === 200, JSON.stringify(upload.body).slice(0, 120));
   check('four rows extracted', upload.body?.candidateCount === 4, `got ${upload.body?.candidateCount}`);
-  check('the repeated row is flagged as a duplicate', upload.body?.duplicateCount === 1, `got ${upload.body?.duplicateCount}`);
+  // Two identical rows in a statement are kept and flagged for review, not dropped:
+  // two real purchases (two coffees on one morning) look exactly like this.
+  check('the repeated row is kept, not silently dropped', upload.body?.duplicateCount === 0, `got ${upload.body?.duplicateCount}`);
 
   if (upload.body?.importId) {
     const id = upload.body.importId;
@@ -115,9 +117,9 @@ try {
       return { commit, rollback };
     }, id);
 
-    check('commits the non-duplicate rows only', result.commit?.imported === 3, `imported ${result.commit?.imported}`);
+    check('commits every row, the repeated one included', result.commit?.imported === 4, `imported ${result.commit?.imported}`);
     check('commit reports no failures', (result.commit?.failed?.length ?? 1) === 0, JSON.stringify(result.commit?.failed));
-    check('rollback removes exactly what it added', result.rollback?.removed === 3, `removed ${result.rollback?.removed}`);
+    check('rollback removes exactly what it added', result.rollback?.removed === 4, `removed ${result.rollback?.removed}`);
   }
 
   console.log('\nExport');

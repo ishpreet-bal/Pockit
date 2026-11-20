@@ -5,7 +5,7 @@ import { accounts, bankConnections, categories, debts, goals, holdings, merchant
 import { matchesRule, resolveMerchant } from '@/lib/import/normalize';
 import { pairCardPayments } from './pair';
 import { bankAccountName } from './names';
-import { findHolds, recordHolds, type Hold } from './lifecycle';
+import { findHolds, recordHolds, routeRetired, type Hold } from './lifecycle';
 import { accountType, balanceMinor, categorySlug, isLiability, signedMinor, textType, txType, type PlaidAccount, type PlaidTxn, type TxType } from './map';
 import { getAccounts, getCardStatements, openToken, setItemWebhook, syncTransactions, PlaidError, TokenUnreadable, type PlaidCardStatement } from './plaid';
 
@@ -58,7 +58,7 @@ export async function applySync(
       .where(and(eq(accounts.workspaceId, ctx.workspaceId), eq(accounts.externalProvider, `plaid:${connectionId}`)));
     // Retired: replaced by a new card, or merged into a reconnected account. Its history
     // stays, but nothing new is added to it (the account that took over gets it).
-    const byPlaid = new Map(existing.map((a) => [a.externalId!, { id: a.id, type: a.type as ReturnType<typeof accountType>, retired: !a.isActive || a.deletedAt !== null, isNew: false }]));
+    const byPlaid = new Map(existing.map((a) => [a.externalId!, { id: a.id, type: a.type as ReturnType<typeof accountType>, retired: !a.isActive || a.deletedAt !== null, deleted: a.deletedAt !== null, isNew: false }]));
     for (const a of plaidAccounts) {
       const type = accountType(a);
       // Pending card purchases count too: spent already, on the next bill.
@@ -74,7 +74,7 @@ export async function applySync(
         externalProvider: `plaid:${connectionId}`, externalId: a.account_id,
         ...balance,
       }).returning({ id: accounts.id });
-      byPlaid.set(a.account_id, { id: made[0]!.id, type, retired: false, isNew: true });
+      byPlaid.set(a.account_id, { id: made[0]!.id, type, retired: false, deleted: false, isNew: true });
     }
 
     // 1b. The same account typed in by hand before the bank was connected (the
@@ -107,12 +107,19 @@ export async function applySync(
     const categorize = categorizer(cats, rules);
 
     // 3. Added: skip pending and anything already stored.
-    const posted = delta.added.filter((t) => !t.pending && byPlaid.has(t.account_id) && !byPlaid.get(t.account_id)!.retired);
+    const posted = delta.added.filter((t) => !t.pending && byPlaid.has(t.account_id));
     const seen = posted.length
       ? new Set((await tx.select({ e: transactions.externalId }).from(transactions)
           .where(and(eq(transactions.workspaceId, ctx.workspaceId), inArray(transactions.externalId, posted.map((t) => t.transaction_id))))).map((r) => r.e))
       : new Set<string | null>();
     const fresh = posted.filter((t) => !seen.has(t.transaction_id));
+    const asIncoming = (t: PlaidTxn) => {
+      const acct = byPlaid.get(t.account_id)!;
+      return { key: t.transaction_id, accountId: acct.id, date: t.date, amountMinor: signedMinor(t, acct.type), currency: t.iso_currency_code ?? ctx.currency, description: t.name, merchantName: t.merchant_name ?? null };
+    };
+    // Late arrivals on a replaced or merged account: kept, routed, and checked (lifecycle.routeRetired).
+    const lateRows = fresh.filter((t) => byPlaid.get(t.account_id)!.retired).map(asIncoming);
+    const late = await routeRetired(tx, ctx, lateRows, new Map([...byPlaid.values()].filter((a) => a.retired).map((a) => [a.id, { deleted: a.deleted }])));
     // 3a. A new account that may be one Pockit already has (the same bank reconnected,
     //     a replacement card): ask the person, and hold back what's already recorded so
     //     nothing is counted twice while they decide. See lifecycle.ts.
@@ -120,11 +127,9 @@ export async function applySync(
       connectionId,
       syncAccounts: [...byPlaid.values()].filter((a) => !a.retired).map((a) => ({ id: a.id, isNew: a.isNew })),
       liveExternalIds: new Set(plaidAccounts.map((a) => a.account_id)),
-      incoming: fresh.map((t) => {
-        const acct = byPlaid.get(t.account_id)!;
-        return { key: t.transaction_id, accountId: acct.id, date: t.date, amountMinor: signedMinor(t, acct.type), currency: t.iso_currency_code ?? ctx.currency, description: t.name, merchantName: t.merchant_name ?? null };
-      }),
+      incoming: fresh.filter((t) => !byPlaid.get(t.account_id)!.retired).map(asIncoming),
     }) ?? new Map<string, Hold>();
+    for (const [k, h] of late.holds) holds.set(k, h);
     const held: { transactionId: string; hold: Hold }[] = [];
     let added = 0;
     for (const t of fresh) {
@@ -135,7 +140,7 @@ export async function applySync(
       const pick = categorize(t, type, merchant.categorySlug);
       const hold = holds.get(t.transaction_id);
       const row = await tx.insert(transactions).values({
-        workspaceId: ctx.workspaceId, accountId: acct.id, postedDate: t.date,
+        workspaceId: ctx.workspaceId, accountId: late.target.get(t.transaction_id) ?? acct.id, postedDate: t.date,
         description: merchant.displayName || t.name, originalDescription: t.name, merchantName: merchant.displayName || t.merchant_name || null,
         amountMinor: amount, currency: t.iso_currency_code ?? ctx.currency, baseAmountMinor: amount, baseCurrency: ctx.currency,
         type, categoryId: pick.categoryId,

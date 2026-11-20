@@ -20,7 +20,7 @@ interface Txn {
 }
 interface ListResponse {
   transactions: Txn[]; totals: { outMinor: number; inMinor: number; categoryMinor?: number | null }; scope?: string[] | null;
-  categories: { id: string; name: string; kind: string }[]; accounts: { id: string; name: string }[];
+  categories: { id: string; name: string; kind: string }[]; accounts: { id: string; name: string }[]; aiCategorize?: boolean;
 }
 
 type Range = 'month' | '30' | '90' | 'year' | 'custom';
@@ -146,6 +146,15 @@ export function Activity({ initialCategory, initialAccount, initialFrom, initial
 
       {category && data?.scope && data.scope.some((n) => n !== category.name) ? (
         <Text style={[type.footnote, { color: c.textMuted, marginTop: -4 }]}>Includes {data.scope.filter((n) => n !== category.name).join(', ')}</Text>
+      ) : null}
+      {/* Purchases without a category in view, and Claude available: offer its suggestions. */}
+      {data?.aiCategorize && list.some((t) => !t.category && !t.excluded && t.amountMinor < 0) ? (
+        <Pressable onPress={() => router.push('/categorize')} accessibilityRole="button"
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, backgroundColor: a.soft }}>
+          <Icon name="sparkles" size={16} color={a.accent} />
+          <Text style={[type.footnote, { color: c.text, flex: 1 }]}>{list.filter((t) => !t.category && !t.excluded && t.amountMinor < 0).length} without a category. See Claude’s suggestions</Text>
+          <Icon name="chevron.right" size={11} color={a.accent} />
+        </Pressable>
       ) : null}
       {error ? <Text style={[type.footnote, { color: c.negative }]}>{error}</Text> : null}
       {!data ? <Text style={[type.footnote, { color: c.textMuted }]}>Loading…</Text>

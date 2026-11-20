@@ -136,3 +136,8 @@ export const CHOICES: { value: 'replace' | 'merge' | 'separate'; title: string; 
   { value: 'separate', title: 'Add as a separate account', detail: 'They’re different accounts. Everything from the new one is added, even what looks the same.' },
 ];
 
+
+/** Transactions removed when a bank was disconnected, by bank, and bringing them back. */
+export interface RemovedBatch { connectionId: string; institution: string | null; on: string; count: number }
+export const removedList = () => api<{ removed: RemovedBatch[] }>('/api/mobile/bank/removed');
+export const restoreRemoved = (connectionId: string) => api<{ ok: true; restored: number; skipped: number }>('/api/mobile/bank/removed', { body: { connectionId } });

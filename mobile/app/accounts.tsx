@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { CHOICES, TITLES, claimPendingBank, connectBank, decideReview, listConnections, syncBanks, takeBankFlash, waitForBank, type Connection, type Review } from '@/lib/bank';
+import { CHOICES, TITLES, claimPendingBank, connectBank, decideReview, listConnections, removedList, restoreRemoved, syncBanks, takeBankFlash, waitForBank, type Connection, type RemovedBatch, type Review } from '@/lib/bank';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { Button, Chip, ChipRow, Field, FormError, toMinor } from '@/components/form';
 import { AllYourMoney } from '@/components/Money';
@@ -41,6 +41,8 @@ export default function Accounts() {
   const [banks, setBanks] = useState<{ available: boolean; connections: Connection[]; reviews?: Review[]; toCheck?: number } | null>(PREVIEW ? { available: true, connections: [] } : null);
   const [bankBusy, setBankBusy] = useState<string | null>(null);
   const [past, setPast] = useState<Past[]>([]);
+  const [removed, setRemoved] = useState<RemovedBatch[]>([]);
+  const [restoring, setRestoring] = useState<string | null>(null);
   const deciding = useRef<string | null>(null);
   const [decidingId, setDecidingId] = useState<string | null>(null);
 
@@ -48,7 +50,20 @@ export default function Accounts() {
     if (PREVIEW) return;
     api<{ accounts: Account[]; past?: Past[] }>('/api/mobile/balance').then((r) => { setAccounts(r.accounts); setPast(r.past ?? []); }).catch((e) => setError(e instanceof Error ? e.message : 'Couldn’t load your accounts.'));
     listConnections().then(setBanks).catch(() => setBanks({ available: false, connections: [] }));
+    removedList().then((r) => setRemoved(r.removed)).catch(() => setRemoved([]));
   }, []);
+  /** Bring back what was removed with a bank. Anything already back in Pockit is skipped, never doubled. */
+  async function restore(r: RemovedBatch) {
+    if (restoring) return;
+    setRestoring(r.connectionId); setError(null); setNote(null);
+    try {
+      const done = await restoreRemoved(r.connectionId);
+      setRemoved((xs) => xs.filter((x) => x.connectionId !== r.connectionId));
+      setNote(`${done.restored} transaction${done.restored === 1 ? '' : 's'} restored${done.skipped ? `. ${done.skipped} were already back in Pockit, so they were skipped` : ''}.`);
+      await refresh(); load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t restore them. Nothing was changed.'); }
+    finally { setRestoring(null); }
+  }
   // Every time the screen is in front, so coming back from disconnecting or a review shows the result.
   useFocusEffect(useCallback(() => {
     load();
@@ -286,6 +301,20 @@ export default function Accounts() {
                 ))}
               </Card>
               <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20, marginTop: 8 }]}>Their history still counts in past months. Their balances don’t count any more.</Text>
+            </>
+          ) : null}
+          {removed.length ? (
+            <>
+              <SectionHeader title="Removed with a bank" />
+              <Card>
+                {removed.map((r, i) => (
+                  <Row key={r.connectionId} icon="arrow.uturn.backward" title={r.institution ?? 'A bank'}
+                    detail={`${r.count} transaction${r.count === 1 ? '' : 's'} removed ${r.on}`}
+                    value={restoring === r.connectionId ? 'Restoring…' : 'Restore'} valueColor={c.section.home.accent} last={i === removed.length - 1}
+                    onPress={restoring ? undefined : () => void restore(r)} />
+                ))}
+              </Card>
+              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20, marginTop: 8 }]}>Restoring puts them back in your history. Any that are already back (because you connected the bank again) are skipped.</Text>
             </>
           ) : null}
           {banks?.available ? (

@@ -207,6 +207,41 @@ export function findDuplicate(
 }
 
 /**
+ * Match many candidates against existing transactions, each existing one used at
+ * most once, best pairs first. `findDuplicate` alone lets two real $4.85 coffees in a
+ * statement both match the one coffee already recorded, hiding the second as a
+ * duplicate; here one pairs and the other stays new.
+ *
+ * Returns, per candidate, its match if it got one, or the best leftover pair as a
+ * "possible" (below `threshold`) so the review screen can still mention it.
+ */
+export function assignDuplicates(
+  candidates: readonly (DuplicateSubject & { id: string })[],
+  existing: readonly DuplicateSubject[],
+  threshold: number = THRESHOLD_LIKELY,
+): Map<string, DuplicateMatch & { assigned: boolean }> {
+  const all: { c: string; m: DuplicateMatch }[] = [];
+  for (const c of candidates) {
+    for (const e of existing) {
+      if (!e.id || e.id === c.id) continue;
+      const m = scorePair(c, e);
+      if (m.score >= THRESHOLD_POSSIBLE) all.push({ c: c.id, m });
+    }
+  }
+  all.sort((a, b) => b.m.score - a.m.score || a.c.localeCompare(b.c) || a.m.candidateId.localeCompare(b.m.candidateId));
+  const out = new Map<string, DuplicateMatch & { assigned: boolean }>();
+  const taken = new Set<string>();
+  for (const { c, m } of all) {
+    if (m.score < threshold || out.get(c)?.assigned || taken.has(m.candidateId)) continue;
+    out.set(c, { ...m, assigned: true });
+    taken.add(m.candidateId);
+  }
+  // What's left: the best pair still available, as a hint only.
+  for (const { c, m } of all) if (!out.has(c) && !taken.has(m.candidateId)) out.set(c, { ...m, assigned: false });
+  return out;
+}
+
+/**
  * Duplicates WITHIN one import — the same transaction appearing in overlapping video
  * frames, or listed twice on a statement page boundary.
  */

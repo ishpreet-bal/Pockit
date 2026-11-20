@@ -18,6 +18,7 @@
 //   POST /fake/replace-card      the Visa is replaced: a new account and number; its
 //                                recent history comes again under new ids, plus new buys
 //   POST /fake/add-card          a genuinely new Mastercard appears, with its own buys
+//   POST /fake/late-on-old-card  after a swap: a late refund on the old card, and a copy of a new-card buy
 
 import { createServer } from 'node:http';
 import { createHash, generateKeyPairSync, sign as signData } from 'node:crypto';
@@ -158,6 +159,15 @@ const server = createServer(async (req, res) => {
     const moved = INITIAL.filter((x) => x.account_id === 'acc_visa' && !x.pending).map((x) => ({ ...x, account_id: 'acc_visa_new', transaction_id: `${x.transaction_id}_new` }));
     pendingDelta = { added: [...moved, t('acc_visa_new', 54.2, 0, 'COSTCO WHOLESALE #530', 'Costco', pfc('GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_SUPERSTORES'))], modified: [], removed: [] };
     return json(res, 200, { ok: true, moved: moved.length });
+  }
+  if (url.pathname === '/fake/late-on-old-card') {
+    // After the swap: a refund still posts to the old card, and the bank also sends
+    // the new card's Costco purchase on the old card (the same purchase, twice).
+    pendingDelta = { added: [
+      t('acc_visa', -24.99, 0, 'AMAZON.CA RETURN', 'Amazon', pfc('GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_ONLINE_MARKETPLACES')),
+      t('acc_visa', 54.2, 0, 'COSTCO WHOLESALE #530', 'Costco', pfc('GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_SUPERSTORES')),
+    ], modified: [], removed: [] };
+    return json(res, 200, { ok: true });
   }
   if (url.pathname === '/fake/add-card') {
     extraCard = true;

@@ -6,7 +6,7 @@ import {
   transactionMatches, transactions,
 } from '@/lib/db/schema';
 import { displayAccountName } from './names';
-import { assessAccount, matchTransactions, type MatchAccount, type MatchConfidence, type MatchTxn } from './match';
+import { assessAccount, matchTransactions, sameInstitution, type MatchAccount, type MatchConfidence, type MatchTxn } from './match';
 
 /**
  * What happens to history when a bank or card changes. See docs/AUDIT-2026-11.md.
@@ -438,5 +438,113 @@ export async function pastAccounts(ctx: Ctx) {
           : e?.kind === 'disconnected' ? `Disconnected ${e.createdAt.toISOString().slice(0, 10)}` : 'No longer updating',
       };
     }).filter((a) => a.count > 0);
+  });
+}
+
+/**
+ * Something the bank still posts to a card that was replaced (a late refund) or to an
+ * account merged into another. It's real money, so it's never dropped:
+ *   - replaced: it goes on the old card's own history (which still counts in its month);
+ *   - merged: it goes on the account it was merged into.
+ * Either way it's first compared with the account that took over, because banks
+ * sometimes send the same transaction on both: a look-alike is held for the person
+ * to check, like any other possible duplicate.
+ */
+export async function routeRetired(tx: Tx, ctx: Ctx, rows: IncomingRow[], retired: Map<string, { deleted: boolean }>): Promise<{ target: Map<string, string>; holds: Map<string, Hold> }> {
+  const target = new Map<string, string>();
+  const holds = new Map<string, Hold>();
+  if (!rows.length) return { target, holds };
+  const ids = [...new Set(rows.map((r) => r.accountId))];
+  const events = await ifReady(tx, (sp) => sp.select({ accountId: accountEvents.accountId, other: accountEvents.otherAccountId, kind: accountEvents.kind, at: accountEvents.createdAt })
+    .from(accountEvents).where(and(eq(accountEvents.workspaceId, ctx.workspaceId), inArray(accountEvents.accountId, ids), inArray(accountEvents.kind, ['replaced_by', 'merged_into'])))
+    .orderBy(desc(accountEvents.createdAt))) ?? [];
+  const successor = new Map<string, string>();
+  for (const e of events) if (e.other && !successor.has(e.accountId)) successor.set(e.accountId, e.other);
+  const successors = [...new Set(successor.values())];
+  const minDay = rows.reduce((m, r) => (r.date < m ? r.date : m), rows[0]!.date);
+  const since = new Date(Date.parse(`${minDay}T12:00:00Z`) - 10 * 86_400_000).toISOString().slice(0, 10);
+  const theirs = successors.length ? await tx.select({
+    id: transactions.id, accountId: transactions.accountId, date: transactions.postedDate, amountMinor: transactions.amountMinor, currency: transactions.currency,
+    description: transactions.description, original: transactions.originalDescription, merchantName: transactions.merchantName,
+  }).from(transactions).where(and(eq(transactions.workspaceId, ctx.workspaceId), inArray(transactions.accountId, successors), isNull(transactions.deletedAt), gte(transactions.postedDate, since))) : [];
+  for (const id of ids) {
+    const next = successor.get(id);
+    const mine = rows.filter((r) => r.accountId === id);
+    // Merged away (hidden): onto the account that carries on. Replaced: its own history.
+    for (const r of mine) target.set(r.key, retired.get(id)?.deleted && next ? next : id);
+    if (!next) continue;
+    const { pairs } = matchTransactions(
+      mine.map((r) => ({ id: r.key, date: r.date, amountMinor: r.amountMinor, currency: r.currency, description: r.description, merchantName: r.merchantName })),
+      theirs.filter((t) => t.accountId === next).map((t) => ({ id: t.id, date: t.date, amountMinor: minor(t.amountMinor), currency: t.currency, description: t.original ?? t.description, merchantName: t.merchantName })),
+    );
+    for (const p of pairs) holds.set(p.incomingId, { accountMatchId: null, existingId: p.existingId, confidence: p.confidence, score: p.score, reasons: p.reasons });
+  }
+  return { target, holds };
+}
+
+/* ------------------------------------------------------------------ */
+/* Bringing back what was removed with a bank                          */
+/* ------------------------------------------------------------------ */
+
+/** Each bank whose transactions were removed when it was disconnected, and how many can come back. */
+export async function removedBatches(ctx: Ctx) {
+  return withUser(ctx.userId, async (tx) => {
+    const rows = await tx.execute(sql`
+      select provenance->'removedWithBank'->>'connectionId' as "connectionId",
+             max(provenance->'removedWithBank'->>'institution') as institution,
+             max(provenance->'removedWithBank'->>'on') as "on",
+             count(*)::int as count
+        from pockit.transactions
+       where workspace_id = ${ctx.workspaceId} and deleted_at is not null and provenance ? 'removedWithBank'
+       group by 1 order by 3 desc`) as unknown as { connectionId: string; institution: string | null; on: string; count: number }[];
+    return [...rows];
+  });
+}
+
+/**
+ * Bring back what was removed with a bank. Each one returns to its own account
+ * (shown again under Past accounts if it had been hidden), unless the same
+ * transaction is already back in Pockit, for example because the bank was connected
+ * again since. Those are skipped, so restoring never counts anything twice.
+ */
+export async function restoreRemoved(ctx: Ctx, connectionId: string) {
+  return withUser(ctx.userId, async (tx) => {
+    // One restore per bank at a time: a second tap waits, then finds nothing left to restore.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`restore:${ctx.workspaceId}:${connectionId}`}))`);
+    const gone = await tx.select({
+      id: transactions.id, accountId: transactions.accountId, date: transactions.postedDate, amountMinor: transactions.amountMinor, currency: transactions.currency,
+      description: transactions.description, original: transactions.originalDescription, merchantName: transactions.merchantName,
+    }).from(transactions).where(and(eq(transactions.workspaceId, ctx.workspaceId), isNotNull(transactions.deletedAt),
+      sql`${transactions.provenance}->'removedWithBank'->>'connectionId' = ${connectionId}`));
+    if (!gone.length) return { restored: 0, skipped: 0 };
+    const accts = await tx.select({ id: accounts.id, type: accounts.type, institution: accounts.institution, deletedAt: accounts.deletedAt }).from(accounts).where(eq(accounts.workspaceId, ctx.workspaceId));
+    const info = new Map(accts.map((a) => [a.id, a]));
+    // Already back? Compared with live transactions on accounts of the same kind at the same bank.
+    const from = gone.reduce((m, g) => (g.date < m ? g.date : m), gone[0]!.date);
+    const live = await tx.select({
+      id: transactions.id, accountId: transactions.accountId, date: transactions.postedDate, amountMinor: transactions.amountMinor, currency: transactions.currency,
+      description: transactions.description, original: transactions.originalDescription, merchantName: transactions.merchantName,
+    }).from(transactions).where(and(eq(transactions.workspaceId, ctx.workspaceId), isNull(transactions.deletedAt),
+      gte(transactions.postedDate, new Date(Date.parse(`${from}T12:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10))));
+    const asMatch = (r: (typeof gone)[number]) => ({ id: r.id, date: r.date, amountMinor: minor(r.amountMinor), currency: r.currency, description: r.original ?? r.description, merchantName: r.merchantName });
+    const skip = new Set<string>();
+    for (const accountId of new Set(gone.map((g) => g.accountId))) {
+      const me = info.get(accountId);
+      const peers = live.filter((l) => l.accountId !== accountId && info.get(l.accountId)?.type === me?.type && sameInstitution(info.get(l.accountId)?.institution ?? null, me?.institution ?? null));
+      const { pairs } = matchTransactions(gone.filter((g) => g.accountId === accountId).map(asMatch), peers.map(asMatch));
+      for (const p of pairs) if (p.confidence !== 'unsure') skip.add(p.incomingId);
+    }
+    const back = gone.filter((g) => !skip.has(g.id)).map((g) => g.id);
+    for (let i = 0; i < back.length; i += 500) {
+      await tx.update(transactions).set({ deletedAt: null, updatedAt: new Date(), provenance: sql`${transactions.provenance} - 'removedWithBank'` })
+        .where(and(eq(transactions.workspaceId, ctx.workspaceId), inArray(transactions.id, back.slice(i, i + 500))));
+    }
+    // An account hidden because everything on it was removed shows again (as a past account).
+    const reopened = [...new Set(gone.filter((g) => back.includes(g.id)).map((g) => g.accountId))].filter((id) => info.get(id)?.deletedAt);
+    if (reopened.length) await tx.update(accounts).set({ deletedAt: null, updatedAt: new Date() }).where(inArray(accounts.id, reopened));
+    // Skipped ones are already in Pockit: they stop being offered.
+    if (skip.size) await tx.update(transactions).set({ provenance: sql`(${transactions.provenance} - 'removedWithBank') || '{"restoreSkipped": true}'::jsonb` })
+      .where(and(eq(transactions.workspaceId, ctx.workspaceId), inArray(transactions.id, [...skip])));
+    return { restored: back.length, skipped: skip.size };
   });
 }

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ofEachMonth, scheduleLine } from '@/lib/words';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
@@ -13,6 +13,7 @@ import { api, ApiError } from '@/lib/api';
 import { AiConsentCard } from '@/components/AiConsent';
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
+import { useSession } from '@/lib/session';
 import { font, space, type, useColors, fs } from '@/theme/tokens';
 
 interface Yours { id: string; name: string; amountMinor: number; cadence: string; interval: number; dayOfMonth?: number | null; direction: 'inflow' | 'outflow'; type: string; next: string | null; paused?: boolean; category: string | null; categoryId?: string | null; account?: string | null; monthlyMinor: number }
@@ -76,6 +77,15 @@ export default function Bills() {
       setError(e instanceof Error ? e.message : 'Couldn’t ask right now.'); setAsking('idle');
     }
   }
+  // Once AI is allowed, Bills reads its found lines straight away (the server caches
+  // the answer for a day); before that, the button asks first.
+  const { me } = useSession();
+  const autoAsked = useRef(false);
+  useEffect(() => {
+    if (!d?.aiCheck || autoAsked.current || !me?.aiConsent || !(d.found.length || d.moves.length)) return;
+    autoAsked.current = true;
+    void askAi();
+  }, [d, me?.aiConsent]); // eslint-disable-line react-hooks/exhaustive-deps
   const KIND_WORDS: Record<string, string> = { subscription: 'A subscription', bill: 'A bill', card_fee: 'A card fee', instalment: 'An instalment of an earlier purchase', transfer: 'Money moved between your accounts', not_recurring: 'Probably not recurring', unsure: 'Not sure' };
   const aiNote = (key: string) => {
     const v = verdicts?.get(key);

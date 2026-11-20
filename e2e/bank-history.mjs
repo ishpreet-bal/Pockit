@@ -165,13 +165,33 @@ assert.equal(now.count, base.count + 1);
 assert.equal(now.out, base.out + 5420);
 ok('history kept once, the new purchase added once');
 
+step('After the swap, the bank posts to the old card: a late refund, and a copy of a new-card purchase');
+const beforeLate = await ledger();
+await fake('/fake/late-on-old-card');
+await api('/api/mobile/bank/sync', { method: 'POST' });
+now = await ledger();
+assert.equal(now.count, beforeLate.count + 1, 'the refund is added, the copy is not');
+assert.equal(now.in, beforeLate.in + 2499);
+assert.equal(now.out, beforeLate.out);
+ok('the late refund is kept (on the old card’s history), never dropped');
+b = await banks();
+assert.ok(b.toCheck >= 1, JSON.stringify(b));
+const check = await api('/api/mobile/bank/pairs');
+assert.ok(check.pairs.some((p) => p.incoming.bankText.startsWith('COSTCO')));
+ok('the Costco copy is held for you to check, not counted twice');
+r = await api('/api/mobile/bank/pairs', { body: { decisions: check.pairs.map((p) => ({ id: p.id, status: 'duplicate' })) } });
+assert.equal(r.status, 200, JSON.stringify(r));
+assert.equal((await banks()).toCheck, 0);
+assert.equal((await ledger()).count, beforeLate.count + 1);
+ok('answered “same purchase”: nothing left to check, still counted once');
+
 /* ------------------------------------------------------------------ */
 step('A genuinely new card at the same bank is just added');
 await fake('/fake/add-card');
 await api('/api/mobile/bank/sync', { method: 'POST' });
 assert.equal((await banks()).reviews.length, 0);
 now = await ledger();
-assert.equal(now.count, base.count + 3);
+assert.equal(now.count, beforeLate.count + 1 + 2, 'the late refund, then both new-card purchases');
 ok('no question, both of its purchases counted (one is a coffee identical to one on the Visa)');
 
 /* ------------------------------------------------------------------ */
@@ -190,6 +210,17 @@ ok(`kept ${r.kept}, removed ${r.removed}: totals now add up to only what was kep
 bal = await balance();
 assert.ok(bal.past.every((a) => a.count > 0));
 ok(`accounts left with nothing are hidden; ${bal.past.length} past account${bal.past.length === 1 ? '' : 's'} keep what was kept`);
+
+step('Changed your mind: restore what was removed (tapped twice)');
+const removedNow = (await api('/api/mobile/bank/removed')).removed;
+assert.equal(removedNow.length, 1);
+assert.equal(removedNow[0].count, r.removed);
+const [r1, r2] = await Promise.all([1, 2].map(() => api('/api/mobile/bank/removed', { body: { connectionId: removedNow[0].connectionId } })));
+assert.equal(r1.restored + r2.restored, removedNow[0].count, JSON.stringify([r1, r2]));
+now = await ledger();
+assert.deepEqual([now.count, now.out, now.in], [before.count, before.out, before.in]);
+assert.equal((await api('/api/mobile/bank/removed')).removed.length, 0);
+ok(`all ${removedNow[0].count} back, once; totals exactly as before removing`);
 
 step('Disconnect and remove everything');
 await signUp('Remove');

@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
-import { eq, and, gte, lte } from 'drizzle-orm';
+import { eq, and, gte, isNull, lte } from 'drizzle-orm';
 import { withUser } from '@/lib/db/client';
 import {
   uploadedFiles, imports, importCandidates, aiExtractions, transactions,
@@ -15,7 +15,7 @@ import {
   normalizeDate, normalizeAmount, inferTransactionType, resolveMerchant, detectDecimalHint, matchesRule,
   type DateFormatHint,
 } from './normalize';
-import { findDuplicate, findInternalDuplicates, normalizeMerchant, type DuplicateSubject } from '@/lib/finance/duplicates';
+import { assignDuplicates, findInternalDuplicates, normalizeMerchant, type DuplicateSubject } from '@/lib/finance/duplicates';
 import { addDays } from '@/lib/finance/period';
 import type { IsoDate, TxnType } from '@/lib/finance/types';
 import type { LedgerCategory } from '@/lib/finance/types';
@@ -269,6 +269,8 @@ async function runExtraction(
       eq(transactions.workspaceId, workspaceId),
       gte(transactions.postedDate, windowStart),
       lte(transactions.postedDate, windowEnd),
+      // Removed or held-back rows are in nobody's records: a new import isn't a copy of them.
+      isNull(transactions.deletedAt),
     )),
   );
 
@@ -279,15 +281,21 @@ async function runExtraction(
     accountId: r.accountId, source: r.source ?? undefined,
   }));
 
-  const internal = findInternalDuplicates(
-    prepared.filter((p) => p.postedDate && p.amountMinor !== null).map((p) => ({
-      id: p.key, postedDate: p.postedDate!, amountMinor: p.amountMinor!,
-      merchantName: p.merchantName, description: p.description,
-      accountId: options.accountId, source: sourceKind,
-    })),
-  );
-
+  const valid = prepared.filter((p) => p.postedDate && p.amountMinor !== null && !p.error).map((p) => ({
+    id: p.key, postedDate: p.postedDate!, amountMinor: p.amountMinor!,
+    merchantName: p.merchantName, description: p.description,
+    accountId: options.accountId, source: sourceKind,
+  }));
+  // Repeats inside one file are only copies when the file is pictures (overlapping
+  // screenshots or video frames). In a statement or spreadsheet, two identical rows
+  // are two real purchases (two coffees on one morning).
+  const pictures = sourceKind === 'image' || sourceKind === 'video_frames';
+  const repeats = findInternalDuplicates(valid);
+  const internal = pictures ? repeats : new Map<string, ReturnType<typeof repeats.get> & object>();
   const threshold = options.duplicateThreshold ?? 72;
+  // Against what's already recorded: one to one, so each recorded transaction can
+  // account for only one row of the file.
+  const against = assignDuplicates(valid.filter((v) => !internal.has(v.id)), existing, threshold);
   let duplicateCount = 0;
   let errorCount = 0;
 
@@ -308,15 +316,14 @@ async function runExtraction(
         duplicateReasons = { scope: 'within this file', reasons: internalMatch.reasons };
         duplicateCount++;
       } else {
-        const match = findDuplicate(
-          {
-            postedDate: p.postedDate, amountMinor: p.amountMinor,
-            merchantName: p.merchantName, description: p.description,
-            accountId: options.accountId, source: sourceKind,
-          },
-          existing,
-        );
-        if (match && match.score >= threshold) {
+        const match = against.get(p.key);
+        const repeated = !pictures ? repeats.get(p.key) : undefined;
+        if (repeated && !match?.assigned) {
+          // Kept, but flagged so the review says so: two identical rows in a statement
+          // are usually two real purchases, occasionally a bank listing one twice.
+          duplicateScore = repeated.score;
+          duplicateReasons = { scope: 'possible', confidence: 'possible', detail: 'Appears twice in this file. Check it’s two purchases.', reasons: repeated.reasons };
+        } else if (match?.assigned) {
           status = 'duplicate';
           duplicateOf = match.candidateId;
           duplicateScore = match.score;

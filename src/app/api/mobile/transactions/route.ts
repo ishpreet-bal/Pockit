@@ -4,6 +4,7 @@ import { requireAuthApi } from '@/lib/auth/api';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { listShares } from '@/lib/data/cost-shares';
 import { todayIn } from '@/lib/finance/period';
+import { aiConfigured } from '@/lib/ai/service';
 import { categorySpendingAmount, categoryWithDescendants, inCategoryScope, type CategoryScope } from '@/lib/finance/ledger';
 
 export const dynamic = 'force-dynamic';
@@ -116,6 +117,8 @@ export async function GET(request: Request) {
        */
       categoryMinor: scope ? rows.reduce((s, r) => s + (r.inCategoryMinor ?? 0), 0) : null,
     },
+    /** Claude can suggest categories for uncategorised purchases (POST /api/mobile/categorize). */
+    aiCategorize: aiConfigured(),
     /** The categories a category view covers: itself and everything under it. */
     scope: scope && scope !== 'uncategorised' ? categories.filter((c) => scope.has(c.id)).map((c) => c.name) : null,
     categories: categories

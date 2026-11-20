@@ -12,6 +12,7 @@ vi.mock('@/lib/data/repository', () => ({ WorkspaceRepo: class {
   async listAccounts() { return [{ id: 'card', name: 'Visa', normalBalance: 'credit', isActive: true, type: 'credit_card', currency: 'CAD' }]; }
 } }));
 vi.mock('@/lib/data/cost-shares', () => ({ listShares: async () => [] }));
+vi.mock('@/lib/ai/service', () => ({ aiConfigured: () => false }));
 
 describe('mobile transaction month selection', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-03-01T02:00:00Z')); });
