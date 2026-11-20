@@ -73,3 +73,15 @@ export async function api<T = Record<string, unknown>>(path: string, init: { met
   }
   return body as T;
 }
+
+/**
+ * In a browser: is Pockit on the web open to everyone, or (while it's in private
+ * testing) only the sample-money demo? Asked once per page load. The iPhone app is
+ * always open, and so is a browser if the server can't be asked.
+ */
+let webOpenCache: Promise<boolean> | null = null;
+export function webOpen(): Promise<boolean> {
+  if (Platform.OS !== 'web') return Promise.resolve(true);
+  webOpenCache ??= api<{ open: boolean }>('/api/mobile/web-access').then((r) => r.open !== false).catch(() => true);
+  return webOpenCache;
+}
