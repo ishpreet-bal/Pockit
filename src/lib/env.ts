@@ -25,6 +25,8 @@ const serverSchema = z.object({
   AI_PROVIDER: blankToUndefined(z.enum(['anthropic', 'openai', 'heuristic', 'auto']).default('auto')),
   /** The Claude model. OpenAI has its own, so switching provider needs no other change. */
   AI_MODEL: blankToUndefined(z.string().optional()),
+  /** AI suggestions each person can ask for per day (classification, recurring checks). */
+  AI_DAILY_LIMIT: blankToUndefined(z.coerce.number().int().min(0).max(10_000).optional()),
   OPENAI_MODEL: blankToUndefined(z.string().optional()),
 
   STORAGE_DRIVER: blankToUndefined(z.enum(['postgres', 'supabase', 'vercel_blob']).default('postgres')),

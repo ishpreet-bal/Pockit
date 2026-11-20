@@ -9,7 +9,8 @@ import { CategoryIcon } from '@/components/CategoryIcon';
 import { DatePicker, todayIso } from '@/components/DatePicker';
 import { PickerSheet } from '@/components/PickerSheet';
 import { Icon } from '@/components/Icon';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { AiConsentCard } from '@/components/AiConsent';
 import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
 import { font, space, type, useColors, fs } from '@/theme/tokens';
@@ -26,7 +27,8 @@ interface Hint { key: string; name: string; amountMinor: number; date: string; n
 interface Overview { monthlyMinor: number; annualMinor: number; subscriptionsMonthlyMinor: number; subscriptionsAnnualMinor: number; next30Minor: number; next30Count: number; newCount: number; changedCount: number; estimatedCount: number; obligationsMonthlyMinor: number }
 interface CardDue { id: string; name: string; dueDate: string; daysLeft: number; statementMinor: number | null; minimumMinor: number | null; paid: boolean; source: string }
 interface Debt { id: string; name: string; balanceMinor: number; minPaymentMinor: number | null; paymentDay: number | null }
-interface Data { today: string; overview: Overview; yours: Yours[]; found: Found[]; moves: Found[]; hints: Hint[]; notRecurring: { name: string; endedOn: string | null }[]; cards: CardDue[]; debts: Debt[] }
+interface Verdict { key: string; kind: string; what: string; reason: string }
+interface Data { aiCheck?: boolean; today: string; overview: Overview; yours: Yours[]; found: Found[]; moves: Found[]; hints: Hint[]; notRecurring: { name: string; endedOn: string | null }[]; cards: CardDue[]; debts: Debt[] }
 const EMPTY: Overview = { monthlyMinor: 0, annualMinor: 0, subscriptionsMonthlyMinor: 0, subscriptionsAnnualMinor: 0, next30Minor: 0, next30Count: 0, newCount: 0, changedCount: 0, estimatedCount: 0, obligationsMonthlyMinor: 0 };
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -58,6 +60,32 @@ export default function Bills() {
   const [editing, setEditing] = useState<Yours | null>(null);
   const [showNo, setShowNo] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  // Claude's read of each found line, on request. A note only: nothing changes by it.
+  const [verdicts, setVerdicts] = useState<Map<string, Verdict> | null>(null);
+  const [asking, setAsking] = useState<'idle' | 'busy' | 'consent'>('idle');
+  async function askAi() {
+    if (asking === 'busy') return;
+    setAsking('busy'); setError(null);
+    try {
+      const r = await api<{ verdicts: Verdict[]; error?: string }>('/api/mobile/recurring/ai', { method: 'POST' });
+      setVerdicts(new Map(r.verdicts.map((v) => [v.key, v])));
+      if (r.error) setError(r.error);
+      setAsking('idle');
+    } catch (e) {
+      if (e instanceof ApiError && e.body.needsAiConsent) { setAsking('consent'); return; }
+      setError(e instanceof Error ? e.message : 'Couldn’t ask right now.'); setAsking('idle');
+    }
+  }
+  const KIND_WORDS: Record<string, string> = { subscription: 'A subscription', bill: 'A bill', card_fee: 'A card fee', instalment: 'An instalment of an earlier purchase', transfer: 'Money moved between your accounts', not_recurring: 'Probably not recurring', unsure: 'Not sure' };
+  const aiNote = (key: string) => {
+    const v = verdicts?.get(key);
+    return v ? (
+      <View style={{ marginTop: 8, marginLeft: 48, padding: 10, borderRadius: 12, backgroundColor: a.soft, gap: 2 }}>
+        <Text style={[type.footnote, { color: c.text, fontFamily: font.semibold }]}>{KIND_WORDS[v.kind] ?? v.kind}{v.what ? `: ${v.what}` : ''}</Text>
+        <Text style={[type.footnote, { color: c.textMuted, lineHeight: 18 }]}>{v.reason} (Claude’s read; you decide.)</Text>
+      </View>
+    ) : null;
+  };
   // What's being saved right now. A second tap on the same thing is ignored (it used
   // to send the request twice and list the name twice), and the row answers at once.
   const inFlight = useRef(new Set<string>());
@@ -253,6 +281,11 @@ export default function Bills() {
           </Card>
         </View>
 
+        {d.found.length || d.moves.length ? (
+          d.aiCheck && asking !== 'consent' ? (
+            <Button label={asking === 'busy' ? 'Asking Claude…' : verdicts ? 'Ask Claude again' : 'Ask Claude what these are'} variant="secondary" loading={asking === 'busy'} onPress={() => void askAi()} />
+          ) : asking === 'consent' ? <AiConsentCard onAllowed={() => { setAsking('idle'); void askAi(); }} onDeclined={() => setAsking('idle')} /> : null
+        ) : null}
         {d.found.length ? (
           <View>
             <SectionHeader title="Found in your accounts" />
@@ -276,6 +309,7 @@ export default function Bills() {
                     <Text style={[type.body, { color: f.kind === 'income' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{money(f.monthlyMinor)}/mo</Text>
                   </Pressable>
                   {sources(f)}
+                  {aiNote(f.key)}
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginLeft: 48 }}>
                     <Pill label="Confirm" strong busy={busy(f.name)} onPress={() => void confirm({ name: f.name, amountMinor: f.amountMinor, cadence: f.cadence, next: f.next, income: f.kind === 'income', accountId: f.accountId, categoryId: f.categoryId })} />
                     {f.kind !== 'income' ? <Pill label="It ended" busy={busy(f.name)} onPress={() => void dismiss(f.name, 'ended')} /> : null}
@@ -299,6 +333,7 @@ export default function Bills() {
                     `${scheduleLine(f.cadence, f.next)} · next ${shortDate(f.next)}${f.account ? ` · from ${f.account}` : ''}`,
                     <Text style={[type.body, { color: c.text, fontVariant: ['tabular-nums'] }]}>{exact(f.amountMinor)}</Text>, i === d.moves.length - 1 && open !== f.key, () => toggleSources(f.key))}
                   {sources(f)}
+                  {aiNote(f.key)}
                 </View>
               ))}
             </Card>

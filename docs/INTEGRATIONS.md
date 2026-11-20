@@ -37,6 +37,8 @@ can use that model. A chat subscription is not itself the `*_API_KEY` consumed b
 this server. Both provider keys stay server-side; never add them to an
 `EXPO_PUBLIC_*` variable.
 
+Step by step for Claude, including spend limits and what Claude is and isn't used for: [docs/ANTHROPIC.md](ANTHROPIC.md). For Google Maps: [docs/GOOGLE-MAPS.md](GOOGLE-MAPS.md).
+
 Official setup: [OpenAI API authentication](https://developers.openai.com/api/reference/overview#authentication)
 and [Claude API prerequisites](https://platform.claude.com/docs/en/api/overview).
 Once configured, sign in and use the app's Pock provider check, or make an

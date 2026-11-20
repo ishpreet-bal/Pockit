@@ -8,6 +8,7 @@ import { WorkspaceRepo } from '@/lib/data/repository';
 import { audit } from '@/lib/auth/session';
 import { buildRecurringView } from '@/lib/finance/view/recurring-view';
 import { todayIn } from '@/lib/finance/period';
+import { aiConfigured } from '@/lib/ai/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,8 @@ export async function GET() {
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
-  return NextResponse.json(await buildRecurringView(repo, ctx.user.id, ctx.workspace.id, ctx.user.timezone));
+  // aiCheck: Claude can be asked about these lines (POST ./ai), once a key is set up.
+  return NextResponse.json({ ...(await buildRecurringView(repo, ctx.user.id, ctx.workspace.id, ctx.user.timezone)), aiCheck: aiConfigured() });
 }
 
 const body = z.object({

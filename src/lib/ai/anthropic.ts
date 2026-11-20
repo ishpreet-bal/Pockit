@@ -49,7 +49,7 @@ export class AnthropicProvider implements AiProvider {
     } else {
       content.push({ type: 'text', text: input.content.slice(0, 200_000) });
     }
-    content.push({ type: 'text', text: buildExtractionInstruction(input) });
+    content.push({ type: 'text', text: `${buildExtractionInstruction(input)}\n\nRecord them by calling record_transactions once, with every transaction.` });
 
     let response: Anthropic.Message;
     try {
@@ -63,7 +63,10 @@ export class AnthropicProvider implements AiProvider {
           description: 'Record every financial transaction visible in the source.',
           input_schema: EXTRACTION_TOOL_SCHEMA as Anthropic.Tool.InputSchema,
         }],
-        tool_choice: { type: 'tool', name: 'record_transactions' },
+        // "auto", not a forced tool: current models (Opus and Sonnet 5.5) refuse a forced
+        // tool_choice. The instruction says to call it, and a reply without the call
+        // fails below exactly as before.
+        tool_choice: { type: 'auto' },
       });
     } catch (error) {
       throw new AiUnavailableError(
