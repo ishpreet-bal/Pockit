@@ -151,8 +151,8 @@ export default function Budget() {
               <View key={l.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10, borderBottomWidth: i < all.length - 1 ? 0.5 : 0, borderBottomColor: c.border }}>
                 <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: tint(l.name) }} />
                 <Pressable style={{ flex: 1 }} onPress={() => setManage(l)} accessibilityRole="button" accessibilityLabel={`${l.name}: rename or delete`}>
-                  <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{l.name}</Text>
-                  <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>
+                  <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{l.name}</Text>
+                  <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>
                     {l.averageMinor > 0 ? `Usually ${money(l.averageMinor)} a month` : l.spentMinor > 0 ? `${money(l.spentMinor)} so far` : l.flexible ? 'No spending yet' : 'Paid by your bills'}
                   </Text>
                 </Pressable>

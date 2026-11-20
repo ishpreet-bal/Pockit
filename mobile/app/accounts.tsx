@@ -56,18 +56,31 @@ export default function Accounts() {
     if (flash) { setNote(flash); setError(null); }
   }, [load]));
 
-  /** "Is this the card you had before?", answered straight from the card. One answer, however many taps. */
-  async function answer(r: Review, decision: 'replace' | 'merge' | 'separate') {
+  /**
+   * "Is this the card you had before?", answered straight from the card: one
+   * question, or a whole bank's accounts at once. One answer, however many taps.
+   */
+  async function answer(rs: Review[], decision: 'replace' | 'merge' | 'separate', key: string) {
     if (deciding.current) return;
-    deciding.current = r.id; setDecidingId(`${r.id}:${decision}`); setError(null); setNote(null);
+    deciding.current = key; setDecidingId(`${key}:${decision}`); setError(null); setNote(null);
+    let check = 0;
     try {
-      const done = await decideReview(r.id, decision);
-      setBanks((b) => b ? { ...b, reviews: (b.reviews ?? []).filter((x) => x.id !== r.id) } : b);
-      setNote([CHOICES.find((c2) => c2.value === decision)!.title + ': done.', done.stillToCheck ? `${done.stillToCheck} close call${done.stillToCheck === 1 ? '' : 's'} left to check below.` : ''].filter(Boolean).join(' '));
+      for (const r of rs) {
+        const done = await decideReview(r.id, decision);
+        check += done.stillToCheck ?? 0;
+        setBanks((b) => b ? { ...b, reviews: (b.reviews ?? []).filter((x) => x.id !== r.id) } : b);
+      }
+      setNote([decision === 'merge' ? 'Merged: one history, nothing counted twice.' : decision === 'replace' ? 'Done: the new card takes over.' : 'Added as separate accounts.',
+        check ? `${check} close call${check === 1 ? '' : 's'} left to check below.` : ''].filter(Boolean).join(' '));
       await refresh(); load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t save. Nothing was changed.'); }
+    } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t save. Nothing was changed.'); load(); }
     finally { deciding.current = null; setDecidingId(null); }
   }
+  const reviews = banks?.reviews ?? [];
+  // A whole bank connected again is one question, not one per account.
+  const again = reviews.filter((r) => r.kind !== 'replacement');
+  const asked = again.length > 1 ? reviews.filter((r) => r.kind === 'replacement') : reviews;
+  const label = (x: Review['newAccount']) => (x ? `${x.name}${x.mask && !x.name.includes(x.mask) ? ` ••${x.mask}` : ''}` : 'An account');
   // Back from the bank's page after the phone reloaded Pockit: finish what was started.
   useEffect(() => {
     const p = PREVIEW ? null : claimPendingBank();
@@ -169,17 +182,41 @@ export default function Accounts() {
     <Screen section="more" title="Accounts" back>
       {!accounts ? <Loading error={error} /> : (
         <>
-          {(banks?.reviews ?? []).map((r) => (
+          {again.length > 1 ? (
+            <Card style={{ paddingVertical: space.lg, gap: 10, marginBottom: space.lg }}>
+              <Text style={[type.headline, { color: c.text }]}>These look like accounts you had before</Text>
+              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>
+                Same bank and history as accounts already in Pockit. What looks already recorded is left out of your totals until you choose.
+              </Text>
+              {again.map((r) => (
+                <Pressable key={r.id} onPress={() => router.push(`/bank-review/${r.id}`)} accessibilityRole="button" accessibilityHint="Review this account"
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[type.body, { color: c.text }]}>{label(r.newAccount)}</Text>
+                    <Text style={[type.footnote, { color: c.textMuted }]}>{r.held ? `${r.held} already recorded` : 'No transactions in common yet'}</Text>
+                  </View>
+                  <Text style={[type.label, { color: c.section.home.accent }]}>Review</Text>
+                </Pressable>
+              ))}
+              <Button label={`Merge all ${again.length}`} loading={decidingId === 'all:merge'} disabled={decidingId !== null} onPress={() => void answer(again, 'merge', 'all')} />
+              <Button label="Keep them all separate" variant="secondary" loading={decidingId === 'all:separate'} disabled={decidingId !== null} onPress={() => void answer(again, 'separate', 'all')} />
+              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>{CHOICES[1]!.detail}</Text>
+            </Card>
+          ) : null}
+          {asked.map((r) => (
             <Card key={r.id} style={{ paddingVertical: space.lg, gap: 10, marginBottom: space.lg }}>
               <Text style={[type.headline, { color: c.text }]}>{TITLES[r.kind]}</Text>
               <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>
-                {r.newAccount?.name ?? 'The account you just connected'} looks like {r.existingAccount?.name ?? 'one already in Pockit'}. {r.reasons.slice(0, 2).join('. ')}.
+                {r.newAccount && r.existingAccount && label(r.newAccount) === label(r.existingAccount)
+                  ? `You connected ${label(r.newAccount)} again.`
+                  : `${label(r.newAccount)} looks like ${label(r.existingAccount)}.`}
                 {r.held ? ` ${r.held} of its transactions look already recorded: they’re left out of your totals until you choose.` : ''}
               </Text>
+              <Text style={[type.footnote, { color: c.textMuted }]}>{r.reasons.slice(0, 3).join(' · ')}</Text>
               {/* The likeliest answer first: a replacement card replaces; the same account reconnected merges. */}
               {(r.kind === 'replacement' ? CHOICES : [CHOICES[1]!, CHOICES[0]!, CHOICES[2]!]).map((o, i) => (
                 <Button key={o.value} label={o.title} variant={i === 0 ? 'primary' : 'secondary'} loading={decidingId === `${r.id}:${o.value}`} disabled={decidingId !== null}
-                  onPress={() => void answer(r, o.value)} />
+                  onPress={() => void answer([r], o.value, r.id)} />
               ))}
               <Button label="Review manually" variant="plain" disabled={decidingId !== null} onPress={() => router.push(`/bank-review/${r.id}`)} />
             </Card>

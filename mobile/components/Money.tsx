@@ -65,7 +65,7 @@ export function Breakdown({ d, open, onClose }: { d: Summary; open: boolean; onC
           {money.map((p) => (
             <View key={p.id} style={row}>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontFamily: font.semibold, fontSize: fs(16), color: p.role === 'spending' ? c.text : c.textMuted }} numberOfLines={1}>{p.name}</Text>
+                <Text style={{ fontFamily: font.semibold, fontSize: fs(16), color: p.role === 'spending' ? c.text : c.textMuted }} numberOfLines={2}>{p.name}</Text>
                 <Text style={[type.footnote, { color: c.textMuted }]}>{p.role === 'spending' ? 'Counts as spending money' : 'Set aside, not counted'}</Text>
               </View>
               <Text style={{ fontFamily: font.semibold, fontSize: fs(16), color: p.role === 'spending' ? c.text : c.textMuted, fontVariant: ['tabular-nums'] }}>{formatMoney(p.minor, { cents: false })}</Text>
@@ -115,7 +115,7 @@ function Line({ label, minor, detail }: { label: string; minor: number; detail?:
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, minHeight: 60, paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: c.border }}>
       <View style={{ flex: 1 }}>
-        <Text style={[type.body, { color: c.textMuted }]} numberOfLines={1}>{label}</Text>
+        <Text style={[type.body, { color: c.textMuted }]} numberOfLines={2}>{label}</Text>
         {detail ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]}>{detail}</Text> : null}
       </View>
       <Text style={[type.body, { color: c.text, fontVariant: ['tabular-nums'] }]}>{minor < 0 ? '−' : ''}{formatMoney(Math.abs(minor), { cents: false })}</Text>

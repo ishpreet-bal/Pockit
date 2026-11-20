@@ -247,8 +247,13 @@ async function accountSummaries(tx: Tx, ctx: Ctx, ids: string[]) {
   if (!ids.length) return new Map<string, { id: string; name: string; institution: string | null; mask: string | null; type: string; isActive: boolean; connected: boolean; count: number; first: string | null; last: string | null }>();
   const accts = await tx.select({ id: accounts.id, name: accounts.name, institution: accounts.institution, mask: accounts.mask, type: accounts.type, isActive: accounts.isActive, ext: accounts.externalProvider })
     .from(accounts).where(and(eq(accounts.workspaceId, ctx.workspaceId), inArray(accounts.id, ids)));
-  const counts = await tx.select({ accountId: transactions.accountId, n: sql<number>`count(*)::int`, first: sql<string>`min(${transactions.postedDate})::text`, last: sql<string>`max(${transactions.postedDate})::text` })
-    .from(transactions).where(and(inArray(transactions.accountId, ids), isNull(transactions.deletedAt))).groupBy(transactions.accountId);
+  // Its history as the person would count it: what's in Pockit, plus what's held back
+  // waiting for their answer (a just-connected account is otherwise "empty").
+  const counted = sql`(${transactions.deletedAt} is null or (${transactions.provenance}->>'heldAsPossibleDuplicate' = 'true' and ${transactions.provenance}->>'duplicateOfRecorded' is null))`;
+  const counts = await tx.select({
+    accountId: transactions.accountId, n: sql<number>`count(*) filter (where ${counted})::int`,
+    first: sql<string>`(min(${transactions.postedDate}) filter (where ${counted}))::text`, last: sql<string>`(max(${transactions.postedDate}) filter (where ${counted}))::text`,
+  }).from(transactions).where(inArray(transactions.accountId, ids)).groupBy(transactions.accountId);
   const c = new Map(counts.map((r) => [r.accountId, r]));
   return new Map(accts.map((a) => [a.id, {
     id: a.id, name: displayAccountName(a.name, a.institution, a.mask), institution: a.institution, mask: a.mask, type: a.type, isActive: a.isActive,

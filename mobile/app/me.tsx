@@ -46,8 +46,8 @@ export default function Me() {
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, padding: space.lg, borderRadius: 20, backgroundColor: c.surface, opacity: pressed ? 0.85 : 1 })}>
         <Avatar name={me?.name} size={56} />
         <View style={{ flex: 1 }}>
-          <Text style={[type.title3, { color: c.text }]} numberOfLines={1}>{me?.guest ? 'Looking around' : me?.name ?? 'You'}</Text>
-          <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{me?.guest ? 'Sample money on a temporary account' : me?.email}</Text>
+          <Text style={[type.title3, { color: c.text }]} numberOfLines={2}>{me?.guest ? 'Looking around' : me?.name ?? 'You'}</Text>
+          <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{me?.guest ? 'Sample money on a temporary account' : me?.email}</Text>
         </View>
         <Icon name="chevron.right" size={12} color={c.textSubtle} />
       </Pressable>

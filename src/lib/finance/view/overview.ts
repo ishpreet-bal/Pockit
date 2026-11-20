@@ -197,6 +197,7 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
         historyTxns: allTxns.filter((t) => t.postedDate < period.start && !isScheduled(t, today)),
         historyRange: { start: historyStart, end: period.start },
         categories,
+        asOf: today,
       }).slice(0, 3)
     : [];
 
@@ -268,6 +269,8 @@ export async function buildOverview(repo: WorkspaceRepo, timezone: string, local
     /** Money in and out this month (transfers and card payments excluded). */
     monthTotals: periodTotals(postedThisPeriod),
     prevMonthTotals: prevTotals,
+    /** Last month up to the same day as today: what "so far" compares with fairly. */
+    prevMonthSoFarTotals: periodTotals(prevTxns.filter((t) => t.postedDate <= addDays(prev.start, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${period.start}T12:00:00Z`)) / 86_400_000)))),
     /** The goals as stored (status, monthly contribution), for the plan. */
     goalRecords: goalRows,
     categories,

@@ -65,8 +65,8 @@ export function Screen({
             </Pressable>
           ) : null}
           <View style={{ flex: 1 }}>
-            <Text style={[small ? type.headline : type.title2, { color: c.text }, small && { fontSize: fs(17) }]} accessibilityRole="header" numberOfLines={1}>{title}</Text>
-            {eyebrow ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]} numberOfLines={1}>{eyebrow}</Text> : null}
+            <Text style={[small ? type.headline : type.title2, { color: c.text }, small && { fontSize: fs(17) }]} accessibilityRole="header" numberOfLines={2}>{title}</Text>
+            {eyebrow ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2 }]} numberOfLines={2}>{eyebrow}</Text> : null}
           </View>
           {right}
         </View>
@@ -155,7 +155,7 @@ export function Row({
         </View>
       ) : null}
       <View style={{ flex: 1 }}>
-        <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{title}</Text>
+        <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{title}</Text>
         {detail ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 1 }]}>{detail}</Text> : null}
       </View>
       {value ? <Text style={[type.bodyStrong, { color: valueColor ?? c.text, fontVariant: ['tabular-nums'] }]}>{value}</Text> : null}
@@ -333,7 +333,7 @@ export function Shortcuts({ items }: { items: { icon: string; label: string; onP
           <View style={{ width: 56, height: 56, borderRadius: 20, backgroundColor: it.color ? soft(it.color, dark) : c.surface, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={it.icon} size={23} color={it.color ?? a.accent} />
           </View>
-          <Text style={[type.footnote, { fontSize: fs(13), color: c.text }]} numberOfLines={1}>{it.label}</Text>
+          <Text style={[type.footnote, { fontSize: fs(13), color: c.text }]} numberOfLines={2}>{it.label}</Text>
         </Press>
       ))}
     </View>

@@ -39,9 +39,9 @@ export function CardPayments({ items, cards, currency }: { items: CardPaymentRow
                 <p className="text-sm font-medium">{p.state === 'on-its-way' ? `On its way to ${p.card}` : p.card ? `Not on ${p.card} yet` : 'Which card did this pay?'}</p>
                 <p className="text-sm text-[var(--text-muted)]">
                   {p.state === 'on-its-way'
-                    ? `Left ${p.from} ${short(p.date)}. The card shows it once its bank posts it, usually in 1 to 3 business days. It isn’t taken off what you can spend twice.`
-                    : p.card ? `Left ${p.from} ${short(p.date)}, and the card still hasn’t shown it. Check the card’s bank, or say it wasn’t a card payment.`
-                      : `Left ${p.from} ${short(p.date)}. Pick the card so both balances are right.`}
+                    ? `From ${p.from} on ${short(p.date)}. Shows on the card in 1–3 business days.`
+                    : p.card ? `From ${p.from} on ${short(p.date)}. Not on the card yet.`
+                      : `From ${p.from} on ${short(p.date)}. Which card did it pay?`}
                 </p>
               </div>
               <span className="shrink-0 font-semibold tabular-nums">{money(p.amountMinor)}</span>

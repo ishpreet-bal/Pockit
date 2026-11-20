@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { and, eq, gte } from 'drizzle-orm';
+import { and, eq, gte, isNull } from 'drizzle-orm';
 import { withUser } from '@/lib/db/client';
 import { accounts, transactions } from '@/lib/db/schema';
 import { reconcileCardPayments } from '@/lib/finance/reconcile';
@@ -16,10 +16,11 @@ export async function pairCardPayments(ctx: { userId: string; workspaceId: strin
   return withUser(ctx.userId, async (tx) => {
     const accts = await tx.select({ id: accounts.id, name: accounts.name, type: accounts.type, normalBalance: accounts.normalBalance })
       .from(accounts).where(eq(accounts.workspaceId, ctx.workspaceId));
+    // Removed or held-back rows (deleted_at) are in nobody's totals, so they're never paired.
     const rows = await tx.select({
       id: transactions.id, accountId: transactions.accountId, postedDate: transactions.postedDate, description: transactions.description,
       type: transactions.type, amountMinor: transactions.amountMinor, transferGroupId: transactions.transferGroupId, provenance: transactions.provenance,
-    }).from(transactions).where(and(eq(transactions.workspaceId, ctx.workspaceId), gte(transactions.postedDate, since)));
+    }).from(transactions).where(and(eq(transactions.workspaceId, ctx.workspaceId), gte(transactions.postedDate, since), isNull(transactions.deletedAt)));
     const { pairs } = reconcileCardPayments({
       accounts: accts.map((a) => ({ ...a, normalBalance: a.normalBalance as 'debit' | 'credit' })),
       txns: rows.map((r) => ({

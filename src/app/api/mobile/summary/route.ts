@@ -124,9 +124,11 @@ export async function GET() {
       incomeMinor: n(d.monthTotals.income), spentMinor: n(d.monthTotals.expenses), // Put into goals plus money moved to savings and investments (a TFSA transfer).
       savedMinor: [...contributed.values()].reduce((t, x) => t + x, 0) + Number(d.monthTotals.investments),
       prevIncomeMinor: n(d.prevMonthTotals.income), prevSpentMinor: n(d.prevMonthTotals.expenses),
+      /** Last month up to the same day: the fair comparison for this month so far. */
+      prevSpentSoFarMinor: n(d.prevMonthSoFarTotals.expenses),
     },
     calendar,
-    insights: d.insights.map((i) => ({ key: i.dedupeKey, headline: i.headline, detail: i.detail, severity: i.severity })),
+    insights: d.insights.map((i) => ({ key: i.dedupeKey, headline: i.headline, detail: i.detail, severity: i.severity, parts: i.parts ?? null })),
     history: d.series6.map((m) => ({ month: m.month, incomeMinor: n(m.income), spentMinor: n(m.expenses) })),
 
     home: {

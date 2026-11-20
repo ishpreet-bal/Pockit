@@ -53,9 +53,9 @@ export interface Summary {
   }[];
   /** Card payments that left an everyday account and haven't reached the card yet, or need matching. */
   cardPayments?: { transactionId: string; amountMinor: number; date: string; state: 'on-its-way' | 'needs-match'; from: string; cardId: string | null; card: string | null }[];
-  month?: { incomeMinor: number; spentMinor: number; savedMinor: number; prevIncomeMinor: number; prevSpentMinor: number };
+  month?: { incomeMinor: number; spentMinor: number; savedMinor: number; prevIncomeMinor: number; prevSpentMinor: number; prevSpentSoFarMinor?: number };
   calendar?: { date: string; name: string; amountMinor: number; kind: 'bill' | 'income' | 'saving' | 'goal' }[];
-  insights?: { key: string; headline: string; detail: string | null; severity: 'info' | 'notice' | 'attention' }[];
+  insights?: { key: string; headline: string; detail: string | null; severity: 'info' | 'notice' | 'attention'; parts?: { label: string; value: string }[] | null }[];
   history?: { month: string; incomeMinor: number; spentMinor: number }[];
   /** Split expenses still waiting on money back. */
   owed?: { minor: number; count: number };

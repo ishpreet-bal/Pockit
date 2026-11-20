@@ -49,7 +49,7 @@ export default function Calendar() {
                     <Text style={{ fontFamily: font.bold, fontSize: fs(16), color: c.text }}>{at(it.date).getUTCDate()}</Text>
                   </View>
                   <View style={{ width: 3, height: 28, borderRadius: 2, backgroundColor: color(it.kind) }} />
-                  <Text style={[type.body, { color: c.text, flex: 1 }]} numberOfLines={1}>{it.name}</Text>
+                  <Text style={[type.body, { color: c.text, flex: 1 }]} numberOfLines={2}>{it.name}</Text>
                   <Text style={[type.body, { color: it.kind === 'income' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{it.kind === 'income' ? '+' : '−'}{formatMoney(it.amountMinor, { cents: false })}</Text>
                 </View>
               ))}

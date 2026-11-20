@@ -49,7 +49,7 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const spent = d.spending.spentMinor;
-  const prev = d.month?.prevSpentMinor ?? null;
+  const prev = d.month?.prevSpentSoFarMinor ?? d.month?.prevSpentMinor ?? null;
   const delta = prev ? spent - prev : null;
   const used = (cats ?? []).filter((x) => x.spentMinor > 0).sort((x, y) => y.spentMinor - x.spentMinor);
   const top = used.slice(0, 5);
@@ -83,7 +83,7 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
             )) : top.length ? top.map((x) => (
               <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: color.get(x.name) }} />
-                <Text style={[type.footnote, { color: c.text, flex: 1 }]} numberOfLines={1}>{x.name}</Text>
+                <Text style={[type.footnote, { color: c.text, flex: 1 }]} numberOfLines={2}>{x.name}</Text>
                 <Text style={[type.footnote, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{Math.round((x.spentMinor / Math.max(1, spent)) * 100)}%</Text>
               </View>
             )) : <Text style={[type.footnote, { color: c.textMuted }]}>Nothing spent yet this month.</Text>}
@@ -91,7 +91,7 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
         </View>
         {delta !== null ? (
           <View style={{ alignSelf: 'flex-start', marginTop: 16, paddingHorizontal: 12, height: 30, borderRadius: 15, justifyContent: 'center', backgroundColor: delta <= 0 ? a.soft : c.surface2 }}>
-            <Text style={[type.footnote, { color: c.text, fontFamily: font.semibold }]}>{money(Math.abs(delta))} {delta <= 0 ? 'less' : 'more'} than last month</Text>
+            <Text style={[type.footnote, { color: c.text, fontFamily: font.semibold }]}>{money(Math.abs(delta))} {delta <= 0 ? 'less' : 'more'} than by this time last month</Text>
           </View>
         ) : null}
       </Card>
@@ -121,7 +121,7 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
                   style={({ pressed }) => ({ paddingVertical: 12, borderBottomWidth: i < all.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <CategoryIcon name={x.name} size={34} />
-                    <Text style={[type.body, { color: c.text, flex: 1 }]} numberOfLines={1}>{x.name}</Text>
+                    <Text style={[type.body, { color: c.text, flex: 1 }]} numberOfLines={2}>{x.name}</Text>
                     <Text style={[type.footnote, { color: over ? c.negative : c.textMuted, fontVariant: ['tabular-nums'] }]}>
                       {plan > 0 ? `${money(x.spentMinor)} of ${money(plan)}` : `${money(x.spentMinor)} · no budget`}
                     </Text>
@@ -164,7 +164,7 @@ export function SpendingView({ d, onCategory }: { d: Summary; onCategory: (id: s
         {recurring.length ? recurring.slice(0, 6).map((b, i, all) => (
           <View key={`${b.name}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, borderBottomWidth: i < all.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border }}>
             <CategoryIcon name={b.kind === 'debt' ? 'debt' : b.name} size={32} />
-            <Text style={[type.body, { color: c.text, flex: 1 }]} numberOfLines={1}>{b.name}</Text>
+            <Text style={[type.body, { color: c.text, flex: 1 }]} numberOfLines={2}>{b.name}</Text>
             <Text style={[type.footnote, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{money(b.monthlyMinor)}/mo</Text>
           </View>
         )) : <Text style={[type.footnote, { color: c.textMuted, paddingVertical: 14 }]}>No bills or subscriptions found yet.</Text>}

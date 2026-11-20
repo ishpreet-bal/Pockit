@@ -7,7 +7,7 @@
  */
 import { sumMinor, absMinor, mulRatio, formatMoney } from '@/lib/money';
 import type { DateRange, IsoDate, LedgerTxn, LedgerCategory } from './types';
-import { isWeekend, previousPeriod, monthsInRange } from './period';
+import { addDays, diffDays, isWeekend, previousPeriod, monthsInRange } from './period';
 import { periodTotals, spendingByCategory, spendingByMerchant, spendingAmount, countsAsSpending } from './ledger';
 
 /* ------------------------------------------------------------------ */
@@ -95,6 +95,8 @@ export interface ComputedInsight {
   /** The raw figures. AI narration may only rephrase these, never recompute them. */
   metrics: Record<string, string | number>;
   transactionIds: string[];
+  /** The figures behind the headline as short labelled parts, for a compact layout ("In $2,663.70"). */
+  parts?: { label: string; value: string }[];
 }
 
 export interface InsightContext {
@@ -105,6 +107,12 @@ export interface InsightContext {
   historyTxns: readonly LedgerTxn[];
   historyRange: DateRange;
   categories: readonly LedgerCategory[];
+  /**
+   * Today, when the current period isn't over. The month so far is then compared
+   * with the same days of last month: on the 20th, "less than last month" against
+   * a whole month is always true and means nothing.
+   */
+  asOf?: IsoDate;
 }
 
 /**
@@ -115,21 +123,34 @@ export function computeInsights(ctx: InsightContext): ComputedInsight[] {
   const fmt = (v: bigint) => formatMoney(v, ctx.currency);
   const periodKey = `${ctx.current.start}:${ctx.current.end}`;
 
-  const currentTxns = ctx.txns.filter((t) => t.postedDate >= ctx.current.start && t.postedDate <= ctx.current.end);
+  const soFar = ctx.asOf && ctx.asOf >= ctx.current.start && ctx.asOf < ctx.current.end ? ctx.asOf : null;
+  const currentEnd = soFar ?? ctx.current.end;
+  const currentTxns = ctx.txns.filter((t) => t.postedDate >= ctx.current.start && t.postedDate <= currentEnd);
   const current = periodTotals(currentTxns);
 
-  const prevRange = previousPeriod(ctx.current);
+  // The same stretch of the previous period: the 1st to the 20th against the 1st to the 20th.
+  const prevFull = previousPeriod(ctx.current);
+  const sameDay = soFar ? addDays(prevFull.start, diffDays(ctx.current.start, soFar)) : prevFull.end;
+  const prevRange = { start: prevFull.start, end: sameDay < prevFull.end ? sameDay : prevFull.end };
   const prevTxns = ctx.txns.filter((t) => t.postedDate >= prevRange.start && t.postedDate <= prevRange.end);
   const previous = periodTotals(prevTxns);
+  const now = soFar ? 'this month so far' : 'this month';
+  const then = soFar ? 'by this time last month' : 'last month';
 
   /* Savings rate. */
   if (current.income > 0n) {
     const pct = Math.round(current.savingsRateBps / 100);
+    const left = current.netCashFlow;
     out.push({
       kind: 'savings_rate',
       dedupeKey: `savings_rate:${periodKey}`,
-      headline: `You saved ${pct}% of your income this period.`,
-      detail: `${fmt(current.income)} in, ${fmt(current.expenses)} out, leaving ${fmt(current.netCashFlow)}.`,
+      headline: pct >= 0 ? `You’ve kept ${pct}% of what came in ${now}` : `More went out than came in ${now}`,
+      detail: `${fmt(current.income)} in · ${fmt(current.expenses)} out · ${left >= 0n ? `${fmt(left)} left` : `${fmt(absMinor(left))} short`}`,
+      parts: [
+        { label: 'In', value: fmt(current.income) },
+        { label: 'Out', value: fmt(current.expenses) },
+        { label: left >= 0n ? 'Left' : 'Short', value: fmt(absMinor(left)) },
+      ],
       severity: pct < 0 ? 'attention' : 'info',
       metrics: { savingsRateBps: current.savingsRateBps, income: current.income.toString(), expenses: current.expenses.toString() },
       transactionIds: currentTxns.map((t) => t.id),
@@ -141,14 +162,23 @@ export function computeInsights(ctx: InsightContext): ComputedInsight[] {
     const diff = current.expenses - previous.expenses;
     const pct = Number(mulRatio(absMinor(diff), 100n, previous.expenses));
     if (pct >= 10) {
-      const drivers = topMovers(currentTxns, prevTxns, ctx.categories, diff > 0n ? 'increase' : 'decrease');
+      const movers = topMovers(currentTxns, prevTxns, ctx.categories, diff > 0n ? 'increase' : 'decrease');
+      // "Mostly Uncategorised" explains nothing; it's named only when it's all there is.
+      const named = movers.filter((d) => d.name !== 'Uncategorised');
+      const drivers = named.length ? named : movers;
+      const sign = diff > 0n ? '+' : '−';
       out.push({
         kind: 'spending_change',
         dedupeKey: `spending_change:${periodKey}`,
-        headline: `You spent ${fmt(absMinor(diff))} ${diff > 0n ? 'more' : 'less'} than the previous period.`,
+        headline: `You’ve spent ${fmt(absMinor(diff))} ${diff > 0n ? 'more' : 'less'} than ${then}`,
         detail: drivers.length > 0
-          ? `Mostly ${drivers.map((d) => `${d.name} (${diff > 0n ? '+' : '−'}${fmt(absMinor(d.diff))})`).join(' and ')}.`
+          ? `${diff > 0n ? 'Most of the rise' : 'Most of the drop'}: ${drivers.map((d) => `${d.name === 'Uncategorised' ? 'purchases with no category' : d.name} ${sign}${fmt(absMinor(d.diff))}`).join(' · ')}`
           : null,
+        parts: [
+          { label: soFar ? 'So far' : 'This month', value: fmt(current.expenses) },
+          { label: soFar ? 'Same days last month' : 'Last month', value: fmt(previous.expenses) },
+          ...drivers.map((d) => ({ label: d.name === 'Uncategorised' ? 'No category' : d.name, value: `${sign}${fmt(absMinor(d.diff))}` })),
+        ],
         severity: diff > 0n && pct >= 30 ? 'notice' : 'info',
         metrics: { differenceMinor: diff.toString(), percentChange: pct },
         transactionIds: drivers.flatMap((d) => d.transactionIds),
@@ -170,12 +200,16 @@ export function computeInsights(ctx: InsightContext): ComputedInsight[] {
     const diff = entry.amountMinor - avg;
     const pct = Number(mulRatio(absMinor(diff), 100n, avg));
     if (pct < 25) continue;
+    // Part of a month is always "below" a whole month's average: only a month already
+    // past its usual total says something.
+    if (soFar && diff < 0n) continue;
     const name = categoryById.get(entry.categoryId)?.name ?? 'Uncategorised';
     out.push({
       kind: 'category_deviation',
       dedupeKey: `category_deviation:${entry.categoryId}:${periodKey}`,
-      headline: `${name} spending is ${pct}% ${diff > 0n ? 'above' : 'below'} your ${months}-month average.`,
-      detail: `${fmt(entry.amountMinor)} this period versus an average of ${fmt(avg)}.`,
+      headline: `${name} is ${pct}% ${diff > 0n ? 'above' : 'below'} your usual month`,
+      detail: `${fmt(entry.amountMinor)} ${now} · usually ${fmt(avg)} a month (last ${months} months)`,
+      parts: [{ label: now === 'this month' ? 'This month' : 'So far', value: fmt(entry.amountMinor) }, { label: 'Usual month', value: fmt(avg) }],
       severity: diff > 0n && pct >= 50 ? 'notice' : 'info',
       metrics: { categoryId: entry.categoryId, currentMinor: entry.amountMinor.toString(), averageMinor: avg.toString(), percentChange: pct },
       transactionIds: entry.transactionIds,
@@ -189,8 +223,8 @@ export function computeInsights(ctx: InsightContext): ComputedInsight[] {
     out.push({
       kind: 'recurring_share',
       dedupeKey: `recurring_share:${periodKey}`,
-      headline: `Your recurring expenses represent ${pct}% of your income this period.`,
-      detail: `${fmt(recurringTotal)} of ${fmt(current.income)}.`,
+      headline: `Bills and subscriptions are ${pct}% of what came in ${now}`,
+      detail: `${fmt(recurringTotal)} of ${fmt(current.income)}`,
       severity: pct >= 50 ? 'notice' : 'info',
       metrics: { recurringMinor: recurringTotal.toString(), sharePercent: pct },
       transactionIds: currentTxns.filter((t) => t.isRecurring).map((t) => t.id),
@@ -208,8 +242,8 @@ export function computeInsights(ctx: InsightContext): ComputedInsight[] {
         out.push({
           kind: 'large_transaction',
           dedupeKey: `large_transaction:${t.id}`,
-          headline: `${fmt(amount)} at ${t.merchantName ?? t.description} is well above your usual transaction size.`,
-          detail: `Your average transaction this period is ${fmt(avg)}.`,
+          headline: `${fmt(amount)} at ${t.merchantName ?? t.description} is much bigger than usual`,
+          detail: `Your average purchase ${now} is ${fmt(avg)}`,
           severity: 'info',
           metrics: { amountMinor: amount.toString(), averageMinor: avg.toString() },
           transactionIds: [t.id],

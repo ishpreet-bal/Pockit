@@ -156,7 +156,9 @@ function ThisMonth({ d }: { d: Summary }) {
   const target = d.plan?.savingsMinor ?? 0;
   const max = Math.max(1, m.incomeMinor, m.spentMinor);
   const bar = (minor: number, color: string) => <View style={{ marginTop: 8 }}><Bar value={minor / max} color={color} /></View>;
-  const spentDelta = m.prevSpentMinor ? m.spentMinor - m.prevSpentMinor : null;
+  // Against the same days of last month (an older server sends only the whole month).
+  const prevSoFar = m.prevSpentSoFarMinor ?? m.prevSpentMinor;
+  const spentDelta = prevSoFar ? m.spentMinor - prevSoFar : null;
   return (
     <Card style={{ paddingVertical: 18 }}>
       <Text style={[type.headline, { color: c.text }]}>This month</Text>
@@ -173,7 +175,7 @@ function ThisMonth({ d }: { d: Summary }) {
         </View>
       </View>
       {spentDelta !== null ? (
-        <Text style={[type.footnote, { color: c.textMuted, marginTop: 10 }]}>{money(Math.abs(spentDelta))} {spentDelta <= 0 ? 'less' : 'more'} spent than last month so far</Text>
+        <Text style={[type.footnote, { color: c.textMuted, marginTop: 10 }]}>{money(Math.abs(spentDelta))} {spentDelta <= 0 ? 'less' : 'more'} spent than by this time last month</Text>
       ) : null}
       <Pressable onPress={() => router.navigate('/goals')} accessibilityRole="button" style={{ marginTop: 14, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -210,7 +212,7 @@ function ComingUp({ d }: { d: Summary }) {
           </View>
           <View style={{ width: 3, height: 28, borderRadius: 2, backgroundColor: color(it.kind) }} />
           <View style={{ flex: 1 }}>
-            <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{it.name}</Text>
+            <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{it.name}</Text>
             <Text style={[type.footnote, { color: c.textMuted }]}>{it.kind === 'income' ? 'Pay' : it.kind === 'goal' ? 'Goal · still to put aside this month' : it.kind === 'saving' ? 'Saving' : 'Bill'}</Text>
           </View>
           <Text style={[type.body, { color: it.kind === 'income' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{it.kind === 'income' ? '+' : ''}{money(it.amountMinor)}</Text>
@@ -235,8 +237,8 @@ function Recent({ d, onSeeAll }: { d: Summary; onSeeAll: () => void }) {
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, borderBottomWidth: i < list.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}>
           <CategoryIcon name={t.category} size={36} />
           <View style={{ flex: 1 }}>
-            <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{t.name}</Text>
-            <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{friendlyDate(t.date, d.today)}{t.category ? ` · ${t.category}` : ''}</Text>
+            <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{t.name}</Text>
+            <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{friendlyDate(t.date, d.today)}{t.category ? ` · ${t.category}` : ''}</Text>
           </View>
           <Text style={[type.body, { color: t.amountMinor > 0 ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{formatMoney(t.amountMinor, { signed: t.amountMinor > 0 })}</Text>
         </Pressable>
@@ -257,8 +259,18 @@ export function Insights({ d }: { d: Summary }) {
         <View key={i.key} style={{ flexDirection: 'row', gap: 12, padding: 16, borderRadius: 18, backgroundColor: i.severity === 'attention' ? c.surface2 : a.soft }}>
           <Icon name="sparkles" size={18} color={a.accent} />
           <View style={{ flex: 1 }}>
-            <Text style={[type.bodyStrong, { color: c.text }]}>{i.headline}</Text>
-            {i.detail ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2, lineHeight: 18 }]}>{i.detail}</Text> : null}
+            <Text style={[type.bodyStrong, { color: c.text, lineHeight: 21 }]}>{i.headline}</Text>
+            {/* The figures as labelled parts, easier to scan than one long sentence. */}
+            {i.parts?.length ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 8, marginTop: 10 }}>
+                {i.parts.map((p) => (
+                  <View key={`${p.label}${p.value}`} style={{ minWidth: 72 }}>
+                    <Text style={[type.footnote, { color: c.textMuted }]}>{p.label}</Text>
+                    <Text style={[type.footnote, { color: c.text, fontFamily: font.semibold, fontVariant: ['tabular-nums'] }]}>{p.value}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : i.detail ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 2, lineHeight: 18 }]}>{i.detail}</Text> : null}
           </View>
         </View>
       ))}
@@ -352,7 +364,7 @@ function FocusCards({ d }: { d: Summary }) {
           {active.length ? active.map((g) => (
             <View key={g.id} style={{ gap: 4 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={[type.footnote, { color: c.text }]} numberOfLines={1}>{g.name}</Text>
+                <Text style={[type.footnote, { color: c.text }]} numberOfLines={2}>{g.name}</Text>
                 <Text style={[type.footnote, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{formatMoney(g.currentMinor, { cents: false })} of {formatMoney(g.targetMinor, { cents: false })}</Text>
               </View>
               <Bar value={g.targetMinor ? g.currentMinor / g.targetMinor : 0} color={a.accent} />
@@ -375,7 +387,7 @@ function FocusCards({ d }: { d: Summary }) {
           {tight.length ? tight.map((x) => (
             <View key={x.id} style={{ gap: 4 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={[type.footnote, { color: c.text }]} numberOfLines={1}>{x.name}</Text>
+                <Text style={[type.footnote, { color: c.text }]} numberOfLines={2}>{x.name}</Text>
                 <Text style={[type.footnote, { color: x.v > 1 ? c.negative : c.textMuted, fontVariant: ['tabular-nums'] }]}>
                   {x.v > 1 ? `${formatMoney(x.amountMinor - x.budgetMinor!, { cents: false })} over` : `${formatMoney(x.budgetMinor! - x.amountMinor, { cents: false })} left`}
                 </Text>
@@ -396,7 +408,7 @@ function FocusCards({ d }: { d: Summary }) {
           <Text style={[type.headline, { color: c.text }]}>Debt payments</Text>
           {debts.length ? debts.map((x, i) => (
             <View key={`${x.name}${i}`} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={[type.footnote, { color: c.text }]} numberOfLines={1}>{x.name}</Text>
+              <Text style={[type.footnote, { color: c.text }]} numberOfLines={2}>{x.name}</Text>
               <Text style={[type.footnote, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{formatMoney(x.monthlyMinor, { cents: false })}/mo</Text>
             </View>
           )) : <Text style={[type.footnote, { color: c.textMuted }]}>Add your loan payments so they’re counted in your plan.</Text>}

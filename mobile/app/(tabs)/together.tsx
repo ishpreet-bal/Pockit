@@ -127,7 +127,7 @@ function Stat({ label, value, color }: { label: string; value: number; color: st
   const c = useColors();
   return (
     <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: c.bg }}>
-      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{label}</Text>
+      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{label}</Text>
       <Text style={[type.headline, { color, fontVariant: ['tabular-nums'] }]} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(value, { cents: false })}</Text>
     </View>
   );
@@ -149,7 +149,7 @@ function SpaceCard({ sp, onOpen }: { sp: Space; onOpen: (path: '/new-goal' | '/b
   const btn = (label: string, go: () => void) => (
     <Pressable onPress={go} accessibilityRole="button" disabled={busy}
       style={({ pressed }) => ({ flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.7 : 1 })}>
-      <Text style={[type.label, { color: a.accent }]} numberOfLines={1}>{label}</Text>
+      <Text style={[type.label, { color: a.accent }]} numberOfLines={2}>{label}</Text>
     </Pressable>
   );
   return (
@@ -157,8 +157,8 @@ function SpaceCard({ sp, onOpen }: { sp: Space; onOpen: (path: '/new-goal' | '/b
       <Pressable onPress={() => onOpen('/')} accessibilityRole="button" accessibilityHint="Opens this shared space" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Faces names={sp.members.map((m) => (m.you ? 'You' : m.name))} />
         <View style={{ flex: 1 }}>
-          <Text style={[type.headline, { color: c.text }]} numberOfLines={1}>{sp.name}</Text>
-          <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{sp.members.map((m) => (m.you ? 'You' : m.name)).join(', ')}</Text>
+          <Text style={[type.headline, { color: c.text }]} numberOfLines={2}>{sp.name}</Text>
+          <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{sp.members.map((m) => (m.you ? 'You' : m.name)).join(', ')}</Text>
         </View>
         <Icon name="chevron.right" size={12} color={c.textSubtle} />
       </Pressable>
@@ -240,7 +240,7 @@ function PersonRow({ p, last }: { p: Person; last: boolean }) {
       style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.border }}>
       <Faces names={[p.name]} />
       <View style={{ flex: 1 }}>
-        <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{p.name}</Text>
+        <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{p.name}</Text>
         <Text style={[type.footnote, { color: c.textMuted }]}>{p.netMinor === 0 ? 'even' : owesYou ? 'owes you' : 'you owe'}</Text>
       </View>
       <Text style={[type.bodyStrong, { color: p.netMinor === 0 ? c.textMuted : owesYou ? a.accent : c.negative, fontVariant: ['tabular-nums'] }]}>

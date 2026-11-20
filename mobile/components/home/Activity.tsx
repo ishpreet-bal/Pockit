@@ -144,8 +144,8 @@ export function Activity({ initialCategory, initialAccount, initialFrom, initial
         </View>
       </View>
 
-      {category && data?.scope && data.scope.length > 1 ? (
-        <Text style={[type.footnote, { color: c.textMuted, marginTop: -4 }]}>Includes {data.scope.slice(1).join(', ')}</Text>
+      {category && data?.scope && data.scope.some((n) => n !== category.name) ? (
+        <Text style={[type.footnote, { color: c.textMuted, marginTop: -4 }]}>Includes {data.scope.filter((n) => n !== category.name).join(', ')}</Text>
       ) : null}
       {error ? <Text style={[type.footnote, { color: c.negative }]}>{error}</Text> : null}
       {!data ? <Text style={[type.footnote, { color: c.textMuted }]}>Loading…</Text>
@@ -163,8 +163,8 @@ export function Activity({ initialCategory, initialAccount, initialFrom, initial
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderBottomWidth: i < g.items.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : t.excluded ? 0.55 : 1 })}>
                   <CategoryIcon name={t.category} size={36} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{t.name}</Text>
-                    <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>
+                    <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{t.name}</Text>
+                    <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>
                       {[!g.date ? friendlyDate(t.date, todayIso()) : null, t.category ?? 'Uncategorised', t.account, t.excluded ? 'left out' : null, t.split ? t.split.label : null,
                         // Part of a split, or shared: say how much of it counts here.
                         category && t.inCategoryMinor != null && t.inCategoryMinor !== 0 && Math.abs(t.inCategoryMinor) !== Math.abs(t.amountMinor) ? `${formatMoney(Math.abs(t.inCategoryMinor))} in ${category.name}` : null].filter(Boolean).join(' · ')}

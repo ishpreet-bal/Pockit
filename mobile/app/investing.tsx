@@ -127,7 +127,7 @@ function Line({ symbol, name, value, pct, last, note }: { symbol: string | null;
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[type.bodyStrong, { color: c.text }]}>{symbol ?? name}</Text>
-        <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{name}</Text>
+        <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{name}</Text>
         {note ? <Text style={[type.caption, { color: c.textMuted }]}>{note}</Text> : null}
       </View>
       <View style={{ alignItems: 'flex-end' }}>

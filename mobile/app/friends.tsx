@@ -148,7 +148,7 @@ function Person({ f, expanded, onToggle, deposits, payments, onChanged }: {
           <Text style={[type.bodyStrong, { color: accent.accent }]}>{f.name.slice(0, 1).toUpperCase()}</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{f.name}</Text>
+          <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{f.name}</Text>
           <Text style={[type.footnote, { color: c.textMuted, marginTop: 1 }]}>{f.items.length} open · {line}</Text>
         </View>
         <Text style={[type.bodyStrong, { color: f.netMinor >= 0 ? accent.accent : c.negative, fontVariant: ['tabular-nums'] }]}>
@@ -166,7 +166,7 @@ function Person({ f, expanded, onToggle, deposits, payments, onChanged }: {
               <View key={`${it.kind}-${it.id}`} style={{ gap: 8, padding: space.md, borderRadius: radius.tile, backgroundColor: c.surface2 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={[type.subhead, { color: c.text }]} numberOfLines={1}>{it.what}</Text>
+                    <Text style={[type.subhead, { color: c.text }]} numberOfLines={2}>{it.what}</Text>
                     <Text style={[type.footnote, { color: c.textMuted }]}>{friendlyDate(it.date, today())} · {it.kind === 'owes-you' ? `${f.name} owes you` : `you owe ${f.name}`}</Text>
                   </View>
                   <Text style={[type.subhead, { color: it.kind === 'owes-you' ? accent.accent : c.negative, fontVariant: ['tabular-nums'] }]}>{formatMoney(it.amountMinor)}</Text>
@@ -187,7 +187,7 @@ function Person({ f, expanded, onToggle, deposits, payments, onChanged }: {
                           : api(`/api/mobile/friends/${it.id}`, { body: { transactionId: x.id } }))}
                         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: radius.tile, backgroundColor: c.surface, opacity: pressed || busy === x.id ? 0.6 : 1 })}>
                         <Icon name="arrow.uturn.left" size={15} color={accent.accent} />
-                        <Text style={[type.subhead, { color: c.text, flex: 1 }]} numberOfLines={1}>{x.name} · {friendlyDate(x.date, today())}</Text>
+                        <Text style={[type.subhead, { color: c.text, flex: 1 }]} numberOfLines={2}>{x.name} · {friendlyDate(x.date, today())}</Text>
                         <Text style={[type.subhead, { color: it.kind === 'owes-you' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{formatMoney(x.amountMinor)}</Text>
                       </Pressable>
                     ))}

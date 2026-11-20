@@ -41,10 +41,10 @@ export function CardPayments({ d }: { d: Summary }) {
               <Text style={[type.body, { color: c.text }]}>{p.state === 'on-its-way' ? `On its way to ${p.card}` : p.card ? `Not on ${p.card} yet` : 'Which card did this pay?'}</Text>
               <Text style={[type.footnote, { color: c.textMuted, lineHeight: 18 }]}>
                 {p.state === 'on-its-way'
-                  ? `Left ${p.from} ${short(p.date)}. The card shows it once its bank posts it, usually in 1 to 3 business days. It isn’t taken off what you can spend twice.`
+                  ? `From ${p.from} on ${short(p.date)}. Shows on the card in 1–3 business days.`
                   : p.card
-                    ? `Left ${p.from} ${short(p.date)}, and the card still hasn’t shown it. Check the card’s bank, or say it wasn’t a card payment.`
-                    : `Left ${p.from} ${short(p.date)}. Pick the card so both balances are right.`}
+                    ? `From ${p.from} on ${short(p.date)}. Not on the card yet.`
+                    : `From ${p.from} on ${short(p.date)}. Which card did it pay?`}
               </Text>
             </View>
             <Text style={[type.bodyStrong, { color: c.text, fontVariant: ['tabular-nums'] }]}>{money(p.amountMinor)}</Text>

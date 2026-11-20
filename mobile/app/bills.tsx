@@ -137,9 +137,9 @@ export default function Bills() {
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}>
       {left}
       <View style={{ flex: 1 }}>
-        <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{title}</Text>
+        <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{title}</Text>
         {/* Two lines: the schedule and the next date are the point of the row; never cut them off. */}
-        <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{detail}</Text>
+        <Text style={[type.footnote, { color: c.textMuted }]} >{detail}</Text>
       </View>
       {right}
     </Pressable>
@@ -184,8 +184,8 @@ export default function Bills() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <CategoryIcon name={h.name} size={36} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{h.name}</Text>
-                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={3}>Charged once so far, {shortDate(h.date)}{h.account ? ` on ${h.account}` : ''}. If it’s monthly, the next one is around {shortDate(h.nextIfMonthly)}.</Text>
+                      <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{h.name}</Text>
+                      <Text style={[type.footnote, { color: c.textMuted }]}>Charged once so far, {shortDate(h.date)}{h.account ? ` on ${h.account}` : ''}. If it’s monthly, the next one is around {shortDate(h.nextIfMonthly)}.</Text>
                     </View>
                     <Text style={[type.body, { color: c.text, fontVariant: ['tabular-nums'] }]}>{exact(h.amountMinor)}</Text>
                   </View>
@@ -263,10 +263,10 @@ export default function Bills() {
                     <CategoryIcon name={f.category ?? f.name} size={36} />
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={[type.body, { color: c.text, flexShrink: 1 }]} numberOfLines={1}>{f.name}</Text>
+                        <Text style={[type.body, { color: c.text, flexShrink: 1 }]} numberOfLines={2}>{f.name}</Text>
                         {f.status === 'suggested' ? <Tag label="Suggested" /> : f.isNew ? <Tag label="New" /> : null}
                       </View>
-                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={3}>
+                      <Text style={[type.footnote, { color: c.textMuted }]}>
                         {amountLine(f)} · {scheduleLine(f.cadence, f.next, f.kind === 'income')} · next {shortDate(f.next)}
                         {f.accounts.length ? ` · ${f.accounts.join(', then ')}` : ''}
                         {` · seen ${f.times} times`}

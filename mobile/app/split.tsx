@@ -39,8 +39,8 @@ export default function SplitPick() {
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, borderBottomWidth: i < list.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}>
               <CategoryIcon name={r.category ?? r.name} size={34} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[type.body, { color: c.text }]} numberOfLines={1}>{r.name}</Text>
-                <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={1}>{short(r.date)}{r.split ? ' · split' : ''}</Text>
+                <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{r.name}</Text>
+                <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{short(r.date)}{r.split ? ' · split' : ''}</Text>
               </View>
               <Text style={[type.body, { color: c.text, fontVariant: ['tabular-nums'] }]}>{formatMoney(Math.abs(r.amountMinor))}</Text>
             </Pressable>

@@ -400,7 +400,7 @@ function CategorySplit({ d, onSaved }: { d: Detail; onSaved: () => Promise<void>
         {lines.map((l, i) => (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Pressable onPress={() => setPicking(i)} accessibilityRole="button" style={{ flex: 1, height: 44, borderRadius: 12, borderWidth: 1, borderColor: c.border, justifyContent: 'center', paddingHorizontal: 12 }}>
-              <Text style={[type.body, { color: l.categoryId ? c.text : c.textSubtle }]} numberOfLines={1}>{name(l.categoryId)}</Text>
+              <Text style={[type.body, { color: l.categoryId ? c.text : c.textSubtle }]} numberOfLines={2}>{name(l.categoryId)}</Text>
             </Pressable>
             <View style={{ width: 110 }}><Field label="" prefix="$" value={l.amount} onChangeText={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: v } : x)))} keyboardType="decimal-pad" placeholder="0.00" /></View>
             {lines.length > 2 ? <Pressable onPress={() => setLines(lines.filter((_, j) => j !== i))} hitSlop={8} accessibilityLabel="Remove this part"><Text style={[type.body, { color: c.textMuted }]}>✕</Text></Pressable> : null}
