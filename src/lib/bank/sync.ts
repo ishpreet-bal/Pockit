@@ -4,7 +4,8 @@ import { withUser } from '@/lib/db/client';
 import { accounts, bankConnections, categories, debts, goals, holdings, merchantRules, transactions } from '@/lib/db/schema';
 import { matchesRule, resolveMerchant } from '@/lib/import/normalize';
 import { pairCardPayments } from './pair';
-import { accountType, balanceMinor, categorySlug, isLiability, signedMinor, txType, type PlaidAccount, type PlaidTxn, type TxType } from './map';
+import { bankAccountName } from './names';
+import { accountType, balanceMinor, categorySlug, isLiability, signedMinor, textType, txType, type PlaidAccount, type PlaidTxn, type TxType } from './map';
 import { getAccounts, getCardStatements, openToken, setItemWebhook, syncTransactions, PlaidError, TokenUnreadable, type PlaidCardStatement } from './plaid';
 
 /**
@@ -63,7 +64,7 @@ export async function applySync(
       if (known) { await tx.update(accounts).set(balance).where(eq(accounts.id, known.id)); continue; }
       const made = await tx.insert(accounts).values({
         workspaceId: ctx.workspaceId,
-        name: institution ? `${institution} ${a.name}` : a.name,
+        name: bankAccountName({ institution, name: a.name, official: a.official_name, mask: a.mask }),
         type, normalBalance: isLiability(type) ? 'credit' : 'debit',
         currency: a.balances.iso_currency_code ?? ctx.currency,
         institution, mask: a.mask ?? null,
@@ -148,9 +149,12 @@ export async function applySync(
     // 6. Tidy what's already here, so a better name list or a new rule reaches
     //    purchases synced before it existed. Anything the person named or
     //    categorised by hand is left exactly as it is.
+    const liabilityIds = new Set((await tx.select({ id: accounts.id, type: accounts.type }).from(accounts).where(eq(accounts.workspaceId, ctx.workspaceId)))
+      .filter((a) => isLiability(a.type as ReturnType<typeof accountType>)).map((a) => a.id));
     const existingRows = await tx.select({
       id: transactions.id, description: transactions.description, original: transactions.originalDescription, merchantName: transactions.merchantName,
       type: transactions.type, categoryId: transactions.categoryId, provenance: transactions.provenance,
+      accountId: transactions.accountId, amountMinor: transactions.amountMinor, transferGroupId: transactions.transferGroupId,
     }).from(transactions).where(and(eq(transactions.workspaceId, ctx.workspaceId), eq(transactions.source, 'api'), isNull(transactions.deletedAt)))
       .orderBy(sql`${transactions.postedDate} desc`).limit(3000);
     for (const row of existingRows) {
@@ -158,9 +162,17 @@ export async function applySync(
       const raw = row.original ?? row.description;
       const merchant = resolveMerchant(raw, prov.namedBy === 'person' ? row.description : row.merchantName);
       const set: Partial<typeof transactions.$inferInsert> = {};
+      // A card's own fee stored as a transfer (before fees were told apart from
+      // instalments): it's spending. Not one the person typed, and never one paired
+      // with a payment from another account.
+      let type = row.type as TxType;
+      if (type === 'transfer' && liabilityIds.has(row.accountId) && !row.transferGroupId && BigInt(row.amountMinor as unknown as string) > 0n
+        && (prov as { typedBy?: string }).typedBy !== 'person' && textType(raw, 'credit_card', true) === 'expense') {
+        set.type = 'expense'; type = 'expense';
+      }
       if (prov.namedBy !== 'person' && merchant.displayName && merchant.displayName !== row.description) { set.description = merchant.displayName; set.merchantName = merchant.displayName; }
       if (prov.categorizedBy !== 'person') {
-        const pick = categorize({ name: raw, merchant_name: merchant.displayName, personal_finance_category: prov.category ?? null }, row.type as TxType, merchant.categorySlug);
+        const pick = categorize({ name: raw, merchant_name: merchant.displayName, personal_finance_category: prov.category ?? null }, type, merchant.categorySlug);
         if (pick.categoryId && pick.categoryId !== row.categoryId) { set.categoryId = pick.categoryId; set.provenance = { ...prov, categorizedBy: pick.by }; }
       }
       if (Object.keys(set).length) await tx.update(transactions).set({ ...set, updatedAt: new Date() }).where(eq(transactions.id, row.id));

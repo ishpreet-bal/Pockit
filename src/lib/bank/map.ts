@@ -64,8 +64,20 @@ const OWN_TRANSFER = /^(tfr|xfer|transfer)\b|\b(online|internet|mobile)\s+(banki
 /** Interac e-Transfer you send is real money gone (rent, a friend, a sitter), not a move between your own accounts. */
 const ETRANSFER = /e-?\s*transfer|interac\s+e?\s*tfr|virement\s+interac/i;
 
+/**
+ * A fee charged to a card: the card's own monthly fee ("Membership Fee Installment"),
+ * an instalment-plan fee ("Monthly Installment Fee"), an annual or late fee. Banks
+ * often file these under loan payments, which made them look like money moved
+ * between your accounts. They're money spent. The instalment itself ("Plan It
+ * Installment") is NOT a fee: it repays a purchase that was already counted.
+ */
+const CARD_FEE = /\bfees?\b|\bfrais\b/i;
+
 export function textType(name: string, acct: PockitAccountType, out: boolean): TxType | null {
-  if (isLiability(acct)) return !out && CARD_PAYMENT_ON_CARD.test(name) ? 'transfer' : null;
+  if (isLiability(acct)) {
+    if (out && CARD_FEE.test(name)) return 'expense';
+    return !out && CARD_PAYMENT_ON_CARD.test(name) ? 'transfer' : null;
+  }
   if (out && (CARD_PAYMENT_FROM_BANK.test(name) || looksLikeCardPayment(name))) return 'debt_payment';
   if (ETRANSFER.test(name)) return out ? 'expense' : null;
   if (OWN_TRANSFER.test(name)) return 'transfer';

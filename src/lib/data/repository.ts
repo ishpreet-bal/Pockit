@@ -15,6 +15,7 @@ import type {
   LedgerTxn, LedgerAccount, LedgerCategory, DateRange, IsoDate, BusinessClass, TxnType,
 } from '@/lib/finance/types';
 import type { ManualSchedule } from '@/lib/finance/schedule';
+import { displayAccountName } from '@/lib/bank/names';
 
 /**
  * Every read and write goes through a workspace-scoped repository.
@@ -78,7 +79,8 @@ export class WorkspaceRepo {
     return rows.map((r) => ({
       countsAsSpending: choices.get(r.id) ?? null,
       id: r.id,
-      name: r.name,
+      // Readable even when the bank named the card after its holder (see bank/names.ts).
+      name: displayAccountName(r.name, r.institution, r.mask),
       type: r.type,
       normalBalance: r.normalBalance,
       currency: r.currency,
@@ -360,7 +362,14 @@ export class WorkspaceRepo {
       eq(recurringSeries.workspaceId, this.workspaceId), eq(recurringSeries.isManual, false),
       eq(recurringSeries.status, 'cancelled'), eq(recurringSeries.isWanted, false),
     )));
-    return rows.map((r) => (r.endDate ? { name: r.name, endedOn: r.endDate } : r.name));
+    // One answer per name (an older double tap could store two).
+    const byName = new Map<string, Dismissal>();
+    for (const r of rows) {
+      const was = byName.get(r.name);
+      // An older double tap could store two answers; the firmer one ("not recurring") wins.
+      if (was === undefined || (typeof was !== 'string' && !r.endDate)) byName.set(r.name, r.endDate ? { name: r.name, endedOn: r.endDate } : r.name);
+    }
+    return [...byName.values()];
   }
 
   async listRecurringSeries() {

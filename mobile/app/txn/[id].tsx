@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { DatePicker } from '@/components/DatePicker';
 import { PickerSheet } from '@/components/PickerSheet';
@@ -224,34 +224,52 @@ function Manage({ d, onChange }: { d: Detail; onChange: (patch: Partial<Detail>)
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
+  // One answer at a time: the switch shows the new state at once and ignores taps
+  // until it's saved (a second tap used to send the answer twice).
+  const savingRepeat = useRef(false);
+  const [repeatBusy, setRepeatBusy] = useState(false);
+  async function once(run: () => Promise<void>) {
+    if (savingRepeat.current) return;
+    savingRepeat.current = true; setRepeatBusy(true);
+    try { await run(); } finally { savingRepeat.current = false; setRepeatBusy(false); }
+  }
+
   /** "This repeats": a bill from now on, every time a purchase by this name comes in. */
-  async function startRecurring(cadence: string) {
+  const startRecurring = (cadence: string) => once(async () => {
     const days = cadence === 'weekly' ? 7 : cadence === 'biweekly' ? 14 : 0;
     const next = new Date(`${d.date}T12:00:00Z`);
     if (days) next.setUTCDate(next.getUTCDate() + days); else if (cadence === 'annual') next.setUTCFullYear(next.getUTCFullYear() + 1); else next.setUTCMonth(next.getUTCMonth() + 1);
     const start = next.toISOString().slice(0, 10);
-    await patch({ isRecurring: true }, { isRecurring: true });
+    onChange({ isRecurring: true });
+    void Haptics.selectionAsync();
     if (PREVIEW) return;
     try {
-      await api('/api/mobile/recurring', { body: { action: 'restore', name: d.name } });
+      await Promise.all([
+        api(`/api/transactions/${d.id}`, { method: 'PATCH', body: { isRecurring: true } }),
+        api('/api/mobile/recurring', { body: { action: 'restore', name: d.name } }),
+      ]);
       await api('/api/schedules', { body: {
         name: d.name, amount: String(Math.abs(d.amountMinor) / 100), cadence, startDate: start, direction: d.amountMinor > 0 ? 'inflow' : 'outflow',
         ...(d.category ? { categoryId: d.category.id } : {}), ...(cadence === 'monthly' ? { dayOfMonth: Number(start.slice(8)) } : {}),
       } });
-      await refresh();
-      setNote(`${d.name} is now a bill: next one ${start}. Change it in Bills & recurring.`);
-    } catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
-  }
+      setNote(`${d.name} is now a bill, next on ${start}.`);
+      void refresh();
+    } catch (e) { onChange({ isRecurring: false }); setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
+  });
   /** "Not a bill": anything by this name stays out of recurring from now on. */
-  async function stopRecurring() {
-    await patch({ isRecurring: false }, { isRecurring: false });
+  const stopRecurring = () => once(async () => {
+    onChange({ isRecurring: false });
+    void Haptics.selectionAsync();
     if (PREVIEW) return;
     try {
-      await api('/api/mobile/recurring', { body: { action: 'not-recurring', name: d.name } });
-      await refresh();
-      setNote(`${d.name} won’t be counted as a bill. If you set it up yourself, remove it in Bills & recurring.`);
-    } catch (e) { setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
-  }
+      await Promise.all([
+        api(`/api/transactions/${d.id}`, { method: 'PATCH', body: { isRecurring: false } }),
+        api('/api/mobile/recurring', { body: { action: 'not-recurring', name: d.name } }),
+      ]);
+      setNote(`${d.name} won’t be counted as a bill.`);
+      void refresh();
+    } catch (e) { onChange({ isRecurring: true }); setError(e instanceof Error ? e.message : 'That couldn’t be saved.'); }
+  });
 
   async function patch(body: Record<string, unknown>, local: Partial<Detail>) {
     setError(null);
@@ -271,13 +289,13 @@ function Manage({ d, onChange }: { d: Detail; onChange: (patch: Partial<Detail>)
     setBusy(false); setEditing(false);
   }
 
-  const toggle = (label: string, detail: string, value: boolean, set: (v: boolean) => void) => (
+  const toggle = (label: string, detail: string, value: boolean, set: (v: boolean) => void, disabled = false) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }}>
       <View style={{ flex: 1 }}>
         <Text style={[type.body, { color: c.text }]}>{label}</Text>
         <Text style={[type.footnote, { color: c.textMuted }]}>{detail}</Text>
       </View>
-      <Switch value={value} onValueChange={set} trackColor={{ true: a.accent, false: c.surface2 }} thumbColor="#ffffff" {...({ activeThumbColor: '#ffffff' } as object)} accessibilityLabel={label} />
+      <Switch value={value} onValueChange={set} disabled={disabled} trackColor={{ true: a.accent, false: c.surface2 }} thumbColor="#ffffff" {...({ activeThumbColor: '#ffffff' } as object)} accessibilityLabel={label} />
     </View>
   );
 
@@ -302,7 +320,7 @@ function Manage({ d, onChange }: { d: Detail; onChange: (patch: Partial<Detail>)
 
       <SectionHeader title="Options" />
       <Card>
-        {toggle('Repeats', d.isRecurring ? 'Counted as a bill in your plan' : 'A bill or subscription that comes back', Boolean(d.isRecurring), (v) => { if (v) setAsking(true); else void stopRecurring(); })}
+        {toggle('Repeats', d.isRecurring ? 'Counted as a bill in your plan' : 'A bill or subscription that comes back', Boolean(d.isRecurring), (v) => { if (repeatBusy) return; if (v) setAsking(true); else void stopRecurring(); }, repeatBusy)}
         {toggle('Leave out of budgets', 'Not counted as spending or income', Boolean(d.excluded), (v) => void patch({ type: v ? 'transfer' : d.amountMinor > 0 ? 'income' : 'expense' }, { excluded: v }))}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 12 }}>
           <View style={{ flex: 1 }}>

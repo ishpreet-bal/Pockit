@@ -209,6 +209,23 @@ describe('subscriptions the way banks really show them', () => {
     expect(upcomingOccurrences([s!], today, '2026-12-31').map((o) => o.date)).toEqual(['2026-12-14']);
   });
 
+  it('Claude with usage top-ups in the same months: the monthly plan is still found', () => {
+    const plan = ['2026-08-14', '2026-09-14', '2026-10-14', '2026-11-14'].map((d, i) =>
+      txn({ postedDate: d, amountMinor: [2771n, 2803n, 2846n, 2790n][i]!, description: 'CLAUDE.AI SUBSCRIPTION', accountId: 'visa', categoryId: 'c-shop' }));
+    const extras = [['2026-09-02', 699n], ['2026-10-21', 1399n], ['2026-11-03', 699n]].map(([d, a]) =>
+      txn({ postedDate: d as string, amountMinor: a as bigint, description: 'ANTHROPIC* CLAUDE USAGE', accountId: 'visa', categoryId: 'c-shop' }));
+    const found = detectRecurring([...plan, ...extras], today, undefined, NORMAL, SLUG);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ name: 'Claude', cadence: 'monthly', occurrenceCount: 4, nextExpectedDate: '2026-12-14' });
+    expect(found[0]!.transactionIds).toEqual(plan.map((t) => t.id));
+  });
+
+  it('an unknown shop with scattered amounts is still never a bill', () => {
+    const txns = ['2026-08-14', '2026-09-02', '2026-09-14', '2026-10-14', '2026-10-21', '2026-11-14'].map((d, i) =>
+      txn({ postedDate: d, amountMinor: [2771n, 699n, 2803n, 2846n, 1399n, 2790n][i]!, description: 'CORNER STORE 22', accountId: 'visa', categoryId: 'c-shop' }));
+    expect(detectRecurring(txns, today, undefined, NORMAL, SLUG)).toHaveLength(0);
+  });
+
   it('only two Claude charges so far: suggested, with the next date', () => {
     const txns = ['2026-10-14', '2026-11-14'].map((d, i) => txn({ postedDate: d, amountMinor: i ? 2790n : 2846n, description: 'CLAUDE.AI SUBSCRIPTION', accountId: 'visa', categoryId: 'c-shop' }));
     expect(detectRecurring(txns, today, undefined, NORMAL, SLUG)[0]).toMatchObject({ name: 'Claude', status: 'suggested', nextExpectedDate: '2026-12-14' });

@@ -76,7 +76,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (input.needsReview !== undefined) values.needsReview = input.needsReview;
 
   const nextType = input.type ?? current.type;
-  if (input.type) values.type = input.type;
+  if (input.type) {
+    values.type = input.type;
+    // The person's call (e.g. "leave it out of budgets"): the bank sync's tidying never changes it back.
+    values.provenance = { ...((current.provenance as Record<string, unknown> | null) ?? {}), ...((values.provenance as Record<string, unknown> | undefined) ?? {}), typedBy: 'person' };
+  }
 
   // Re-sign whenever the amount, the type or the account changes, since all three
   // determine the direction the amount must be stored in.

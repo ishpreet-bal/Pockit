@@ -134,9 +134,21 @@ export function detectRecurring(
       const whole = evaluate(subKey, part, ctx);
       if (whole) { out.push(whole); continue; }
       // Two fixed amounts under one name: try each amount on its own.
+      let found = false;
       for (const [amountKey, cluster] of clusterByAmount(subKey, part)) {
         const s = evaluate(amountKey, cluster, ctx);
-        if (s) out.push(s);
+        if (s) { out.push(s); found = true; }
+      }
+      // A known service with extras on the side: Claude's monthly plan plus a usage
+      // top-up, a plan's charge plus an add-on. The extras broke both checks above, and
+      // with more than one charge it wasn't offered as "Looks like a subscription"
+      // either, so the subscription vanished. The steady charge (within the drift a
+      // US-dollar price gets from the exchange rate) is the subscription.
+      if (!found && part.length >= 3 && isSubscriptionBrand(part[part.length - 1]!.merchantName, part[part.length - 1]!.description)) {
+        const steady = clusterByAmount(subKey, part, { toleranceBps: 800, requireCoverage: false })
+          .map(([k, c]) => evaluate(k, c, ctx)).filter((s): s is DetectedSeries => s !== null)
+          .sort((a, b) => b.occurrenceCount - a.occurrenceCount)[0];
+        if (steady) out.push(steady);
       }
     }
   }
@@ -157,18 +169,21 @@ function splitByAccount(key: string, group: LedgerTxn[]): [string, LedgerTxn[]][
 }
 
 /** Charges within 3% of each other, grouped (iCloud and Apple Music under one name). */
-function clusterByAmount(key: string, group: LedgerTxn[]): [string, LedgerTxn[]][] {
+function clusterByAmount(key: string, group: LedgerTxn[], opts: { toleranceBps?: number; requireCoverage?: boolean } = {}): [string, LedgerTxn[]][] {
+  const tolerance = BigInt(opts.toleranceBps ?? 300);
+  const requireCoverage = opts.requireCoverage ?? true;
   const sorted = [...group].sort((a, b) => (absMinor(a.baseAmountMinor) < absMinor(b.baseAmountMinor) ? -1 : 1));
   const clusters: LedgerTxn[][] = [];
   for (const t of sorted) {
     const last = clusters[clusters.length - 1];
     const ref = last ? absMinor(last[0]!.baseAmountMinor) : 0n;
     const a = absMinor(t.baseAmountMinor);
-    if (last && ref > 0n && mulRatio(a - ref, 10_000n, ref) <= 300n) last.push(t);
+    if (last && ref > 0n && mulRatio(a - ref, 10_000n, ref) <= tolerance) last.push(t);
     else clusters.push([t]);
   }
   // Only a clean split: a few fixed prices that account for nearly every charge, each
   // seen three times or more. A habit's prices scatter, so it never qualifies.
+  if (!requireCoverage) return clusters.filter((c) => c.length >= 2).map((c) => [`${key}|${absMinor(c[0]!.baseAmountMinor)}`, c]);
   const real = clusters.filter((c) => c.length >= 3);
   const covered = real.reduce((n, c) => n + c.length, 0);
   if (clusters.length < 2 || real.length > 3 || covered < group.length * 0.85) return [];

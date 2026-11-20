@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
 import { recurringSeries } from '@/lib/db/schema';
@@ -44,11 +44,18 @@ export async function POST(request: Request) {
   const today = todayIn(ctx.user.timezone);
   const scope = and(eq(recurringSeries.workspaceId, ctx.workspace.id), eq(recurringSeries.isManual, false), eq(recurringSeries.status, 'cancelled'), eq(recurringSeries.isWanted, false), eq(recurringSeries.name, name));
   await withUser(ctx.user.id, async (tx) => {
+    // One answer per name, however many times it's sent: a second tap while the first
+    // is still saving waits here, then finds the first one's row and updates it. (Two
+    // taps used to make two rows, and the name was listed twice.)
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`recurring:${ctx.workspace.id}:${name}`}))`);
     if (action === 'restore') { await tx.delete(recurringSeries).where(scope); return; }
     const endDate = action === 'ended' ? today : null;
-    const existing = await tx.select({ id: recurringSeries.id }).from(recurringSeries).where(scope).limit(1);
-    if (existing.length) await tx.update(recurringSeries).set({ endDate, notes: action, updatedAt: new Date() }).where(scope);
-    else {
+    const existing = await tx.select({ id: recurringSeries.id }).from(recurringSeries).where(scope).orderBy(recurringSeries.createdAt);
+    if (existing.length) {
+      await tx.update(recurringSeries).set({ endDate, notes: action, updatedAt: new Date() }).where(eq(recurringSeries.id, existing[0]!.id));
+      // Tidy duplicates left by the old behaviour.
+      if (existing.length > 1) await tx.delete(recurringSeries).where(inArray(recurringSeries.id, existing.slice(1).map((r) => r.id)));
+    } else {
       await tx.insert(recurringSeries).values({
         workspaceId: ctx.workspace.id, name, merchantName: name, kind: 'other', amountMinor: 0n, currency: ctx.workspace.baseCurrency,
         cadence: 'custom', status: 'cancelled', isWanted: false, isManual: false, endDate, notes: action,

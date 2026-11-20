@@ -3,6 +3,7 @@ import { realDate } from '@/lib/http/ids';
 import { z } from 'zod';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import { recurringSeries } from '@/lib/db/schema';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { parseMoney, absMinor, MoneyParseError } from '@/lib/money';
@@ -65,8 +66,17 @@ export async function POST(request: Request) {
     today, `${Number(today.slice(0, 4)) + 2}${today.slice(4)}`, 5,
   )[0] ?? input.startDate;
 
-  const rows = await withUser(ctx.user.id, (tx) =>
-    tx.insert(recurringSeries).values({
+  const rows = await withUser(ctx.user.id, async (tx) => {
+    // The same request twice (a second tap while the first was saving) is one
+    // schedule: the second waits for the first, sees it, and returns it.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`schedule:${ctx.workspace.id}:${input.name}`}))`);
+    const same = await tx.select({ id: recurringSeries.id }).from(recurringSeries).where(and(
+      eq(recurringSeries.workspaceId, ctx.workspace.id), eq(recurringSeries.isManual, true), eq(recurringSeries.name, input.name),
+      eq(recurringSeries.amountMinor, amount), eq(recurringSeries.cadence, input.cadence), eq(recurringSeries.direction, input.direction),
+      gte(recurringSeries.createdAt, new Date(Date.now() - 2 * 60_000)),
+    )).limit(1);
+    if (same.length) return same;
+    return tx.insert(recurringSeries).values({
       workspaceId: ctx.workspace.id,
       name: input.name,
       merchantName: input.name,
@@ -88,8 +98,8 @@ export async function POST(request: Request) {
       status: 'active',
       detectionConfidence: 100,
       isWanted: true,
-    }).returning({ id: recurringSeries.id }),
-  );
+    }).returning({ id: recurringSeries.id });
+  });
 
   await audit({
     actorUserId: ctx.user.id, workspaceId: ctx.workspace.id,

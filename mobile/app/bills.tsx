@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ofEachMonth, scheduleLine } from '@/lib/words';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
@@ -19,6 +19,8 @@ interface Found {
   key: string; name: string; amountMinor: number; minMinor: number | null; maxMinor: number | null; cadence: string; next: string; kind: string; type: string; times: number;
   status: 'detected' | 'suggested'; isNew: boolean; category: string | null; categoryId: string | null; account: string | null; accountId: string | null; accounts: string[];
   priceChange: { date: string; fromMinor: number; toMinor: number } | null; monthlyMinor: number;
+  /** The latest charges it was found in, with the bank's own wording. */
+  charges?: { date: string; amountMinor: number; bankText: string; account: string | null }[];
 }
 interface Hint { key: string; name: string; amountMinor: number; date: string; nextIfMonthly: string; account: string | null; accountId: string; categoryId: string | null }
 interface Overview { monthlyMinor: number; annualMinor: number; subscriptionsMonthlyMinor: number; subscriptionsAnnualMinor: number; next30Minor: number; next30Count: number; newCount: number; changedCount: number; estimatedCount: number; obligationsMonthlyMinor: number }
@@ -55,26 +57,68 @@ export default function Bills() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Yours | null>(null);
   const [showNo, setShowNo] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  // What's being saved right now. A second tap on the same thing is ignored (it used
+  // to send the request twice and list the name twice), and the row answers at once.
+  const inFlight = useRef(new Set<string>());
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
 
   const load = useCallback(async () => {
     if (PREVIEW) return;
     try { setD(await api<Data>('/api/mobile/recurring')); setError(null); } catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t load your bills.'); }
   }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
-  const after = async () => { await Promise.all([load(), refresh()]); void Haptics.selectionAsync(); };
+  const after = async () => { await Promise.all([load(), refresh()]); };
+
+  /**
+   * One answer about one line: shown straight away, saved once, then everything
+   * reloads quietly behind it. If saving fails, the row comes back and says why.
+   */
+  async function act(key: string, show: (was: Data) => Data, save: () => Promise<unknown>) {
+    if (PREVIEW || inFlight.current.has(key)) return;
+    inFlight.current.add(key); setPending(new Set(inFlight.current));
+    const before = d;
+    if (d) setD(show(d));
+    setError(null);
+    void Haptics.selectionAsync();
+    try { await save(); void after(); }
+    catch (e) { if (before) setD(before); setError(e instanceof Error ? e.message : 'That didn’t save. Try again.'); }
+    finally { inFlight.current.delete(key); setPending(new Set(inFlight.current)); }
+  }
+  const without = (was: Data, name: string): Data => ({ ...was, found: was.found.filter((f) => f.name !== name), hints: was.hints.filter((h) => h.name !== name), moves: was.moves.filter((m) => m.name !== name) });
 
   /** Confirm: it becomes yours (exact, editable), on the account and category it was seen on. */
-  async function confirm(x: { name: string; amountMinor: number; cadence: string; next: string; income?: boolean; accountId: string | null; categoryId: string | null }) {
-    if (PREVIEW) return;
-    await api('/api/schedules', { body: {
+  function confirm(x: { name: string; amountMinor: number; cadence: string; next: string; income?: boolean; accountId: string | null; categoryId: string | null }) {
+    return act(`name:${x.name}`, (was) => without(was, x.name), () => api('/api/schedules', { body: {
       name: x.name, amount: String(x.amountMinor / 100), cadence: x.cadence === 'custom' ? 'monthly' : x.cadence, startDate: x.next,
       direction: x.income ? 'inflow' : 'outflow', accountId: x.accountId, categoryId: x.categoryId,
       ...(x.cadence === 'monthly' ? { dayOfMonth: Number(x.next.slice(8)) } : {}),
-    } });
-    await after();
+    } }));
   }
-  async function dismiss(name: string, action: 'not-recurring' | 'ended') { if (!PREVIEW) { await api('/api/mobile/recurring', { body: { action, name } }); await after(); } }
-  async function restore(name: string) { if (!PREVIEW) { await api('/api/mobile/recurring', { body: { action: 'restore', name } }); await after(); } }
+  function dismiss(name: string, action: 'not-recurring' | 'ended') {
+    return act(`name:${name}`, (was) => ({
+      ...without(was, name),
+      notRecurring: [...was.notRecurring.filter((n) => n.name !== name), { name, endedOn: action === 'ended' ? was.today : null }],
+    }), () => api('/api/mobile/recurring', { body: { action, name } }));
+  }
+  function restore(name: string) {
+    return act(`name:${name}`, (was) => ({ ...was, notRecurring: was.notRecurring.filter((n) => n.name !== name) }), () => api('/api/mobile/recurring', { body: { action: 'restore', name } }));
+  }
+  const busy = (name: string) => pending.has(`name:${name}`);
+  /** Where a line came from: its latest charges, as the bank wrote them. */
+  const sources = (f: Found) => open === f.key && f.charges?.length ? (
+    <View style={{ marginTop: 8, marginLeft: 48, gap: 6, padding: 10, borderRadius: 12, backgroundColor: c.surface2 }}>
+      <Text style={[type.footnote, { color: c.textMuted }]}>Found in these charges, as your bank shows them:</Text>
+      {f.charges.map((x, i) => (
+        <View key={`${x.date}-${i}`} style={{ flexDirection: 'row', gap: 8 }}>
+          <Text style={[type.footnote, { color: c.textMuted, width: 48 }]}>{shortDate(x.date)}</Text>
+          <Text style={[type.footnote, { color: c.text, flex: 1 }]}>{x.bankText}{x.account ? <Text style={{ color: c.textMuted }}>{` · ${x.account}`}</Text> : null}</Text>
+          <Text style={[type.footnote, { color: c.text, fontVariant: ['tabular-nums'] }]}>{exact(x.amountMinor)}</Text>
+        </View>
+      ))}
+    </View>
+  ) : null;
+  const toggleSources = (key: string) => setOpen((was) => (was === key ? null : key));
 
   if (!d) return <Screen section="home" title="Bills & recurring" back><Loading error={error} /></Screen>;
 
@@ -146,8 +190,8 @@ export default function Bills() {
                     <Text style={[type.body, { color: c.text, fontVariant: ['tabular-nums'] }]}>{exact(h.amountMinor)}</Text>
                   </View>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginLeft: 48 }}>
-                    <Pill label="It’s monthly" strong onPress={() => void confirm({ name: h.name, amountMinor: h.amountMinor, cadence: 'monthly', next: h.nextIfMonthly, accountId: h.accountId, categoryId: h.categoryId })} />
-                    <Pill label="Not a subscription" onPress={() => void dismiss(h.name, 'not-recurring')} />
+                    <Pill label="It’s monthly" strong busy={busy(h.name)} onPress={() => void confirm({ name: h.name, amountMinor: h.amountMinor, cadence: 'monthly', next: h.nextIfMonthly, accountId: h.accountId, categoryId: h.categoryId })} />
+                    <Pill label="Not a subscription" busy={busy(h.name)} onPress={() => void dismiss(h.name, 'not-recurring')} />
                   </View>
                 </View>
               ))}
@@ -215,7 +259,7 @@ export default function Bills() {
             <Card>
               {d.found.map((f, i) => (
                 <View key={f.key} style={{ paddingVertical: 10, borderBottomWidth: i < d.found.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Pressable onPress={() => toggleSources(f.key)} accessibilityRole="button" accessibilityHint="Shows the charges this was found in" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <CategoryIcon name={f.category ?? f.name} size={36} />
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -230,11 +274,13 @@ export default function Bills() {
                       </Text>
                     </View>
                     <Text style={[type.body, { color: f.kind === 'income' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{money(f.monthlyMinor)}/mo</Text>
-                  </View>
+                  </Pressable>
+                  {sources(f)}
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, marginLeft: 48 }}>
-                    <Pill label="Confirm" strong onPress={() => void confirm({ name: f.name, amountMinor: f.amountMinor, cadence: f.cadence, next: f.next, income: f.kind === 'income', accountId: f.accountId, categoryId: f.categoryId })} />
-                    {f.kind !== 'income' ? <Pill label="It ended" onPress={() => void dismiss(f.name, 'ended')} /> : null}
-                    <Pill label="Not recurring" onPress={() => void dismiss(f.name, 'not-recurring')} />
+                    <Pill label="Confirm" strong busy={busy(f.name)} onPress={() => void confirm({ name: f.name, amountMinor: f.amountMinor, cadence: f.cadence, next: f.next, income: f.kind === 'income', accountId: f.accountId, categoryId: f.categoryId })} />
+                    {f.kind !== 'income' ? <Pill label="It ended" busy={busy(f.name)} onPress={() => void dismiss(f.name, 'ended')} /> : null}
+                    <Pill label="Not recurring" busy={busy(f.name)} onPress={() => void dismiss(f.name, 'not-recurring')} />
+                    <Pill label={open === f.key ? 'Hide charges' : 'See charges'} onPress={() => toggleSources(f.key)} />
                   </View>
                 </View>
               ))}
@@ -247,11 +293,16 @@ export default function Bills() {
           <View>
             <SectionHeader title="Transfers and repayments that repeat" />
             <Card>
-              {d.moves.map((f, i) => row(f.key, <CategoryIcon name="transfer" size={36} />, f.name,
-                `${scheduleLine(f.cadence, f.next)} · next ${shortDate(f.next)}${f.account ? ` · from ${f.account}` : ''}`,
-                <Text style={[type.body, { color: c.text, fontVariant: ['tabular-nums'] }]}>{exact(f.amountMinor)}</Text>, i === d.moves.length - 1))}
+              {d.moves.map((f, i) => (
+                <View key={f.key}>
+                  {row(f.key, <CategoryIcon name="transfer" size={36} />, f.name,
+                    `${scheduleLine(f.cadence, f.next)} · next ${shortDate(f.next)}${f.account ? ` · from ${f.account}` : ''}`,
+                    <Text style={[type.body, { color: c.text, fontVariant: ['tabular-nums'] }]}>{exact(f.amountMinor)}</Text>, i === d.moves.length - 1 && open !== f.key, () => toggleSources(f.key))}
+                  {sources(f)}
+                </View>
+              ))}
             </Card>
-            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Money moved between your own accounts or onto a debt. Not a bill, and not counted as spending.</Text>
+            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Money moved between your own accounts or onto a debt, so not spending. Tap one to see the charges.</Text>
           </View>
         ) : null}
 
@@ -263,7 +314,7 @@ export default function Bills() {
         {showNo ? (
           <Card>
             {d.notRecurring.map((x, i) => row(x.name, <Icon name="xmark" size={14} color={c.textMuted} />, x.name, x.endedOn ? `Ended ${shortDate(x.endedOn)}: back if it’s charged again` : 'Not counted as a bill',
-              <Pressable onPress={() => void restore(x.name)} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: a.accent }]}>Undo</Text></Pressable>, i === d.notRecurring.length - 1))}
+              <Pressable onPress={() => void restore(x.name)} disabled={busy(x.name)} hitSlop={8} accessibilityRole="button" style={{ opacity: busy(x.name) ? 0.4 : 1 }}><Text style={[type.label, { color: a.accent }]}>Undo</Text></Pressable>, i === d.notRecurring.length - 1))}
           </Card>
         ) : null}
         {error ? <Text style={[type.footnote, { color: c.negative }]}>{error}</Text> : null}
@@ -272,11 +323,12 @@ export default function Bills() {
   );
 }
 
-function Pill({ label, onPress, strong }: { label: string; onPress: () => void; strong?: boolean }) {
+function Pill({ label, onPress, strong, busy }: { label: string; onPress: () => void; strong?: boolean; busy?: boolean }) {
   const c = useColors();
   const a = useAccent();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: strong ? a.soft : c.surface2, opacity: pressed ? 0.6 : 1 })}>
+    <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: Boolean(busy), busy: Boolean(busy) }}
+      style={({ pressed }) => ({ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: strong ? a.soft : c.surface2, opacity: busy ? 0.45 : pressed ? 0.6 : 1 })}>
       <Text style={[type.label, { color: strong ? a.accent : c.text }]}>{label}</Text>
     </Pressable>
   );

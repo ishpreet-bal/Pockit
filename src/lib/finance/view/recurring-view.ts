@@ -12,9 +12,10 @@
  * The overview adds up the same lines the forecast uses, so the two can't disagree.
  */
 import 'server-only';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { withUser } from '@/lib/db/client';
-import { accounts as accountsTable, debts } from '@/lib/db/schema';
+import { accounts as accountsTable, debts, transactions as txTable } from '@/lib/db/schema';
+import { displayAccountName } from '@/lib/bank/names';
 import type { WorkspaceRepo } from '@/lib/data/repository';
 import { cardsDue } from '@/lib/finance/cards';
 import { dismissalName, subscriptionHints, upcomingOccurrences, type DetectedSeries } from '@/lib/finance/recurring';
@@ -47,6 +48,16 @@ export async function buildRecurringView(repo: WorkspaceRepo, userId: string, wo
   const said = new Set([...dismissed.map(dismissalName), ...manual.map((m) => m.name)].map((x) => recurringKey(x)));
   const hints = subscriptionHints(txns, today, [...series, ...detected]).filter((h) => !said.has(h.key.slice(5)) && !series.some((s) => s.name === h.name));
 
+  // Where each line came from: the charges it was found in, with the bank's own
+  // wording, so "Membership Fee Installment from Amex" can be checked at a glance.
+  const recentIds = [...new Set(found.flatMap((s) => s.transactionIds.slice(-6)))];
+  const originals = new Map((recentIds.length ? await withUser(userId, (tx) => tx.select({ id: txTable.id, original: txTable.originalDescription, description: txTable.description })
+    .from(txTable).where(and(eq(txTable.workspaceId, workspaceId), inArray(txTable.id, recentIds)))) : []).map((r) => [r.id, r.original ?? r.description]));
+  const txnById = new Map(txns.map((t) => [t.id, t]));
+  const chargesOf = (s: DetectedSeries) => s.transactionIds.slice(-6).reverse().map((id) => txnById.get(id)).filter((t) => t !== undefined).map((t) => ({
+    date: t.postedDate, amountMinor: abs(t.baseAmountMinor), bankText: originals.get(t.id) ?? t.description, account: acctName.get(t.accountId) ?? null,
+  }));
+
   const recentCut = addDays(today, -60);
   const foundRow = (s: DetectedSeries) => {
     const change = s.priceChanges[s.priceChanges.length - 1] ?? null;
@@ -62,6 +73,8 @@ export async function buildRecurringView(repo: WorkspaceRepo, userId: string, wo
       priceChange: change && change.date >= addDays(today, -90) ? { date: change.date, fromMinor: abs(change.fromMinor), toMinor: abs(change.toMinor) } : null,
       monthlyMinor: lineMonthly({ amountMinor: abs(s.amountMinor), intervalDays: s.intervalDays, cadence: s.cadence }),
       direction: s.direction,
+      /** The latest charges it was found in, newest first, with the bank's own wording. */
+      charges: chargesOf(s),
     };
   };
   const foundRows = found.map(foundRow);
@@ -115,7 +128,7 @@ export async function buildRecurringView(repo: WorkspaceRepo, userId: string, wo
       account: acctName.get(h.accountId) ?? null, accountId: h.accountId, categoryId: h.categoryId,
     })),
     notRecurring: dismissed.map((d) => ({ name: dismissalName(d), endedOn: typeof d === 'string' ? null : d.endedOn })),
-    cards: cardsDue(cardRows.map((r) => ({ ...r, balanceMinor: null, statementBalanceMinor: n(r.statementBalanceMinor), minimumPaymentMinor: n(r.minimumPaymentMinor) })), today),
+    cards: cardsDue(cardRows.map((r) => ({ ...r, name: displayAccountName(r.name, r.institution, r.mask), balanceMinor: null, statementBalanceMinor: n(r.statementBalanceMinor), minimumPaymentMinor: n(r.minimumPaymentMinor) })), today),
     debts: debtRows.map((d) => ({ id: d.id, name: d.name, balanceMinor: Number(d.balanceMinor), minPaymentMinor: n(d.minPaymentMinor), paymentDay: d.paymentDay })),
   };
 }

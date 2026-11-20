@@ -92,6 +92,17 @@ describe('what the bank\'s own wording says', () => {
     // Money sent TO you could be a friend paying back: not income, Plaid's call stands.
     expect(textType('E-TRANSFER RECEIVED Sam', 'chequing', false)).toBeNull();
   });
+  it('a fee charged to a card is spending, even filed under loan payments; the instalment it plans is not', () => {
+    const loan = { primary: 'LOAN_PAYMENTS', detailed: 'LOAN_PAYMENTS_OTHER_PAYMENT' };
+    expect(txType({ amount: 12.99, name: 'Membership Fee Installment', personal_finance_category: loan }, 'credit_card')).toBe('expense');
+    expect(txType({ amount: 2.58, name: 'Monthly Installment Fee', personal_finance_category: loan }, 'credit_card')).toBe('expense');
+    expect(txType({ amount: 120, name: 'ANNUAL FEE', personal_finance_category: loan }, 'credit_card')).toBe('expense');
+    expect(txType({ amount: 3.5, name: 'FRAIS MENSUELS', personal_finance_category: loan }, 'credit_card')).toBe('expense');
+    // Repaying a purchase already counted: still not spending.
+    expect(txType({ amount: 41.66, name: 'PLAN IT INSTALLMENT', personal_finance_category: loan }, 'credit_card')).toBe('transfer');
+    // A payment onto the card is still a payment, whatever its wording.
+    expect(txType({ amount: -100, name: 'PAYMENT - THANK YOU', personal_finance_category: loan }, 'credit_card')).toBe('transfer');
+  });
   it('an ordinary purchase is left to Plaid', () => {
     expect(textType('TIM HORTONS #1234', 'chequing', true)).toBeNull();
     expect(textType('VISA DEBIT PURCHASE LOBLAWS', 'chequing', true)).toBeNull();

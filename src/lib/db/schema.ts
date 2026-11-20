@@ -1241,3 +1241,51 @@ export const passwordResets = pockit.table('password_resets', {
   usedAt: timestamp('used_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ------------------------------------------------------------------ */
+/* Bank and card history (0024): disconnecting, replacing, reconnecting */
+/* ------------------------------------------------------------------ */
+
+/** What happened to an account: disconnected (history kept), replaced, merged, or kept separate. */
+export const accountEvents = pockit.table('account_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  accountId: uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull().$type<'disconnected' | 'replaced_by' | 'merged_into' | 'kept_separate'>(),
+  otherAccountId: uuid('other_account_id').references(() => accounts.id, { onDelete: 'set null' }),
+  institution: text('institution'),
+  details: jsonb('details'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A newly connected account that looks like one already here, and what the person decided. */
+export const accountMatches = pockit.table('account_matches', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  newAccountId: uuid('new_account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  existingAccountId: uuid('existing_account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull().$type<'reconnect' | 'replacement' | 'overlap'>(),
+  score: integer('score').notNull(),
+  reasons: jsonb('reasons').notNull().$type<string[]>(),
+  stats: jsonb('stats').$type<Record<string, unknown> | null>(),
+  status: text('status').notNull().default('pending').$type<'pending' | 'replaced' | 'merged' | 'separate'>(),
+  decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A new transaction that looks like one already recorded. Held out of totals until decided. */
+export const transactionMatches = pockit.table('transaction_matches', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  accountMatchId: uuid('account_match_id').references(() => accountMatches.id, { onDelete: 'cascade' }),
+  incomingTransactionId: uuid('incoming_transaction_id').notNull().references(() => transactions.id, { onDelete: 'cascade' }),
+  existingTransactionId: uuid('existing_transaction_id').notNull().references(() => transactions.id, { onDelete: 'cascade' }),
+  confidence: text('confidence').notNull().$type<'certain' | 'likely' | 'unsure'>(),
+  score: integer('score').notNull(),
+  reasons: jsonb('reasons').notNull().$type<string[]>(),
+  status: text('status').notNull().default('pending').$type<'pending' | 'duplicate' | 'distinct'>(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
