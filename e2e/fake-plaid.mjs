@@ -12,6 +12,12 @@
 //   POST /fake/login-expired     the next call fails with ITEM_LOGIN_REQUIRED
 //   GET  /fake/calls             every call received, to check the keys travelled in headers
 //   POST /fake/reset             forget test state between runs
+//   POST /fake/next-item {mode}  how the next login looks: 'same' (default) or
+//                                'reconnect' (the same accounts and purchases, new ids,
+//                                as Plaid gives a bank connected again)
+//   POST /fake/replace-card      the Visa is replaced: a new account and number; its
+//                                recent history comes again under new ids, plus new buys
+//   POST /fake/add-card          a genuinely new Mastercard appears, with its own buys
 
 import { createServer } from 'node:http';
 import { createHash, generateKeyPairSync, sign as signData } from 'node:crypto';
@@ -80,6 +86,22 @@ const NEXT = () => ({
   removed: [{ transaction_id: 'txn_pending_sbux' }, { transaction_id: INITIAL.find((x) => x.name.startsWith('POS 4021')).transaction_id }],
 });
 
+// Variants of the bank, for the history tests (e2e/bank-history.mjs).
+let nextMode = 'same';
+let cardSwap = false;
+let extraCard = false;
+const NEW_VISA = { ...ACCOUNTS[2], account_id: 'acc_visa_new', mask: '4444', balances: { current: 219.4, available: 4780.6, limit: 5000, iso_currency_code: 'CAD' } };
+const MC = { account_id: 'acc_mc', name: 'Mastercard', official_name: 'World Elite Mastercard', mask: '5555', type: 'credit', subtype: 'credit card', balances: { current: 88.15, available: 2911.85, iso_currency_code: 'CAD' } };
+const suffix = (mode) => (mode === 'reconnect' ? '_r' : '');
+function accountsFor(item) {
+  const s = suffix(item.mode);
+  let list = ACCOUNTS.map((a) => ({ ...a, account_id: a.account_id + s }));
+  if (cardSwap) list = list.filter((a) => !a.account_id.startsWith('acc_visa')).concat([{ ...NEW_VISA, account_id: NEW_VISA.account_id + s }]);
+  if (extraCard) list = list.concat([{ ...MC, account_id: MC.account_id + s }]);
+  return list;
+}
+const initialFor = (item) => INITIAL.map((x) => ({ ...x, account_id: x.account_id + suffix(item.mode), transaction_id: x.transaction_id + suffix(item.mode) }));
+
 const links = new Map(); // link_token → { done, user }
 const items = new Map(); // access_token → { item_id, version, removed }
 let pendingDelta = null;
@@ -128,7 +150,23 @@ const server = createServer(async (req, res) => {
     const r = await fetch(`${APP}/api/webhooks/plaid`, { method: 'POST', headers: { 'content-type': 'application/json', 'plaid-verification': body.unsigned ? '' : jwt }, body: payload });
     return json(res, 200, { status: r.status, body: await r.json().catch(() => null) });
   }
-  if (url.pathname === '/fake/reset') { pendingDelta = null; loginExpired = false; calls.length = 0; return json(res, 200, { ok: true }); }
+  if (url.pathname === '/fake/reset') { pendingDelta = null; loginExpired = false; calls.length = 0; nextMode = 'same'; cardSwap = false; extraCard = false; return json(res, 200, { ok: true }); }
+  if (url.pathname === '/fake/next-item') { nextMode = body.mode ?? 'same'; return json(res, 200, { ok: true }); }
+  if (url.pathname === '/fake/replace-card') {
+    // The bank moves the card's recent history onto the replacement (new ids), and new buys follow.
+    cardSwap = true;
+    const moved = INITIAL.filter((x) => x.account_id === 'acc_visa' && !x.pending).map((x) => ({ ...x, account_id: 'acc_visa_new', transaction_id: `${x.transaction_id}_new` }));
+    pendingDelta = { added: [...moved, t('acc_visa_new', 54.2, 0, 'COSTCO WHOLESALE #530', 'Costco', pfc('GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_SUPERSTORES'))], modified: [], removed: [] };
+    return json(res, 200, { ok: true, moved: moved.length });
+  }
+  if (url.pathname === '/fake/add-card') {
+    extraCard = true;
+    pendingDelta = { added: [
+      t('acc_mc', 63.4, 2, 'INDIGO #212', 'Indigo', pfc('GENERAL_MERCHANDISE', 'GENERAL_MERCHANDISE_BOOKSTORES_AND_NEWSSTANDS')),
+      t('acc_mc', 4.85, 1, 'TIM HORTONS #4412', 'Tim Hortons', pfc('FOOD_AND_DRINK', 'FOOD_AND_DRINK_COFFEE')),
+    ], modified: [], removed: [] };
+    return json(res, 200, { ok: true });
+  }
 
   // Every real Plaid call: the keys must be present, in the headers, not the body.
   calls.push({ path: url.pathname, headerKeys: Boolean(req.headers['plaid-client-id'] && req.headers['plaid-secret']), bodyHasSecret: 'secret' in body || 'client_id' in body });
@@ -150,13 +188,14 @@ const server = createServer(async (req, res) => {
     }
     case '/item/public_token/exchange': {
       const access = `access-sandbox-${Math.random().toString(36).slice(2)}`;
-      items.set(access, { item_id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, version: 0 });
+      items.set(access, { item_id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, version: 0, mode: nextMode });
+      nextMode = 'same';
       return json(res, 200, { access_token: access, item_id: items.get(access).item_id, request_id: 'fake' });
     }
     case '/accounts/get': {
       if (!items.has(body.access_token)) return plaidError(res, 400, 'INVALID_ACCESS_TOKEN', 'could not find matching access token');
       if (loginExpired) return plaidError(res, 400, 'ITEM_LOGIN_REQUIRED', 'the login details of this item have changed');
-      return json(res, 200, { accounts: ACCOUNTS, item: { item_id: items.get(body.access_token).item_id, institution_id: 'ins_109508' }, request_id: 'fake' });
+      return json(res, 200, { accounts: accountsFor(items.get(body.access_token)), item: { item_id: items.get(body.access_token).item_id, institution_id: 'ins_109508' }, request_id: 'fake' });
     }
     case '/transactions/sync': {
       const item = items.get(body.access_token);
@@ -167,20 +206,25 @@ const server = createServer(async (req, res) => {
       const cursor = body.cursor ?? '';
       if (!cursor || cursor.startsWith('p')) {
         const offset = cursor ? Number(cursor.slice(1)) : 0;
-        const page = INITIAL.slice(offset, offset + Math.min(count, 10));
-        const more = offset + page.length < INITIAL.length;
-        return json(res, 200, { added: page, modified: [], removed: [], next_cursor: more ? `p${offset + page.length}` : 'v1', has_more: more, transactions_update_status: 'HISTORICAL_UPDATE_COMPLETE', accounts: ACCOUNTS, request_id: 'fake' });
+        const all = initialFor(item);
+        const page = all.slice(offset, offset + Math.min(count, 10));
+        const more = offset + page.length < all.length;
+        return json(res, 200, { added: page, modified: [], removed: [], next_cursor: more ? `p${offset + page.length}` : 'v1', has_more: more, transactions_update_status: 'HISTORICAL_UPDATE_COMPLETE', accounts: accountsFor(item), request_id: 'fake' });
       }
-      if (cursor === 'v1' && pendingDelta) {
+      if (cursor.startsWith('v') && pendingDelta) {
         const d = pendingDelta; pendingDelta = null;
-        return json(res, 200, { ...d, next_cursor: 'v2', has_more: false, transactions_update_status: 'HISTORICAL_UPDATE_COMPLETE', accounts: ACCOUNTS, request_id: 'fake' });
+        // The ids this login uses (a reconnected login has its own).
+        const sfx = suffix(item.mode);
+        for (const k of ['added', 'modified']) d[k] = d[k].map((x) => ({ ...x, account_id: x.account_id + sfx, transaction_id: x.transaction_id + sfx }));
+        d.removed = d.removed.map((x) => ({ transaction_id: x.transaction_id + sfx }));
+        return json(res, 200, { ...d, next_cursor: `v${Number(cursor.slice(1)) + 1}`, has_more: false, transactions_update_status: 'HISTORICAL_UPDATE_COMPLETE', accounts: accountsFor(item), request_id: 'fake' });
       }
-      return json(res, 200, { added: [], modified: [], removed: [], next_cursor: cursor, has_more: false, transactions_update_status: 'HISTORICAL_UPDATE_COMPLETE', accounts: ACCOUNTS, request_id: 'fake' });
+      return json(res, 200, { added: [], modified: [], removed: [], next_cursor: cursor, has_more: false, transactions_update_status: 'HISTORICAL_UPDATE_COMPLETE', accounts: accountsFor(item), request_id: 'fake' });
     }
     case '/liabilities/get': {
       if (!items.has(body.access_token)) return plaidError(res, 400, 'INVALID_ACCESS_TOKEN', 'could not find matching access token');
       // The Visa's statement: due in 9 days, so it shows as coming up.
-      return json(res, 200, { accounts: ACCOUNTS, liabilities: { credit: [{
+      return json(res, 200, { accounts: accountsFor(items.get(body.access_token)), liabilities: { credit: [{
         account_id: 'acc_visa', last_statement_balance: 588.12, minimum_payment_amount: 25, next_payment_due_date: day(-9),
         last_payment_date: day(24), last_statement_issue_date: day(12), is_overdue: false,
         aprs: [{ apr_percentage: 20.99, apr_type: 'purchase_apr', balance_subject_to_apr: null, interest_charge_amount: null }],

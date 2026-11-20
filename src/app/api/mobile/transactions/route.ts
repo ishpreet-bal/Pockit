@@ -121,8 +121,9 @@ export async function GET(request: Request) {
     categories: categories
       .filter((c) => c.kind === 'expense' || c.kind === 'income')
       .map((c) => ({ id: c.id, name: c.name, icon: c.icon, kind: c.kind, parentId: c.parentId })),
-    accounts: accounts
-      .filter((a) => a.isActive)
-      .map((a) => ({ id: a.id, name: a.name, type: a.type, currency: a.currency })),
+    // Accounts no longer updating (a disconnected bank, a replaced card) are still
+    // here to filter by: their history is. Marked so they read as past.
+    accounts: [...accounts.filter((a) => a.isActive), ...accounts.filter((a) => !a.isActive && txns.some((t) => t.accountId === a.id))]
+      .map((a) => ({ id: a.id, name: a.isActive ? a.name : `${a.name} (past)`, type: a.type, currency: a.currency, active: a.isActive })),
   });
 }

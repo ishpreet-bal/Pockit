@@ -9,6 +9,7 @@ import { WorkspaceRepo } from '@/lib/data/repository';
 import { allAccountBalances } from '@/lib/finance/ledger';
 import { addDays, todayIn } from '@/lib/finance/period';
 import { formatMoney } from '@/lib/money';
+import { pastAccounts } from '@/lib/bank/lifecycle';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +18,9 @@ export async function GET() {
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
-  const [accounts, txns, raw] = await Promise.all([
+  const [accounts, txns, raw, past] = await Promise.all([
     repo.listAccounts(), repo.listTransactions({ includeSplits: false, includeShares: false }), repo.listAccountsRaw(),
+    pastAccounts({ userId: ctx.user.id, workspaceId: ctx.workspace.id }),
   ]);
   const extra = new Map(raw.map((r) => [r.id, { paymentDueDay: r.paymentDueDay, fromBank: Boolean(r.externalProvider) }]));
   const balances = new Map(allAccountBalances(accounts, txns, todayIn(ctx.user.timezone)).map((b) => [b.accountId, b]));
@@ -35,6 +37,11 @@ export async function GET() {
         fromBank: extra.get(a.id)?.fromBank ?? false,
       };
     }),
+    /**
+     * Accounts Pockit no longer hears from (a disconnected bank, a replaced card), with
+     * their transactions still here. Their balances don't count; their history does.
+     */
+    past: past.map((a) => ({ id: a.id, name: a.name, type: a.type, count: a.count, first: a.first, last: a.last, why: a.why })),
   });
 }
 

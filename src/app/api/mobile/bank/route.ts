@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
-import { and, eq, like } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
-import { accounts, bankConnections } from '@/lib/db/schema';
-import { openToken, plaidConfigured, removeItem } from '@/lib/bank/plaid';
-import { audit } from '@/lib/auth/session';
+import { bankConnections } from '@/lib/db/schema';
+import { plaidConfigured } from '@/lib/bank/plaid';
+import { listReviews } from '@/lib/bank/lifecycle';
+import { disconnect } from './disconnect';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,27 +17,20 @@ export async function GET() {
     id: bankConnections.id, institution: bankConnections.institutionName, status: bankConnections.status,
     error: bankConnections.error, lastSyncedAt: bankConnections.lastSyncedAt,
   }).from(bankConnections).where(eq(bankConnections.workspaceId, ctx.workspace.id)));
-  return NextResponse.json({ available: plaidConfigured(), connections: rows });
+  // Open questions from connecting: "is this the card you had before?", and transactions to check.
+  const reviews = await listReviews({ userId: ctx.user.id, workspaceId: ctx.workspace.id });
+  return NextResponse.json({ available: plaidConfigured(), connections: rows, reviews: reviews.matches, toCheck: reviews.toCheck });
 }
 
 /**
- * Disconnect a bank: Plaid forgets the login and we delete the token. Accounts and
- * past transactions stay (they're your history) but stop updating.
+ * Disconnect a bank (the original endpoint, kept for older app builds). Its history is
+ * kept, and its accounts stop counting as money you have. The choice of what to keep
+ * is POST /api/mobile/bank/[id]/disconnect.
  */
 export async function DELETE(request: Request) {
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const id = new URL(request.url).searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'Which bank?' }, { status: 400 });
-  const conn = (await withUser(ctx.user.id, (tx) => tx.select().from(bankConnections)
-    .where(and(eq(bankConnections.id, id), eq(bankConnections.workspaceId, ctx.workspace.id))).limit(1)))[0];
-  if (!conn) return NextResponse.json({ error: 'Not found.' }, { status: 404 });
-  try { await removeItem(openToken(conn.accessTokenEnc, conn.workspaceId)); } catch { /* already gone at Plaid — still forget it here */ }
-  await withUser(ctx.user.id, async (tx) => {
-    await tx.update(accounts).set({ externalProvider: null, externalId: null })
-      .where(and(eq(accounts.workspaceId, ctx.workspace.id), like(accounts.externalProvider, `plaid:${conn.id}`)));
-    await tx.delete(bankConnections).where(eq(bankConnections.id, conn.id));
-  });
-  await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: 'bank.disconnect', entity: 'bank_connection', entityId: conn.id, metadata: { institution: conn.institutionName } });
-  return NextResponse.json({ ok: true });
+  return disconnect(ctx, id, { mode: 'keep' });
 }

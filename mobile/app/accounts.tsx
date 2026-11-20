@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { claimPendingBank, connectBank, disconnectBank, listConnections, syncBanks, waitForBank, type Connection } from '@/lib/bank';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { CHOICES, TITLES, claimPendingBank, connectBank, decideReview, listConnections, syncBanks, takeBankFlash, waitForBank, type Connection, type Review } from '@/lib/bank';
 import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { Button, Chip, ChipRow, Field, FormError, toMinor } from '@/components/form';
 import { AllYourMoney } from '@/components/Money';
@@ -10,6 +11,7 @@ import { PREVIEW } from '@/lib/session';
 import { useSummary } from '@/lib/summary';
 import { space, type, useColors } from '@/theme/tokens';
 
+interface Past { id: string; name: string; type: string; count: number; first: string | null; last: string | null; why: string }
 interface Account {
   id: string; name: string; type: string; currency: string;
   balanceMinor: number; balanceFormatted: string; normalBalance: 'debit' | 'credit';
@@ -36,15 +38,36 @@ export default function Accounts() {
   const [newBalance, setNewBalance] = useState('');
   const [dueDay, setDueDay] = useState('');
 
-  const [banks, setBanks] = useState<{ available: boolean; connections: Connection[] } | null>(PREVIEW ? { available: true, connections: [] } : null);
+  const [banks, setBanks] = useState<{ available: boolean; connections: Connection[]; reviews?: Review[]; toCheck?: number } | null>(PREVIEW ? { available: true, connections: [] } : null);
   const [bankBusy, setBankBusy] = useState<string | null>(null);
+  const [past, setPast] = useState<Past[]>([]);
+  const deciding = useRef<string | null>(null);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (PREVIEW) return;
-    api<{ accounts: Account[] }>('/api/mobile/balance').then((r) => setAccounts(r.accounts)).catch((e) => setError(e instanceof Error ? e.message : 'Couldn’t load your accounts.'));
+    api<{ accounts: Account[]; past?: Past[] }>('/api/mobile/balance').then((r) => { setAccounts(r.accounts); setPast(r.past ?? []); }).catch((e) => setError(e instanceof Error ? e.message : 'Couldn’t load your accounts.'));
     listConnections().then(setBanks).catch(() => setBanks({ available: false, connections: [] }));
   }, []);
-  useEffect(load, [load]);
+  // Every time the screen is in front, so coming back from disconnecting or a review shows the result.
+  useFocusEffect(useCallback(() => {
+    load();
+    const flash = takeBankFlash();
+    if (flash) { setNote(flash); setError(null); }
+  }, [load]));
+
+  /** "Is this the card you had before?", answered straight from the card. One answer, however many taps. */
+  async function answer(r: Review, decision: 'replace' | 'merge' | 'separate') {
+    if (deciding.current) return;
+    deciding.current = r.id; setDecidingId(`${r.id}:${decision}`); setError(null); setNote(null);
+    try {
+      const done = await decideReview(r.id, decision);
+      setBanks((b) => b ? { ...b, reviews: (b.reviews ?? []).filter((x) => x.id !== r.id) } : b);
+      setNote([CHOICES.find((c2) => c2.value === decision)!.title + ': done.', done.stillToCheck ? `${done.stillToCheck} close call${done.stillToCheck === 1 ? '' : 's'} left to check below.` : ''].filter(Boolean).join(' '));
+      await refresh(); load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t save. Nothing was changed.'); }
+    finally { deciding.current = null; setDecidingId(null); }
+  }
   // Back from the bank's page after the phone reloaded Pockit: finish what was started.
   useEffect(() => {
     const p = PREVIEW ? null : claimPendingBank();
@@ -64,7 +87,7 @@ export default function Accounts() {
     try {
       const bank = await connectBank(setBankBusy);
       setBankBusy(null);
-      if (bank) { setNote(`${bank} is connected. Your transactions are coming in.`); await refresh(); load(); }
+      if (bank) { setNote(`${bank} is connected. Your transactions are coming in. If an account looks like one you had before, Pockit asks below.`); await refresh(); load(); }
       else setNote('Connection wasn’t finished. You can try again any time.');
     } catch (e) { setBankBusy(null); setError(e instanceof Error ? e.message : 'Couldn’t connect your bank.'); }
   }
@@ -91,28 +114,25 @@ export default function Accounts() {
       else setNote('Signing in wasn’t finished. You can try again any time.');
     } catch (e) { setBankBusy(null); setError(e instanceof Error ? e.message : 'Couldn’t reconnect your bank.'); }
   }
-  /** Tapping a bank: sign in again if it needs it, otherwise offer to disconnect (and ask first). */
+  /**
+   * Tapping a bank: sign in again if it needs it, otherwise disconnect. Disconnecting
+   * opens its own screen, which explains what happens to the bank's history and lets
+   * the person keep it, remove it, or choose.
+   */
   function manage(b: Connection) {
     if (bankBusy) return;
     const name = b.institution ?? 'this bank';
-    const body = 'Pockit stops updating it. The transactions already here are kept.';
+    const remove = () => router.push(`/bank-remove/${b.id}`);
+    if (b.status !== 'reconnect') { remove(); return; }
     if (Platform.OS === 'web') {
-      if (b.status === 'reconnect' && globalThis.confirm?.(`Sign in to ${name} again?`)) { void signInAgain(b); return; }
-      if (globalThis.confirm?.(`Disconnect ${name}? ${body}`)) void disconnect(b.id);
+      if (globalThis.confirm?.(`Sign in to ${name} again? (Cancel to see the option to disconnect it.)`)) void signInAgain(b); else remove();
       return;
     }
-    Alert.alert(b.status === 'reconnect' ? `${name} needs you to sign in again` : name, b.status === 'reconnect' ? 'Your bank asked for your login again. Nothing is lost while it waits.' : undefined, [
-      ...(b.status === 'reconnect' ? [{ text: 'Sign in again', onPress: () => void signInAgain(b) }] : []),
-      { text: 'Disconnect', style: 'destructive' as const, onPress: () => Alert.alert(`Disconnect ${name}?`, body, [
-        { text: 'Cancel', style: 'cancel' }, { text: 'Disconnect', style: 'destructive', onPress: () => void disconnect(b.id) },
-      ]) },
-      { text: 'Cancel', style: 'cancel' as const },
+    Alert.alert(`${name} needs you to sign in again`, 'Your bank asked for your login again. Nothing is lost while it waits.', [
+      { text: 'Sign in again', onPress: () => void signInAgain(b) },
+      { text: 'Disconnect…', style: 'destructive', onPress: remove },
+      { text: 'Cancel', style: 'cancel' },
     ]);
-  }
-  async function disconnect(id: string) {
-    setBankBusy('Disconnecting…');
-    try { await disconnectBank(id); load(); setNote('Disconnected. Your past transactions are kept.'); } catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t disconnect.'); }
-    finally { setBankBusy(null); }
   }
 
   async function saveDue() {
@@ -149,6 +169,26 @@ export default function Accounts() {
     <Screen section="more" title="Accounts" back>
       {!accounts ? <Loading error={error} /> : (
         <>
+          {(banks?.reviews ?? []).map((r) => (
+            <Card key={r.id} style={{ paddingVertical: space.lg, gap: 10, marginBottom: space.lg }}>
+              <Text style={[type.headline, { color: c.text }]}>{TITLES[r.kind]}</Text>
+              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>
+                {r.newAccount?.name ?? 'The account you just connected'} looks like {r.existingAccount?.name ?? 'one already in Pockit'}. {r.reasons.slice(0, 2).join('. ')}.
+                {r.held ? ` ${r.held} of its transactions look already recorded: they’re left out of your totals until you choose.` : ''}
+              </Text>
+              {/* The likeliest answer first: a replacement card replaces; the same account reconnected merges. */}
+              {(r.kind === 'replacement' ? CHOICES : [CHOICES[1]!, CHOICES[0]!, CHOICES[2]!]).map((o, i) => (
+                <Button key={o.value} label={o.title} variant={i === 0 ? 'primary' : 'secondary'} loading={decidingId === `${r.id}:${o.value}`} disabled={decidingId !== null}
+                  onPress={() => void answer(r, o.value)} />
+              ))}
+              <Button label="Review manually" variant="plain" disabled={decidingId !== null} onPress={() => router.push(`/bank-review/${r.id}`)} />
+            </Card>
+          ))}
+          {banks?.toCheck ? (
+            <Card style={{ marginBottom: space.lg }}>
+              <Row icon="exclamationmark.circle" title={`${banks.toCheck} possible duplicate${banks.toCheck === 1 ? '' : 's'} to check`} detail="Left out of your totals until you say" value="Check" valueColor={c.section.home.accent} last onPress={() => router.push('/bank-review/check')} />
+            </Card>
+          ) : null}
           {summary?.home.parts?.length ? <View style={{ marginBottom: space.lg }}><AllYourMoney d={summary} /></View> : null}
           {accounts.length === 0 ? <EmptyCard title="No accounts yet" body="Add your everyday balance below, or connect a bank, to start tracking your money." /> : <Card>
             {accounts.map((acc, i) => (
@@ -199,6 +239,18 @@ export default function Accounts() {
               {banks && !banks.available ? 'Bank connection is coming soon. For now, add purchases or import a statement.' : 'Connect your bank and your transactions and balances add themselves. You sign in on your bank’s secure page through Plaid — Pockit never sees your password, and can’t move money.'}
             </Text>
           )}
+          {past.length ? (
+            <>
+              <SectionHeader title="Past accounts" />
+              <Card>
+                {past.map((p2, i) => (
+                  <Row key={p2.id} icon="clock" title={p2.name} detail={`${p2.why} · ${p2.count} transaction${p2.count === 1 ? '' : 's'} kept`}
+                    value="See" valueColor={c.textMuted} last={i === past.length - 1} onPress={() => router.push(`/(tabs)?view=activity&account=${p2.id}${p2.first ? `&from=${p2.first}` : ''}`)} />
+                ))}
+              </Card>
+              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20, marginTop: 8 }]}>Their history still counts in past months. Their balances don’t count any more.</Text>
+            </>
+          ) : null}
           {banks?.available ? (
             <View style={{ marginTop: space.md }}>
               <Button label={bankBusy ?? (banks.connections.length ? 'Connect another bank' : 'Connect a bank')} loading={Boolean(bankBusy)} onPress={() => void connect()} />

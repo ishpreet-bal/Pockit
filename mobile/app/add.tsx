@@ -51,7 +51,8 @@ export default function Add() {
 
   useEffect(() => {
     if (PREVIEW) return;
-    api<TxnPage>('/api/mobile/transactions').then(setMeta).catch((e) => setError(e instanceof Error ? e.message : 'Could not load categories.'));
+    // New purchases go on accounts still in use, never a disconnected or replaced one.
+    api<TxnPage>('/api/mobile/transactions').then((r) => setMeta({ ...r, accounts: r.accounts.filter((a) => (a as { active?: boolean }).active !== false) })).catch((e) => setError(e instanceof Error ? e.message : 'Could not load categories.'));
   }, []);
 
   // The everyday account is the sensible default; savings rarely pays for coffee.

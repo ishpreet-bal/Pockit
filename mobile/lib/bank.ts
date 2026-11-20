@@ -11,8 +11,19 @@ import { api, ApiError } from './api';
 
 export interface Connection { id: string; institution: string | null; status: 'active' | 'reconnect' | 'error'; error: string | null; lastSyncedAt: string | null }
 
+/** An account as the bank questions show it: what it's called, how much history it has. */
+export interface AccountBrief { id: string; name: string; institution: string | null; mask: string | null; type: string; isActive: boolean; connected: boolean; count: number; first: string | null; last: string | null }
+/** "Is this the card you had before?" */
+export interface Review {
+  id: string; kind: 'reconnect' | 'replacement' | 'overlap'; reasons: string[];
+  stats: { incomingInOverlap: number; matched: number; certain: number; likely: number; unsure: number } | null;
+  newAccount: AccountBrief | null; existingAccount: AccountBrief | null; held: number;
+}
+export interface PairSide { id: string; date: string; name: string; bankText: string; category: string | null; account: string | null; amountMinor: number }
+export interface Pair { id: string; confidence: 'certain' | 'likely' | 'unsure'; reasons: string[]; status: 'pending' | 'duplicate' | 'distinct'; incoming: PairSide; existing: PairSide }
+
 export async function listConnections() {
-  return api<{ available: boolean; connections: Connection[] }>('/api/mobile/bank');
+  return api<{ available: boolean; connections: Connection[]; reviews?: Review[]; toCheck?: number }>('/api/mobile/bank');
 }
 
 interface Pending { linkToken: string; ticket: string; connectionId?: string; at: number }
@@ -88,3 +99,40 @@ export async function waitForBank(p: Pending, onStatus: (s: string) => void): Pr
 
 export const syncBanks = () => api<{ synced: { id: string; ok: boolean }[] }>('/api/mobile/bank/sync', { method: 'POST' });
 export const disconnectBank = (id: string) => api(`/api/mobile/bank?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+/** A bank's accounts and history, to choose what to keep before disconnecting it. */
+export interface BankHistory {
+  id: string; institution: string | null;
+  accounts: { id: string; name: string; type: string; count: number; first: string | null; last: string | null }[];
+  transactions: { id: string; accountId: string; date: string; name: string; category: string | null; amountMinor: number }[];
+}
+export const bankHistory = (id: string) => api<BankHistory>(`/api/mobile/bank/${id}/history`);
+export type DisconnectChoice = { mode: 'keep' } | { mode: 'remove' } | { mode: 'select'; keepIds: string[] };
+export const disconnectWith = (id: string, choice: DisconnectChoice) =>
+  api<{ ok: true; institution: string | null; kept: number; removed: number }>(`/api/mobile/bank/${id}/disconnect`, { body: choice });
+
+export const reviewDetail = (id: string) => api<{ match: (Review & { status: string }) | null; pairs: Pair[] }>(`/api/mobile/bank/matches/${id}`);
+export const decideReview = (id: string, decision: 'replace' | 'merge' | 'separate', overrides: { duplicate?: string[]; distinct?: string[] } = {}) =>
+  api<{ ok: true; duplicates?: number; broughtIn?: number; stillToCheck?: number; alreadyDecided?: boolean }>(`/api/mobile/bank/matches/${id}`, { body: { decision, ...overrides } });
+export const pairsToCheck = () => api<{ match: null; pairs: Pair[] }>('/api/mobile/bank/pairs');
+export const decidePairs = (decisions: { id: string; status: 'duplicate' | 'distinct' }[]) => api<{ decided: number }>('/api/mobile/bank/pairs', { body: { decisions } });
+
+/** A sentence for the Accounts screen to show when it's next in front (after a bank screen closes). */
+let flash: string | null = null;
+export const setBankFlash = (s: string | null) => { flash = s; };
+export const takeBankFlash = () => { const s = flash; flash = null; return s; };
+
+/** How each kind of question is put, and what each answer does, in words. */
+export const TITLES: Record<Review['kind'], string> = {
+  reconnect: 'This looks like an account you had before',
+  replacement: 'This may be a replacement for an old card',
+  overlap: 'Much of this account’s history is already in Pockit',
+};
+
+/** What each choice does, in words. Shared with the Accounts screen's question card. */
+export const CHOICES: { value: 'replace' | 'merge' | 'separate'; title: string; detail: string }[] = [
+  { value: 'replace', title: 'Replace the previous card', detail: 'The new one is used from now on. The old one keeps its history but stops counting toward what you owe or have.' },
+  { value: 'merge', title: 'Merge their history', detail: 'One account. Transactions already in Pockit stay as they are (with your categories), and only the new ones are added.' },
+  { value: 'separate', title: 'Add as a separate account', detail: 'They’re different accounts. Everything from the new one is added, even what looks the same.' },
+];
+
