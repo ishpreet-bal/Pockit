@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import { Card, EmptyCard, formatMoney, HeaderActions, Loading, Screen, SectionHeader } from '@/components/ui';
@@ -11,7 +12,7 @@ import { createSpace, inviteToSpace, joinSpace, listSpaces, switchSpace, type Sp
 import { useSummary } from '@/lib/summary';
 import { TourTarget } from '@/lib/tour';
 import { soft, useToolTint } from '@/theme/palette';
-import { font, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
+import { font, type, useColors, useIsDark, fs } from '@/theme/tokens';
 
 interface Person { key: string; name: string; netMinor: number; owesYouMinor: number; youOweMinor: number; items: unknown[] }
 interface Friends { people: Person[]; owesYouMinor: number; youOweMinor: number }
@@ -67,7 +68,7 @@ export default function Together() {
     <Screen section="spending" title="Together" onRefresh={load} refreshing={refreshing} right={<HeaderActions />}>
       <GuestBanner />
       {!friends ? <Loading error={error} /> : (
-        <View style={{ gap: space.xl }}>
+        <View>
           {/* Who owes who, at a glance */}
           <TourTarget id="together">
             <Press onPress={() => router.push('/friends')} accessibilityRole="button" accessibilityLabel={`Balance with friends: ${net >= 0 ? 'coming back to you' : 'you owe'} ${formatMoney(Math.abs(net))}`} depth={0.985}
@@ -95,7 +96,7 @@ export default function Together() {
                   <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: soft(x.color, dark) }}>
                     <Icon name={x.icon} size={18} color={x.color} />
                   </View>
-                  <Text style={[type.label, { color: c.text }]} numberOfLines={2}>{x.label}</Text>
+                  <Text style={[type.label, { color: c.text }]}>{x.label}</Text>
                 </Press>
               ))}
             </View>
@@ -127,8 +128,8 @@ function Stat({ label, value, color }: { label: string; value: number; color: st
   const c = useColors();
   return (
     <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: c.bg }}>
-      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{label}</Text>
-      <Text style={[type.headline, { color, fontVariant: ['tabular-nums'] }]} numberOfLines={1} adjustsFontSizeToFit>{formatMoney(value, { cents: false })}</Text>
+      <Text style={[type.footnote, { color: c.textMuted }]}>{label}</Text>
+      <Text style={[type.headline, { color, fontVariant: ['tabular-nums'] }]}>{formatMoney(value, { cents: false })}</Text>
     </View>
   );
 }
@@ -148,8 +149,8 @@ function SpaceCard({ sp, onOpen }: { sp: Space; onOpen: (path: '/new-goal' | '/b
   };
   const btn = (label: string, go: () => void) => (
     <Pressable onPress={go} accessibilityRole="button" disabled={busy}
-      style={({ pressed }) => ({ flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.7 : 1 })}>
-      <Text style={[type.label, { color: a.accent }]} numberOfLines={2}>{label}</Text>
+      style={({ pressed }) => ({ flex: 1, minHeight: 40, paddingVertical: 4, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: a.soft, opacity: pressed ? 0.7 : 1 })}>
+      <Text style={[type.label, { color: a.accent }]}>{label}</Text>
     </Pressable>
   );
   return (
@@ -157,8 +158,8 @@ function SpaceCard({ sp, onOpen }: { sp: Space; onOpen: (path: '/new-goal' | '/b
       <Pressable onPress={() => onOpen('/')} accessibilityRole="button" accessibilityHint="Opens this shared space" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Faces names={sp.members.map((m) => (m.you ? 'You' : m.name))} />
         <View style={{ flex: 1 }}>
-          <Text style={[type.headline, { color: c.text }]} numberOfLines={2}>{sp.name}</Text>
-          <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{sp.members.map((m) => (m.you ? 'You' : m.name)).join(', ')}</Text>
+          <Text style={[type.headline, { color: c.text }]}>{sp.name}</Text>
+          <Text style={[type.footnote, { color: c.textMuted }]}>{sp.members.map((m) => (m.you ? 'You' : m.name)).join(', ')}</Text>
         </View>
         <Icon name="chevron.right" size={12} color={c.textSubtle} />
       </Pressable>
@@ -219,7 +220,7 @@ function StartSpace({ onDone }: { onDone: () => void }) {
           accessibilityLabel={mode === 'start' ? 'Shared space name' : 'Invite code'}
           style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: c.bg, color: c.text, fontFamily: font.regular, fontSize: fs(16) }} />
         <Pressable onPress={() => void go()} disabled={!ok || busy} accessibilityRole="button"
-          style={{ height: 44, flexShrink: 0, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: ok ? a.accent : c.surface2 }}>
+          style={{ minHeight: 44, paddingVertical: 4, flexShrink: 0, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: ok ? a.accent : c.surface2 }}>
           <Text style={[type.label, { color: ok ? '#fff' : c.textSubtle }]}>{busy ? '…' : mode === 'start' ? 'Create' : 'Join'}</Text>
         </Pressable>
       </View>
@@ -240,7 +241,7 @@ function PersonRow({ p, last }: { p: Person; last: boolean }) {
       style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.border }}>
       <Faces names={[p.name]} />
       <View style={{ flex: 1 }}>
-        <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{p.name}</Text>
+        <Text style={[type.body, { color: c.text }]}>{p.name}</Text>
         <Text style={[type.footnote, { color: c.textMuted }]}>{p.netMinor === 0 ? 'even' : owesYou ? 'owes you' : 'you owe'}</Text>
       </View>
       <Text style={[type.bodyStrong, { color: p.netMinor === 0 ? c.textMuted : owesYou ? a.accent : c.negative, fontVariant: ['tabular-nums'] }]}>

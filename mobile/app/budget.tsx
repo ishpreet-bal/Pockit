@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, Switch, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { getPref, setPref } from '@/lib/prefs';
@@ -151,8 +152,8 @@ export default function Budget() {
               <View key={l.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10, borderBottomWidth: i < all.length - 1 ? 0.5 : 0, borderBottomColor: c.border }}>
                 <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: tint(l.name) }} />
                 <Pressable style={{ flex: 1 }} onPress={() => setManage(l)} accessibilityRole="button" accessibilityLabel={`${l.name}: rename or delete`}>
-                  <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{l.name}</Text>
-                  <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>
+                  <Text style={[type.body, { color: c.text }]}>{l.name}</Text>
+                  <Text style={[type.footnote, { color: c.textMuted }]}>
                     {l.averageMinor > 0 ? `Usually ${money(l.averageMinor)} a month` : l.spentMinor > 0 ? `${money(l.spentMinor)} so far` : l.flexible ? 'No spending yet' : 'Paid by your bills'}
                   </Text>
                 </Pressable>
@@ -222,7 +223,7 @@ export default function Budget() {
             </Card>
           ) : (
             <Card><Text style={[type.body, { color: c.textMuted, paddingVertical: space.md, lineHeight: 22 }]}>
-              {plan.incomeKnown ? 'Bills and savings use all of your expected pay, so there’s nothing left to split yet. Lower the savings target or review your bills.' : 'Add your pay and Pockit will work out what’s left for everyday spending and suggest a budget.'}
+              {plan.incomeKnown ? 'Bills and savings use all your pay. Lower savings or review bills.' : 'Add your pay and Pockit will work out what’s left for everyday spending and suggest a budget.'}
             </Text></Card>
           )}
           <FormError message={error} />
@@ -316,7 +317,7 @@ function SavingsTiming({ savings, onChanged }: { savings: NonNullable<Data['savi
         <View style={{ gap: 6 }}>
           <Text style={[type.footnote, { color: c.textMuted }]}>A different amount in {nextLabel} only</Text>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 44, borderRadius: 12, borderWidth: 1, borderColor: c.border, paddingHorizontal: 12, backgroundColor: c.bg }}>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: c.border, paddingHorizontal: 12, backgroundColor: c.bg }}>
               <Text style={{ fontFamily: font.medium, color: c.textMuted }}>$</Text>
               <TextInput accessibilityLabel={`Savings in ${nextLabel}`} value={oneText} onChangeText={(t) => setOneText(t.replace(/[^\d.]/g, ''))} keyboardType="decimal-pad" placeholder={String((usualMinor ?? 0) / 100)} placeholderTextColor={c.textSubtle}
                 style={[{ flex: 1, height: 42, marginLeft: 4, fontFamily: font.medium, color: c.text, padding: 0 }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
@@ -338,7 +339,7 @@ function Choice({ label, on, onPress, disabled }: { label: string; on: boolean; 
   const a = useAccent();
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ selected: on }}
-      style={({ pressed }) => ({ paddingHorizontal: 14, height: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: on ? a.accent : c.surface2, opacity: pressed || disabled ? 0.6 : 1 })}>
+      style={({ pressed }) => ({ paddingHorizontal: 14, minHeight: 36, paddingVertical: 4, borderRadius: 18, justifyContent: 'center', backgroundColor: on ? a.accent : c.surface2, opacity: pressed || disabled ? 0.6 : 1 })}>
       <Text style={[type.label, { color: on ? c.bg : c.text }]}>{label}</Text>
     </Pressable>
   );
@@ -390,7 +391,7 @@ function MonthCard({ data, onSaved }: { data: Data; onSaved: (targetMinor: numbe
       </View>
       {!plan.incomeKnown ? (
         <View style={{ paddingVertical: space.md, gap: space.md }}>
-          <Text style={[type.body, { color: c.text, lineHeight: 22 }]}>Add your pay and Pockit will work out what’s left for everyday spending after bills and savings.</Text>
+          <Text style={[type.body, { color: c.text, lineHeight: 22 }]}>Add your pay to see what’s left for everyday spending.</Text>
           <Button label="Add your pay" variant="secondary" onPress={() => router.push('/plan')} />
         </View>
       ) : (
@@ -406,7 +407,7 @@ function MonthCard({ data, onSaved }: { data: Data; onSaved: (targetMinor: numbe
       {plan.incomeKnown && open ? (
         <View style={{ paddingVertical: space.md, gap: space.sm, borderTopWidth: 0.5, borderTopColor: c.border }}>
           <Text style={[type.subhead, { color: c.text }]}>Save each month</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', height: 48, borderRadius: 12, borderWidth: 1, borderColor: c.border, paddingHorizontal: 12, backgroundColor: c.bg }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: c.border, paddingHorizontal: 12, backgroundColor: c.bg }}>
             <Text style={{ fontFamily: font.medium, color: c.textMuted, fontSize: fs(17) }}>$</Text>
             <TextInput accessibilityLabel="Monthly savings target" value={text} onChangeText={(t) => setText(t.replace(/[^\d.]/g, ''))} keyboardType="decimal-pad" autoFocus
               style={[{ flex: 1, height: 46, marginLeft: 4, fontFamily: font.medium, fontSize: fs(17), color: c.text, padding: 0 }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]} />
@@ -512,7 +513,7 @@ function ManageSheet({ line, all, onClose, onDone }: { line: Line | null; all: L
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {others.map((o) => (
               <Pressable key={o.id} onPress={() => setMoveTo(o.id)} accessibilityRole="button" accessibilityState={{ selected: moveTo === o.id }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 36, borderRadius: 18, borderWidth: 1, borderColor: moveTo === o.id ? tint(o.name) : c.border, backgroundColor: moveTo === o.id ? c.bg : c.surface }}>
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, paddingVertical: 4, borderRadius: 18, borderWidth: 1, borderColor: moveTo === o.id ? tint(o.name) : c.border, backgroundColor: moveTo === o.id ? c.bg : c.surface }}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tint(o.name) }} />
                 <Text style={[type.footnote, { color: c.text }]}>{o.name}</Text>
               </Pressable>

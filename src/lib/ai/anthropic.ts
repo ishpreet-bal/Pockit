@@ -6,7 +6,9 @@ import type {
 import { extractionResultSchema, AiUnavailableError } from './types';
 import { EXTRACTION_SYSTEM, EXTRACTION_TOOL_SCHEMA, buildAssistantSystem, buildExtractionInstruction, NARRATE_SYSTEM } from './prompts';
 
-const DEFAULT_MODEL = 'claude-sonnet-5';
+// The current Opus. It always thinks before answering (effort sets how much), so
+// every call below leaves room in max_tokens for that.
+const DEFAULT_MODEL = 'claude-opus-5-5';
 const MAX_TOOL_ROUNDS = 6;
 
 /**
@@ -121,7 +123,7 @@ export class AnthropicProvider implements AiProvider {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       const response = await this.client.messages.create({
         model: this.model,
-        max_tokens: 2000,
+        max_tokens: 6000,
         system: buildAssistantSystem(input),
         messages,
         tools,
@@ -180,7 +182,7 @@ export class AnthropicProvider implements AiProvider {
     const started = Date.now();
     const response = await this.client.messages.create({
       model: this.model,
-      max_tokens: input.maxTokens ?? 1600,
+      max_tokens: Math.max(input.maxTokens ?? 4000, 4000),
       system: input.brief,
       messages: [{ role: 'user', content: input.factSheet }],
     });
@@ -208,36 +210,43 @@ export class AnthropicProvider implements AiProvider {
     tools?: AssistantToolDefinition[];
   }): Promise<ProviderResponse<string>> {
     const started = Date.now();
-    const messages: Anthropic.MessageParam[] = input.messages.map((m) => ({ role: m.role, content: m.content }));
-    const tools: Anthropic.Tool[] | undefined = input.tools?.length
-      ? input.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema as Anthropic.Tool.InputSchema }))
+    const messages: Anthropic.Beta.Messages.BetaMessageParam[] = input.messages.map((m) => ({ role: m.role, content: m.content }));
+    const tools: Anthropic.Beta.Messages.BetaTool[] | undefined = input.tools?.length
+      ? input.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema as Anthropic.Beta.Messages.BetaTool.InputSchema }))
       : undefined;
     const byName = new Map((input.tools ?? []).map((t) => [t.name, t]));
     let inputTokens = 0;
     let outputTokens = 0;
     let text = '';
 
-    // Tools here only PROPOSE (see lib/ai/actions.ts), so a few rounds is plenty:
-    // the model calls one or two, reads "shown as a card", and writes its reply.
-    for (let round = 0; round < 4; round++) {
-      const response = await this.client.messages.create({
+    // Enough steps to look things up, check, and then propose: find_transactions once
+    // or twice, a propose_* call, and the reply.
+    for (let round = 0; round < 8; round++) {
+      const response = await this.client.beta.messages.create({
         model: this.model,
-        max_tokens: input.maxTokens ?? 1200,
-        system: input.brief,
+        max_tokens: input.maxTokens ?? 4000,
+        // The brief is the same for every question: cached, so long chats stay cheap.
+        system: [{ type: 'text', text: input.brief, cache_control: { type: 'ephemeral' } }],
         messages,
+        output_config: { effort: 'medium' },
         ...(tools ? { tools } : {}),
+        // If the model declines, the same request is re-run on a fallback model.
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
       });
       inputTokens += response.usage.input_tokens;
       outputTokens += response.usage.output_tokens;
-      text = response.content
-        .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+      const said = response.content
+        .filter((b): b is Anthropic.Beta.Messages.BetaTextBlock => b.type === 'text')
         .map((b) => b.text).join('').trim();
+      if (said) text = said;
 
-      const uses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+      const uses = response.content.filter((b): b is Anthropic.Beta.Messages.BetaToolUseBlock => b.type === 'tool_use');
       if (response.stop_reason !== 'tool_use' || uses.length === 0) break;
 
-      messages.push({ role: 'assistant', content: response.content });
-      const results: Anthropic.ToolResultBlockParam[] = [];
+      // The whole reply goes back (thinking included), then every tool result in one message.
+      messages.push({ role: 'assistant', content: response.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
+      const results: Anthropic.Beta.Messages.BetaToolResultBlockParam[] = [];
       for (const use of uses) {
         const tool = byName.get(use.name);
         let result: unknown;
@@ -247,9 +256,8 @@ export class AnthropicProvider implements AiProvider {
           result = { error: error instanceof Error ? error.message : 'Tool failed' };
         }
         const failed = Boolean(result && typeof result === 'object' && 'error' in result);
-        results.push({ type: 'tool_result', tool_use_id: use.id, content: JSON.stringify(result).slice(0, 8_000), ...(failed ? { is_error: true } : {}) });
+        results.push({ type: 'tool_result', tool_use_id: use.id, content: JSON.stringify(result).slice(0, 12_000), ...(failed ? { is_error: true } : {}) });
       }
-      // Every result for one turn goes back in a single message.
       messages.push({ role: 'user', content: results });
     }
 
@@ -263,7 +271,8 @@ export class AnthropicProvider implements AiProvider {
     const started = Date.now();
     const response = await this.client.messages.create({
       model: this.model,
-      max_tokens: 400,
+      max_tokens: 2000,
+      output_config: { effort: 'low' },
       system: NARRATE_SYSTEM,
       messages: [{
         role: 'user',

@@ -1,6 +1,7 @@
 import { TourTarget } from '@/lib/tour';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInUp, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
@@ -15,7 +16,7 @@ import { InsightsPanel } from '@/components/Insights';
 import { font, radius, space, type, useColors, useIsDark, fs } from '@/theme/tokens';
 
 /** Something Pock offers to do. Nothing happens until it's tapped (server: /api/pock/act). */
-interface Action { id: string; kind: string; title: string; detail: string | null; confirm: string; params: Record<string, unknown>; state?: 'busy' | 'done' | 'skipped' | 'error'; note?: string }
+interface Action { id: string; kind: string; title: string; detail: string | null; confirm: string; params: Record<string, unknown>; state?: 'busy' | 'done' | 'skipped' | 'error'; note?: string; message?: string }
 interface Msg { role: 'user' | 'pock' | 'problem'; text: string; upgrade?: boolean; question?: string; reported?: boolean; actions?: Action[] }
 
 const STARTERS = [
@@ -111,9 +112,9 @@ export default function Pock({ embedded = false }: { embedded?: boolean }) {
     }
     set({ state: 'busy' }); void Haptics.selectionAsync();
     try {
-      const r = await api<{ open: string | null }>('/api/pock/act', { body: { kind: action.kind, params: action.params } });
+      const r = await api<{ open: string | null; message?: string }>('/api/pock/act', { body: { kind: action.kind, params: action.params } });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      set({ state: 'done', note: r.open ?? undefined });
+      set({ state: 'done', note: r.open ?? undefined, message: r.message });
       void refreshSummary();
     } catch (e) { set({ state: 'error', note: e instanceof Error ? e.message : 'That couldn’t be done.' }); }
   }
@@ -243,7 +244,7 @@ function ActionCard({ action, onDo, onSkip }: { action: Action; onDo: () => void
       </View>
       {done ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Text style={[type.footnote, { color: c.positive, fontWeight: '600' }]}>Done</Text>
+          <Text style={[type.footnote, { color: c.positive, fontWeight: '600' }]}>{action.message ?? 'Done'}</Text>
           {action.note ? (
             <Pressable onPress={() => router.push(action.note as never)} hitSlop={8} accessibilityRole="link">
               <Text style={[type.footnote, { color: a.accent, fontWeight: '600' }]}>See it →</Text>

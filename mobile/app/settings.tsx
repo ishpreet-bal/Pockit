@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, Switch, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Switch, View } from 'react-native';
+import { Text } from '@/components/Text';
 import * as Haptics from 'expo-haptics';
 import Constants from 'expo-constants';
 import { Card, formatMoney, Row, Screen, SectionHeader, SegmentedPill } from '@/components/ui';
@@ -392,7 +393,7 @@ function Accessibility() {
           onChange={(l) => { const v = MOTIONS.find((x) => x.label === l)!.value; setA11y({ motion: v }); void setText('motion', v); }} />
         <Text style={[type.footnote, { color: c.textMuted }]}>{motion === 'standard' ? 'Follows your phone’s Reduce Motion setting.' : motion === 'reduced' ? 'Screens fade instead of sliding; charts appear without animating.' : 'No animation anywhere.'}</Text>
       </Card>
-      <Text style={[type.footnote, { color: c.textMuted }]}>Pockit also follows your phone’s own text size and screen reader. Money that goes up or down is always shown with a + or −, never by colour alone.</Text>
+      <Text style={[type.footnote, { color: c.textMuted }]}>Pockit also follows your phone’s text size and screen reader.</Text>
     </View>
   );
 }

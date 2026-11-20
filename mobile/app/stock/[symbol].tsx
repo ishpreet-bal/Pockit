@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { HomeButton, InvestingGate } from '@/components/InvestingGate';
-import { Text, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Card, EmptyCard, formatMoney, Loading, Screen, SectionHeader, Segmented, useAccent } from '@/components/ui';
@@ -156,7 +157,7 @@ function Body({ stock, setStock }: { stock: Stock; setStock: (s: Stock) => void 
 
       <SectionHeader title="About" />
       <Card style={{ paddingVertical: space.lg, gap: 8 }}>
-        {stock.description ? <Text style={[type.subhead, { color: c.text, lineHeight: 21 }]} numberOfLines={6}>{stock.description}</Text> : null}
+        {stock.description ? <Text style={[type.subhead, { color: c.text, lineHeight: 21 }]}>{stock.description}</Text> : null}
         {[
           ['Type', stock.kind === 'etf' ? 'Fund (ETF)' : stock.kind === 'crypto' ? 'Crypto' : 'Stock'],
           ['Exchange', stock.exchange],

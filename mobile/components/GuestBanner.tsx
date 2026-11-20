@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Platform, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { useSession } from '@/lib/session';
-import { api, webOpen } from '@/lib/api';
+import { api } from '@/lib/api';
 import { radius, space, type, useColors } from '@/theme/tokens';
 import { Press } from './Press';
 
@@ -24,10 +25,6 @@ export function GuestBanner() {
   const a = c.section.home;
   const { me, endGuest } = useSession();
   const [busy, setBusy] = useState(false);
-  // While the web version is in private testing, a browser can't make an account, and
-  // "Make it mine" throws the sample money away first: so it isn't offered there.
-  const [canSignUp, setCanSignUp] = useState(Platform.OS !== 'web');
-  useEffect(() => { void webOpen().then(setCanSignUp); }, []);
   if (!me?.guest) return null;
   const web = standaloneWeb();
   return (
@@ -37,17 +34,17 @@ export function GuestBanner() {
           <Text style={[type.footnote, { color: c.textMuted, fontWeight: '600' }]}>‹ Website</Text>
         </Press>
       ) : null}
-      <Text style={[type.footnote, { color: c.text, flex: 1 }]} numberOfLines={1}>
+      <Text style={[type.footnote, { color: c.text, flex: 1 }]}>
         <Text style={{ fontWeight: '600' }}>Sample money</Text>
         {web ? null : <Text style={{ color: c.textMuted }}> · tap anything</Text>}
       </Text>
-      {canSignUp ? <Press
+      <Press
         disabled={busy}
         onPress={async () => { setBusy(true); void Haptics.selectionAsync(); await endGuest(); router.replace('/sign-up'); }}
         accessibilityRole="button"
         style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, backgroundColor: a.accent, opacity: busy ? 0.7 : 1 }}>
         <Text style={[type.footnote, { color: '#ffffff', fontWeight: '600' }]}>{busy ? 'One moment…' : 'Make it mine'}</Text>
-      </Press> : null}
+      </Press>
     </Animated.View>
   );
 }

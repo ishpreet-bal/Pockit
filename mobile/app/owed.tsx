@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Card, EmptyCard, formatMoney, friendlyDate, Loading, Row, Screen, SectionHeader } from '@/components/ui';
@@ -133,7 +134,7 @@ function OpenShare({ share, expanded, onToggle, deposits, onPayback }: {
     <Card>
       <Pressable onPress={onToggle} accessibilityRole="button" style={{ paddingVertical: space.md, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1 }}>
-          <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{share.purchase.name}</Text>
+          <Text style={[type.body, { color: c.text }]}>{share.purchase.name}</Text>
           <Text style={[type.footnote, { color: c.textMuted, marginTop: 1 }]}>
             {share.label} · {friendlyDate(share.purchase.date, today())}{share.repaidMinor ? ` · ${formatMoney(share.repaidMinor)} back so far` : ''}
           </Text>
@@ -150,7 +151,7 @@ function OpenShare({ share, expanded, onToggle, deposits, onPayback }: {
           ) : null}
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', height: 44, borderRadius: radius.control, backgroundColor: c.surface2, paddingHorizontal: 12 }}>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingVertical: 4, borderRadius: radius.control, backgroundColor: c.surface2, paddingHorizontal: 12 }}>
               <Text style={{ fontFamily: font.medium, fontSize: fs(16), color: c.textMuted, marginRight: 4 }}>$</Text>
               <TextInput value={part} onChangeText={(t) => setPart(t.replace(/[^0-9.]/g, ''))} placeholder="Some of it" placeholderTextColor={c.textSubtle}
                 keyboardType="decimal-pad" inputMode="decimal" accessibilityLabel="Amount paid back"
@@ -168,7 +169,7 @@ function OpenShare({ share, expanded, onToggle, deposits, onPayback }: {
                 <Pressable key={x.id} onPress={() => void run(x.id, { transactionId: x.id })} accessibilityRole="button"
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: radius.tile, backgroundColor: c.surface2, opacity: pressed || busy === x.id ? 0.6 : 1 })}>
                   <Icon name="arrow.uturn.left" size={15} color={accent.accent} />
-                  <Text style={[type.subhead, { color: c.text, flex: 1 }]} numberOfLines={2}>{x.name} · {friendlyDate(x.date, today())}</Text>
+                  <Text style={[type.subhead, { color: c.text, flex: 1 }]}>{x.name} · {friendlyDate(x.date, today())}</Text>
                   <Text style={[type.subhead, { color: c.positive, fontVariant: ['tabular-nums'] }]}>{formatMoney(x.amountMinor)}</Text>
                 </Pressable>
               ))}

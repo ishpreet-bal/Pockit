@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Bar, Card, formatMoney, friendlyDate, Shortcuts, useAccent, useWide } from '@/components/ui';
@@ -212,7 +213,7 @@ function ComingUp({ d }: { d: Summary }) {
           </View>
           <View style={{ width: 3, height: 28, borderRadius: 2, backgroundColor: color(it.kind) }} />
           <View style={{ flex: 1 }}>
-            <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{it.name}</Text>
+            <Text style={[type.body, { color: c.text }]}>{it.name}</Text>
             <Text style={[type.footnote, { color: c.textMuted }]}>{it.kind === 'income' ? 'Pay' : it.kind === 'goal' ? 'Goal · still to put aside this month' : it.kind === 'saving' ? 'Saving' : 'Bill'}</Text>
           </View>
           <Text style={[type.body, { color: it.kind === 'income' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{it.kind === 'income' ? '+' : ''}{money(it.amountMinor)}</Text>
@@ -237,8 +238,8 @@ function Recent({ d, onSeeAll }: { d: Summary; onSeeAll: () => void }) {
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, borderBottomWidth: i < list.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}>
           <CategoryIcon name={t.category} size={36} />
           <View style={{ flex: 1 }}>
-            <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{t.name}</Text>
-            <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{friendlyDate(t.date, d.today)}{t.category ? ` · ${t.category}` : ''}</Text>
+            <Text style={[type.body, { color: c.text }]}>{t.name}</Text>
+            <Text style={[type.footnote, { color: c.textMuted }]}>{friendlyDate(t.date, d.today)}{t.category ? ` · ${t.category}` : ''}</Text>
           </View>
           <Text style={[type.body, { color: t.amountMinor > 0 ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{formatMoney(t.amountMinor, { signed: t.amountMinor > 0 })}</Text>
         </Pressable>
@@ -364,7 +365,7 @@ function FocusCards({ d }: { d: Summary }) {
           {active.length ? active.map((g) => (
             <View key={g.id} style={{ gap: 4 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={[type.footnote, { color: c.text }]} numberOfLines={2}>{g.name}</Text>
+                <Text style={[type.footnote, { color: c.text }]}>{g.name}</Text>
                 <Text style={[type.footnote, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{formatMoney(g.currentMinor, { cents: false })} of {formatMoney(g.targetMinor, { cents: false })}</Text>
               </View>
               <Bar value={g.targetMinor ? g.currentMinor / g.targetMinor : 0} color={a.accent} />
@@ -387,7 +388,7 @@ function FocusCards({ d }: { d: Summary }) {
           {tight.length ? tight.map((x) => (
             <View key={x.id} style={{ gap: 4 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={[type.footnote, { color: c.text }]} numberOfLines={2}>{x.name}</Text>
+                <Text style={[type.footnote, { color: c.text }]}>{x.name}</Text>
                 <Text style={[type.footnote, { color: x.v > 1 ? c.negative : c.textMuted, fontVariant: ['tabular-nums'] }]}>
                   {x.v > 1 ? `${formatMoney(x.amountMinor - x.budgetMinor!, { cents: false })} over` : `${formatMoney(x.budgetMinor! - x.amountMinor, { cents: false })} left`}
                 </Text>
@@ -408,7 +409,7 @@ function FocusCards({ d }: { d: Summary }) {
           <Text style={[type.headline, { color: c.text }]}>Debt payments</Text>
           {debts.length ? debts.map((x, i) => (
             <View key={`${x.name}${i}`} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text style={[type.footnote, { color: c.text }]} numberOfLines={2}>{x.name}</Text>
+              <Text style={[type.footnote, { color: c.text }]}>{x.name}</Text>
               <Text style={[type.footnote, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{formatMoney(x.monthlyMinor, { cents: false })}/mo</Text>
             </View>
           )) : <Text style={[type.footnote, { color: c.textMuted }]}>Add your loan payments so they’re counted in your plan.</Text>}
@@ -420,7 +421,7 @@ function FocusCards({ d }: { d: Summary }) {
   if (me?.personalization?.irregularIncome) {
     cards.push(
       <Card key="irregular" style={{ paddingVertical: 14 }}>
-        <Text style={[type.footnote, { color: c.textMuted }]}>Your income varies, so Pockit doesn’t guess paydays. Add pay when it arrives and Available to spend updates.</Text>
+        <Text style={[type.footnote, { color: c.textMuted }]}>Income varies, so add pay as it arrives.</Text>
       </Card>,
     );
   }

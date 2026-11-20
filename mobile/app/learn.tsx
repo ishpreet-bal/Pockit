@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { HomeButton, InvestingGate } from '@/components/InvestingGate';
 import { LESSONS as TOPICS, type Level } from '@/data/lessons';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { lessonsRead, markLessonRead } from '@/lib/prefs';
 import Animated, { FadeIn } from 'react-native-reanimated';

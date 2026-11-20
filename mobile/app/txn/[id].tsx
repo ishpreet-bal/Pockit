@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { DatePicker } from '@/components/DatePicker';
 import { PickerSheet } from '@/components/PickerSheet';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -328,7 +329,7 @@ function Manage({ d, onChange }: { d: Detail; onChange: (patch: Partial<Detail>)
             <Text style={[type.footnote, { color: c.textMuted }]}>{d.needsReview ? 'Marked for a second look' : 'Flag it to check later'}</Text>
           </View>
           <Pressable onPress={() => void patch({ needsReview: !d.needsReview }, { needsReview: !d.needsReview })} accessibilityRole="button"
-            style={{ paddingHorizontal: 14, height: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: d.needsReview ? c.surface2 : a.soft }}>
+            style={{ paddingHorizontal: 14, minHeight: 36, paddingVertical: 4, borderRadius: 18, justifyContent: 'center', backgroundColor: d.needsReview ? c.surface2 : a.soft }}>
             <Text style={[type.label, { color: d.needsReview ? c.text : a.accent }]}>{d.needsReview ? 'Clear flag' : 'Flag'}</Text>
           </Pressable>
         </View>
@@ -399,8 +400,8 @@ function CategorySplit({ d, onSaved }: { d: Detail; onSaved: () => Promise<void>
       <Card style={{ paddingVertical: space.md, gap: 10 }}>
         {lines.map((l, i) => (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Pressable onPress={() => setPicking(i)} accessibilityRole="button" style={{ flex: 1, height: 44, borderRadius: 12, borderWidth: 1, borderColor: c.border, justifyContent: 'center', paddingHorizontal: 12 }}>
-              <Text style={[type.body, { color: l.categoryId ? c.text : c.textSubtle }]} numberOfLines={2}>{name(l.categoryId)}</Text>
+            <Pressable onPress={() => setPicking(i)} accessibilityRole="button" style={{ flex: 1, minHeight: 44, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: c.border, justifyContent: 'center', paddingHorizontal: 12 }}>
+              <Text style={[type.body, { color: l.categoryId ? c.text : c.textSubtle }]}>{name(l.categoryId)}</Text>
             </Pressable>
             <View style={{ width: 110 }}><Field label="" prefix="$" value={l.amount} onChangeText={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: v } : x)))} keyboardType="decimal-pad" placeholder="0.00" /></View>
             {lines.length > 2 ? <Pressable onPress={() => setLines(lines.filter((_, j) => j !== i))} hitSlop={8} accessibilityLabel="Remove this part"><Text style={[type.body, { color: c.textMuted }]}>✕</Text></Pressable> : null}

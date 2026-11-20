@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import * as Haptics from 'expo-haptics';
 import { api, API_URL } from '@/lib/api';
 import { useSession } from '@/lib/session';

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useToolTint } from '@/theme/palette';
 import { router, useFocusEffect } from 'expo-router';
 import { getText, lessonsRead, setText } from '@/lib/prefs';
@@ -123,11 +124,11 @@ function Line({ symbol, name, value, pct, last, note }: { symbol: string | null;
     <Pressable disabled={!symbol} accessibilityRole={symbol ? 'button' : undefined} onPress={() => { if (symbol) router.push({ pathname: '/stock/[symbol]', params: { symbol } }); }} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.lg, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.border }}>
       <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: a.soft, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={[type.caption, { color: a.accent, fontSize: fs(10) }]} numberOfLines={1}>{(symbol ?? name).slice(0, 5)}</Text>
+        <Text style={[type.caption, { color: a.accent, fontSize: fs(10) }]}>{(symbol ?? name).slice(0, 5)}</Text>
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[type.bodyStrong, { color: c.text }]}>{symbol ?? name}</Text>
-        <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{name}</Text>
+        <Text style={[type.footnote, { color: c.textMuted }]}>{name}</Text>
         {note ? <Text style={[type.caption, { color: c.textMuted }]}>{note}</Text> : null}
       </View>
       <View style={{ alignItems: 'flex-end' }}>

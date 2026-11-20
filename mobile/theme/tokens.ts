@@ -97,7 +97,11 @@ function withHue(base: Palette, isDark: boolean, hue: number): Palette {
 
 export type TextSize = 'small' | 'default' | 'large' | 'xlarge';
 export type Motion = 'standard' | 'reduced' | 'off';
-export const TEXT_SCALE: Record<TextSize, number> = { small: 0.92, default: 1, large: 1.15, xlarge: 1.32 };
+/**
+ * The default is what used to be Small: on a phone it fits names, amounts and notes
+ * side by side without squeezing. The other sizes step out from it evenly.
+ */
+export const TEXT_SCALE: Record<TextSize, number> = { small: 0.85, default: 0.92, large: 1.06, xlarge: 1.2 };
 let a11y = { textSize: 'default' as TextSize, highContrast: false, motion: 'standard' as Motion, version: 0 };
 const a11yListeners = new Set<() => void>();
 /** Text at the chosen size: every hard-coded size goes through this. */
@@ -177,6 +181,8 @@ function applyTextScale() {
     if (b.lineHeight) v.lineHeight = Math.round(b.lineHeight * m);
   }
 }
+// The default size isn't 1×, so the styles start at it rather than waiting for a change.
+applyTextScale();
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 22, xxl: 28 };
 export const radius = { control: 14, tile: 14, card: 20, pill: 999 };

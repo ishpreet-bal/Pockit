@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { createUserWithWorkspace, findUserByEmail } from '@/lib/data/bootstrap';
 import { dropPresentedGuest } from '@/lib/auth/guest';
 import { issueSessionToken, audit, requestContext } from '@/lib/auth/session';
-import { canUseWebApp, fromBrowser, WEB_CLOSED_MESSAGE } from '@/lib/auth/web-access';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -23,9 +22,6 @@ export async function POST(request: Request) {
     for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0])] = issue.message;
     return NextResponse.json({ fieldErrors }, { status: 400 });
   }
-
-  // New accounts from a browser wait until the web version opens (the team excepted).
-  if (fromBrowser(request) && !canUseWebApp({ email: parsed.data.email })) return NextResponse.json({ error: WEB_CLOSED_MESSAGE, webClosed: true }, { status: 403 });
 
   const { ip, userAgent } = await requestContext();
   const limit = await checkRateLimit(`signup:${ip ?? 'unknown'}`, 5, 60 * 60);

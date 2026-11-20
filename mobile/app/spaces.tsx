@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { FormError } from '@/components/form';

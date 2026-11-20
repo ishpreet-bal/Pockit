@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const env: Record<string, string | undefined> = {};
 vi.mock('@/lib/env', () => ({ env: new Proxy({}, { get: (_t, k: string) => env[k] }) }));
 
-const { canUseWebApp, fromBrowser, webAppOpen } = await import('./web-access');
+const { canUseWebApp, webAppOpen } = await import('./web-access');
 
 describe('web app access', () => {
   beforeEach(() => { for (const k of Object.keys(env)) delete env[k]; });
@@ -37,8 +37,4 @@ describe('web app access', () => {
     expect(canUseWebApp(null)).toBe(true);
   });
 
-  it('tells a browser from the iPhone app by the Origin header', () => {
-    expect(fromBrowser(new Request('http://x/api', { method: 'POST', headers: { origin: 'https://pockit.app' } }))).toBe(true);
-    expect(fromBrowser(new Request('http://x/api', { method: 'POST' }))).toBe(false);
-  });
 });

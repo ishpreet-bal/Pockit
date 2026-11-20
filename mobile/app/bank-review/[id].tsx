@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, FormError } from '@/components/form';
 import { Card, Loading, Screen, SectionHeader, formatMoney, useAccent } from '@/components/ui';
@@ -101,7 +102,7 @@ export default function BankReview() {
             </View>
           </Card>
         ) : (
-          <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>These came from a bank and look like transactions already in Pockit, but Pockit wasn’t sure enough to decide. They’re left out of your totals until you say.</Text>
+          <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>These may already be in Pockit. They’re on hold until you choose.</Text>
         )}
 
         {match ? (
@@ -128,7 +129,7 @@ export default function BankReview() {
         <View style={{ gap: 8 }}>
           <SectionHeader title={pairs.length ? `${pairs.length} transaction${pairs.length === 1 ? '' : 's'} that look the same` : 'No transactions in common'} />
           {pairs.length ? (
-            <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>Tap one to change Pockit’s call. “Same purchase” keeps the one already in Pockit, with your category and name. “Both real” adds the new one too.</Text>
+            <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>Tap one to switch between “Same purchase” and “Both real”.</Text>
           ) : null}
           {pairs.length ? (
             <Card>
@@ -149,7 +150,7 @@ export default function BankReview() {
                       </View>
                     ))}
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 72 }}>
-                      <View style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, justifyContent: 'center', backgroundColor: call === 'same' ? a.soft : call === 'both' ? c.surface2 : 'transparent', borderWidth: call === 'open' ? 1 : 0, borderColor: c.border }}>
+                      <View style={{ paddingHorizontal: 10, minHeight: 26, paddingVertical: 4, borderRadius: 13, justifyContent: 'center', backgroundColor: call === 'same' ? a.soft : call === 'both' ? c.surface2 : 'transparent', borderWidth: call === 'open' ? 1 : 0, borderColor: c.border }}>
                         <Text style={[type.footnote, { color: call === 'same' ? a.accent : c.text }]}>{tag}</Text>
                       </View>
                       {p.confidence === 'unsure' ? <Text style={[type.footnote, { color: c.textMuted }]}>a close call</Text> : null}

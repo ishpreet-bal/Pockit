@@ -5,6 +5,7 @@ import { accounts, transactions } from '@/lib/db/schema';
 import { cardsDue, type CardDue } from '@/lib/finance/cards';
 import { cardFigures } from '@/lib/finance/reconcile';
 import type { OverviewData } from './overview';
+import { displayAccountName } from '@/lib/bank/names';
 
 const n = (v: bigint | number | null | undefined) => (v === null || v === undefined ? null : Number(v));
 
@@ -14,7 +15,9 @@ export async function loadCardRows(userId: string, workspaceId: string) {
     paymentDueDate: accounts.paymentDueDate, paymentDueDay: accounts.paymentDueDay,
     statementBalanceMinor: accounts.statementBalanceMinor, minimumPaymentMinor: accounts.minimumPaymentMinor,
     lastPaymentDate: accounts.lastPaymentDate, lastStatementDate: accounts.lastStatementDate,
-  }).from(accounts).where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.type, 'credit_card'), eq(accounts.isActive, true), isNull(accounts.deletedAt))));
+  }).from(accounts).where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.type, 'credit_card'), eq(accounts.isActive, true), isNull(accounts.deletedAt))))
+    // Readable card names ("Amex ••1008", not the holder's name and a reference).
+    .then((rows) => rows.map((r) => ({ ...r, name: displayAccountName(r.name, r.institution, r.mask) })));
 }
 export type CardRow = Awaited<ReturnType<typeof loadCardRows>>[number];
 

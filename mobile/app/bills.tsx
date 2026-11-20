@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ofEachMonth, scheduleLine } from '@/lib/words';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Button, Chip, ChipRow, Field, FormError, toMinor } from '@/components/form';
@@ -175,7 +176,7 @@ export default function Bills() {
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: c.border, opacity: pressed ? 0.6 : 1 })}>
       {left}
       <View style={{ flex: 1 }}>
-        <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{title}</Text>
+        <Text style={[type.body, { color: c.text }]}>{title}</Text>
         {/* Two lines: the schedule and the next date are the point of the row; never cut them off. */}
         <Text style={[type.footnote, { color: c.textMuted }]} >{detail}</Text>
       </View>
@@ -202,11 +203,11 @@ export default function Bills() {
             </View>
             <Text style={[type.footnote, { color: c.textMuted, lineHeight: 18 }]}>
               {[
-                o.next30Count ? `${money(o.next30Minor)} due in the next 30 days` : null,
-                o.obligationsMonthlyMinor > o.monthlyMinor ? `${money(o.obligationsMonthlyMinor)} a month with debt payments` : null,
+                o.next30Count ? `${money(o.next30Minor)} due in 30 days` : null,
+                o.obligationsMonthlyMinor > o.monthlyMinor ? `${money(o.obligationsMonthlyMinor)}/mo with debts` : null,
                 o.newCount ? `${o.newCount} new` : null,
-                o.changedCount ? `${o.changedCount} changed price` : null,
-                o.estimatedCount ? `${o.estimatedCount} still an estimate` : null,
+                o.changedCount ? `${o.changedCount} price ${o.changedCount === 1 ? 'change' : 'changes'}` : null,
+                o.estimatedCount ? `${o.estimatedCount} estimated` : null,
               ].filter(Boolean).join(' · ')}
             </Text>
           </Card>
@@ -222,8 +223,8 @@ export default function Bills() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     <CategoryIcon name={h.name} size={36} />
                     <View style={{ flex: 1 }}>
-                      <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{h.name}</Text>
-                      <Text style={[type.footnote, { color: c.textMuted }]}>Charged once so far, {shortDate(h.date)}{h.account ? ` on ${h.account}` : ''}. If it’s monthly, the next one is around {shortDate(h.nextIfMonthly)}.</Text>
+                      <Text style={[type.body, { color: c.text }]}>{h.name}</Text>
+                      <Text style={[type.footnote, { color: c.textMuted }]}>Once so far · {shortDate(h.date)}{h.account ? ` · ${h.account}` : ''} · next maybe {shortDate(h.nextIfMonthly)}</Text>
                     </View>
                     <Text style={[type.body, { color: c.text, fontVariant: ['tabular-nums'] }]}>{exact(h.amountMinor)}</Text>
                   </View>
@@ -234,7 +235,7 @@ export default function Bills() {
                 </View>
               ))}
             </Card>
-            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Not counted in anything until you say so.</Text>
+            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Not counted until you confirm.</Text>
           </View>
         ) : null}
         {adding || editing ? <RecurringForm editing={editing} onDone={async () => { setAdding(false); setEditing(null); await after(); }} onCancel={() => { setAdding(false); setEditing(null); }} /> : null}
@@ -265,7 +266,7 @@ export default function Bills() {
               </Pressable>
             )}
           </Card>
-          {d.cards.some((x) => !x.paid) ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>The statement is what’s due now. Anything you’ve bought since goes on next month’s bill, and it’s already taken off what you can spend.</Text> : null}
+          {d.cards.some((x) => !x.paid) ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Due now: the statement. Newer purchases go on next month’s bill.</Text> : null}
         </View>
 
         {d.debts.length ? (
@@ -306,7 +307,7 @@ export default function Bills() {
                     <CategoryIcon name={f.category ?? f.name} size={36} />
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={[type.body, { color: c.text, flexShrink: 1 }]} numberOfLines={2}>{f.name}</Text>
+                        <Text style={[type.body, { color: c.text, flexShrink: 1 }]}>{f.name}</Text>
                         {f.status === 'suggested' ? <Tag label="Suggested" /> : f.isNew ? <Tag label="New" /> : null}
                       </View>
                       <Text style={[type.footnote, { color: c.textMuted }]}>
@@ -329,7 +330,7 @@ export default function Bills() {
                 </View>
               ))}
             </Card>
-            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Suggested ones have only been charged twice: they’re counted as an estimate until you confirm them. Confirm one to make it exact and change its amount or date.</Text>
+            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Suggested: seen twice so far, counted as an estimate until you confirm.</Text>
           </View>
         ) : null}
 
@@ -347,7 +348,7 @@ export default function Bills() {
                 </View>
               ))}
             </Card>
-            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Money moved between your own accounts or onto a debt, so not spending. Tap one to see the charges.</Text>
+            <Text style={[type.footnote, { color: c.textMuted, marginTop: 8, paddingHorizontal: 4, lineHeight: 18 }]}>Moves between your accounts or onto a debt. Not spending.</Text>
           </View>
         ) : null}
 
@@ -373,7 +374,7 @@ function Pill({ label, onPress, strong, busy }: { label: string; onPress: () => 
   const a = useAccent();
   return (
     <Pressable onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityState={{ disabled: Boolean(busy), busy: Boolean(busy) }}
-      style={({ pressed }) => ({ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: strong ? a.soft : c.surface2, opacity: busy ? 0.45 : pressed ? 0.6 : 1 })}>
+      style={({ pressed }) => ({ paddingHorizontal: 14, minHeight: 34, paddingVertical: 4, borderRadius: 17, justifyContent: 'center', backgroundColor: strong ? a.soft : c.surface2, opacity: busy ? 0.45 : pressed ? 0.6 : 1 })}>
       <Text style={[type.label, { color: strong ? a.accent : c.text }]}>{label}</Text>
     </Pressable>
   );
@@ -468,7 +469,7 @@ function RecurringForm({ editing, onDone, onCancel }: { editing: Yours | null; o
       {weekdays && minor ? <Text style={[type.footnote, { color: c.textMuted }]}>{money(minor * 5)} a week, about {money(Math.round((minor * 5 * 52) / 12))} a month.</Text> : null}
       <DatePicker label={weekdays ? 'Starting' : 'Next one'} value={next} onChange={setNext} />
       <Pressable onPress={() => void openCats()} accessibilityRole="button"
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: c.border }}>
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50, paddingVertical: 4, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: c.border }}>
         <CategoryIcon name={category?.name ?? editing?.category ?? null} size={26} />
         <Text style={[type.body, { color: category || editing?.category ? c.text : c.textSubtle, flex: 1 }]}>{category?.name ?? editing?.category ?? 'Category (optional)'}</Text>
         <Icon name="chevron.right" size={12} color={c.textSubtle} />

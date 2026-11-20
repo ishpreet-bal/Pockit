@@ -11,6 +11,9 @@ import { POST as addSchedule } from '@/app/api/schedules/route';
 import { POST as addGoal } from '@/app/api/mobile/goals/route';
 import { GET as getBudget, POST as saveBudget } from '@/app/api/mobile/budget/route';
 import { PATCH as setDueDay } from '@/app/api/mobile/accounts/[id]/route';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { withUser } from '@/lib/db/client';
+import { categories, merchantRules, transactions } from '@/lib/db/schema';
 
 export const dynamic = 'force-dynamic';
 
@@ -82,6 +85,33 @@ export async function POST(request: Request) {
       const a = p.data as z.infer<typeof ACTION_PARAMS.set_card_due_day>;
       res = await call(setDueDay as never, { paymentDueDay: a.day }, { id: a.accountId });
       break;
+    }
+    case 'recategorize': {
+      // Re-checked here: only this person's own, live transactions, and a real category
+      // that suits them (spending to a spending category, income to an income one).
+      const a = p.data as z.infer<typeof ACTION_PARAMS.recategorize>;
+      const result = await withUser(ctx.user.id, async (tx) => {
+        const [cat] = await tx.select({ id: categories.id, kind: categories.kind }).from(categories)
+          .where(and(eq(categories.id, a.categoryId), eq(categories.workspaceId, ctx.workspace.id))).limit(1);
+        if (!cat) return null;
+        const types = cat.kind === 'income' ? ['income'] as const : ['expense', 'refund'] as const;
+        const changed = await tx.update(transactions).set({
+          categoryId: cat.id, updatedAt: new Date(),
+          // The person's choice: the bank sync's tidying never moves these back.
+          provenance: sql`coalesce(${transactions.provenance}, '{}'::jsonb) || '{"categorizedBy":"person","categorizedVia":"pock"}'::jsonb`,
+        }).where(and(eq(transactions.workspaceId, ctx.workspace.id), inArray(transactions.id, a.transactionIds), isNull(transactions.deletedAt), inArray(transactions.type, [...types])))
+          .returning({ id: transactions.id });
+        if (a.rulePattern) {
+          const [rule] = await tx.select({ id: merchantRules.id }).from(merchantRules)
+            .where(and(eq(merchantRules.workspaceId, ctx.workspace.id), eq(merchantRules.pattern, a.rulePattern))).limit(1);
+          if (rule) await tx.update(merchantRules).set({ categoryId: cat.id, isActive: true }).where(eq(merchantRules.id, rule.id));
+          else await tx.insert(merchantRules).values({ workspaceId: ctx.workspace.id, matchType: 'contains', pattern: a.rulePattern, categoryId: cat.id });
+        }
+        return changed.length;
+      });
+      if (result === null) return NextResponse.json({ error: 'That category no longer exists.' }, { status: 404 });
+      await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: 'pock.act.recategorize', entity: 'transaction', metadata: { count: result, categoryId: a.categoryId } });
+      return NextResponse.json({ ok: true, moved: result, message: `Moved ${result} to ${a.categoryName}.`, open: null });
     }
     case 'open_screen': {
       const a = p.data as z.infer<typeof ACTION_PARAMS.open_screen>;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Text, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
+import { Text } from '@/components/Text';
 import { useFocusEffect } from 'expo-router';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { api } from '@/lib/api';
@@ -120,8 +121,8 @@ export function Habits() {
         {data.habits.map((h, i) => (
           <View key={h.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: i === data.habits.length - 1 ? 0 : 0.5, borderBottomColor: c.border }}>
             <View style={{ flex: 1 }}>
-              <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{h.name}</Text>
-              <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{h.rhythm} · usually {formatMoney(h.typicalMinor)}</Text>
+              <Text style={[type.body, { color: c.text }]}>{h.name}</Text>
+              <Text style={[type.footnote, { color: c.textMuted }]}>{h.rhythm} · usually {formatMoney(h.typicalMinor)}</Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={[type.bodyStrong, { color: c.text, fontVariant: ['tabular-nums'] }]}>{formatMoney(h.perWeekMinor, { cents: false })}</Text>

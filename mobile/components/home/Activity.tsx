@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View, Platform } from 'react-native';
+import { Pressable, StyleSheet, Switch, TextInput, View, Platform } from 'react-native';
+import { Text } from '@/components/Text';
 import { router, useFocusEffect } from 'expo-router';
 import { Card, formatMoney, friendlyDate, useAccent } from '@/components/ui';
 import { CategoryIcon } from '@/components/CategoryIcon';
@@ -100,8 +101,8 @@ export function Activity({ initialCategory, initialAccount, initialFrom, initial
 
   const chip = (label: string, on: boolean, onPress: () => void, clear?: () => void) => (
     <Pressable onPress={onPress} accessibilityRole="button"
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: on ? a.soft : c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: on ? a.soft : c.border }}>
-      <Text style={[type.label, { color: on ? a.accent : c.text }]} numberOfLines={1}>{label}</Text>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingVertical: 4, paddingHorizontal: 12, borderRadius: 18, backgroundColor: on ? a.soft : c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: on ? a.soft : c.border }}>
+      <Text style={[type.label, { color: on ? a.accent : c.text }]}>{label}</Text>
       {on && clear ? <Pressable onPress={clear} hitSlop={8} accessibilityLabel={`Clear ${label}`}><Icon name="xmark" size={12} color={a.accent} /></Pressable> : <Icon name="chevron.right" size={10} color={c.textMuted} />}
     </Pressable>
   );
@@ -110,7 +111,7 @@ export function Activity({ initialCategory, initialAccount, initialFrom, initial
 
   return (
     <View style={{ gap: space.md }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingVertical: 4, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
         <Icon name="magnifyingglass" size={16} color={c.textMuted} />
         <TextInput value={q} onChangeText={setQ} placeholder="Search purchases" placeholderTextColor={c.textSubtle} accessibilityLabel="Search purchases" returnKeyType="search"
           style={{ flex: 1, fontFamily: font.regular, fontSize: fs(16), color: c.text, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
@@ -172,8 +173,8 @@ export function Activity({ initialCategory, initialAccount, initialFrom, initial
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderBottomWidth: i < g.items.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border, opacity: pressed ? 0.6 : t.excluded ? 0.55 : 1 })}>
                   <CategoryIcon name={t.category} size={36} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{t.name}</Text>
-                    <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>
+                    <Text style={[type.body, { color: c.text }]}>{t.name}</Text>
+                    <Text style={[type.footnote, { color: c.textMuted }]}>
                       {[!g.date ? friendlyDate(t.date, todayIso()) : null, t.category ?? 'Uncategorised', t.account, t.excluded ? 'left out' : null, t.split ? t.split.label : null,
                         // Part of a split, or shared: say how much of it counts here.
                         category && t.inCategoryMinor != null && t.inCategoryMinor !== 0 && Math.abs(t.inCategoryMinor) !== Math.abs(t.amountMinor) ? `${formatMoney(Math.abs(t.inCategoryMinor))} in ${category.name}` : null].filter(Boolean).join(' · ')}

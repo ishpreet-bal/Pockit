@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
 import { withUser } from '@/lib/db/client';
-import { pockThreads, pockMessages } from '@/lib/db/schema';
+import { pockThreads, pockMessages, transactions, categories as categoriesTable, accounts as accountsTable } from '@/lib/db/schema';
+import { displayAccountName } from '@/lib/bank/names';
+import { addDays } from '@/lib/finance/period';
 import { getAiProvider } from '@/lib/ai';
 import { AiUnavailableError } from '@/lib/ai/types';
 import { describeProviderError } from '@/lib/ai/errors';
@@ -212,11 +214,31 @@ export async function POST(request: Request) {
   let tools: AssistantToolDefinition[] | undefined;
   if (mode !== 'learn' && provider.capabilities.tools) {
     const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
-    const [cats, accts] = await Promise.all([repo.listCategories(), repo.listAccounts()]);
+    const today = todayIn(ctx.user.timezone);
+    // Two years of their transactions, so Pock can find and re-sort them (lib/ai/ledger-search.ts).
+    const [cats, accts, rows] = await Promise.all([repo.listCategories(), repo.listAccounts(),
+      withUser(ctx.user.id, (tx) => tx.select({
+        id: transactions.id, date: transactions.postedDate, merchantName: transactions.merchantName, description: transactions.description,
+        original: transactions.originalDescription, amountMinor: transactions.baseAmountMinor, type: transactions.type, categoryId: transactions.categoryId,
+        categoryName: categoriesTable.name, accountName: accountsTable.name, institution: accountsTable.institution, mask: accountsTable.mask,
+      }).from(transactions)
+        .leftJoin(categoriesTable, eq(categoriesTable.id, transactions.categoryId))
+        .leftJoin(accountsTable, eq(accountsTable.id, transactions.accountId))
+        .where(and(eq(transactions.workspaceId, ctx.workspace.id), isNull(transactions.deletedAt), gte(transactions.postedDate, addDays(today, -730))))
+        .orderBy(desc(transactions.postedDate)).limit(20000)),
+    ]);
     const built = buildActionTools({
-      today: todayIn(ctx.user.timezone), currency: ctx.workspace.baseCurrency,
-      categories: cats.filter((c) => !(c as { isArchived?: boolean }).isArchived).map((c) => ({ id: c.id, name: c.name, kind: c.kind })),
+      today, currency: ctx.workspace.baseCurrency,
+      categories: cats.filter((c) => !(c as { isArchived?: boolean }).isArchived).map((c) => ({ id: c.id, name: c.name, kind: c.kind, parentId: c.parentId })),
       accounts: accts.filter((a) => a.isActive).map((a) => ({ id: a.id, name: a.name, type: a.type })),
+      ledger: rows.map((r) => {
+        const minor = Number(r.amountMinor);
+        return {
+          id: r.id, date: r.date, name: r.merchantName ?? r.description, bankText: r.original ?? null, amountMinor: Math.abs(minor),
+          incoming: r.type === 'income' || r.type === 'refund', type: r.type, categoryId: r.categoryId, categoryName: r.categoryName,
+          accountName: r.accountName ? displayAccountName(r.accountName, r.institution, r.mask) : null,
+        };
+      }),
     });
     proposals = built.proposals; tools = built.tools;
   }
@@ -224,7 +246,9 @@ export async function POST(request: Request) {
   let answer: string;
   let model: string | null = null;
   try {
-    const response = await provider.converse({ brief: mode === 'learn' ? LEARN_BRIEF : `${POCK_BRIEF}\n${ACTIONS_BRIEF}`, messages, maxTokens: 900, tools });
+    const first = ctx.user.displayName?.trim().split(/\s+/)[0] ?? null;
+    const who = first && !ctx.user.isGuest ? `\nThe person's first name is ${first}. Use it now and then, naturally, never in every reply.` : '';
+    const response = await provider.converse({ brief: mode === 'learn' ? LEARN_BRIEF : `${POCK_BRIEF}\n${ACTIONS_BRIEF}${who}`, messages, maxTokens: 4000, tools });
     answer = response.data.trim();
     model = response.usage?.model ?? null;
   } catch (error) {

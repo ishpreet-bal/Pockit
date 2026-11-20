@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Switch, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as Location from 'expo-location';
@@ -165,7 +166,7 @@ export default function Trip() {
             {vehicle ? (
               <>
                 <Text style={[type.bodyStrong, { color: c.text }]}>{vehicle.custom ? vehicle.model : `${vehicle.year} ${vehicle.make} ${vehicle.model}`}</Text>
-                <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>
+                <Text style={[type.footnote, { color: c.textMuted }]}>
                   {vehicle.city.toFixed(1)} city · {vehicle.highway.toFixed(1)} hwy {unit}/100 km{vehicle.detail ? ` · ${vehicle.detail}` : ''}
                 </Text>
               </>
@@ -442,8 +443,8 @@ function PlaceField({ label, value, onChange, near, offerHere, home, onSaveHome 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.lg }}>
           <Text style={[type.caption, { color: c.textMuted, width: 42 }]}>{label.toUpperCase()}</Text>
           <View style={{ flex: 1 }}>
-            <Text style={[type.body, { color: value ? c.text : c.textSubtle }]} numberOfLines={2}>{value?.name ?? 'Search for a place'}</Text>
-            {value?.address ? <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{value.address}</Text> : null}
+            <Text style={[type.body, { color: value ? c.text : c.textSubtle }]}>{value?.name ?? 'Search for a place'}</Text>
+            {value?.address ? <Text style={[type.footnote, { color: c.textMuted }]}>{value.address}</Text> : null}
           </View>
           {offerHere && value && (!home || home.lat !== value.lat || home.lon !== value.lon) && value.name !== 'Current location' ? (
             <Pressable onPress={() => onSaveHome(value)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Save ${value.name} as home`}>
@@ -457,7 +458,7 @@ function PlaceField({ label, value, onChange, near, offerHere, home, onSaveHome 
 
   return (
     <Card>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, height: 52, borderBottomWidth: 0.5, borderBottomColor: c.border }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: 4, borderBottomWidth: 0.5, borderBottomColor: c.border }}>
         <Text style={[type.caption, { color: c.textMuted, width: 42 }]}>{label.toUpperCase()}</Text>
         <TextInput autoFocus value={q} onChangeText={setQ} placeholder="Address, place or city" placeholderTextColor={c.textSubtle} accessibilityLabel={`${label} place`}
           style={{ flex: 1, fontFamily: font.regular, fontSize: fs(16), color: c.text }} />
@@ -475,7 +476,7 @@ function PlaceField({ label, value, onChange, near, offerHere, home, onSaveHome 
             <Icon name="house.fill" size={18} color={a.accent} />
             <View style={{ flex: 1 }}>
               <Text style={[type.bodyStrong, { color: c.text }]}>Home</Text>
-              <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{home.address || home.name}</Text>
+              <Text style={[type.footnote, { color: c.textMuted }]}>{home.address || home.name}</Text>
             </View>
           </Pressable>
           <Pressable onPress={() => onSaveHome(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Forget home"><Text style={[type.footnote, { color: c.textMuted }]}>Forget</Text></Pressable>
@@ -485,8 +486,8 @@ function PlaceField({ label, value, onChange, near, offerHere, home, onSaveHome 
       {results.map((p, i) => (
         <Pressable key={`${p.lat},${p.lon},${i}`} onPress={() => { onChange(p); setEditing(false); void Haptics.selectionAsync(); }}
           style={({ pressed }) => ({ padding: space.lg, paddingVertical: 12, borderBottomWidth: i < results.length - 1 ? 0.5 : 0, borderBottomColor: c.border, opacity: pressed ? 0.5 : 1 })}>
-          <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{p.name}</Text>
-          {p.address ? <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{p.address}</Text> : null}
+          <Text style={[type.body, { color: c.text }]}>{p.name}</Text>
+          {p.address ? <Text style={[type.footnote, { color: c.textMuted }]}>{p.address}</Text> : null}
         </Pressable>
       ))}
       {note ? <Text style={[type.footnote, { color: c.negative, padding: space.lg }]}>{note}</Text> : null}

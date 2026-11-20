@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Icon } from '@/components/Icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle } from 'react-native-svg';
@@ -191,8 +192,8 @@ function Body({ goal, refresh, today }: { goal: G; refresh: () => Promise<void>;
             { label: goal.paused ? 'Resume' : 'Pause', on: () => void patch({ paused: !goal.paused }) },
           ].map((b, i) => (
             <Pressable key={b.label} onPress={b.on} accessibilityRole="button"
-              style={({ pressed }) => ({ flex: 1, height: 48, paddingHorizontal: 8, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? a.accent : c.surface, borderWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.8 : 1 })}>
-              <Text style={[type.headline, { color: i === 0 ? '#fff' : c.text }]} numberOfLines={1} adjustsFontSizeToFit>{b.label}</Text>
+              style={({ pressed }) => ({ flex: 1, minHeight: 48, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: i === 0 ? a.accent : c.surface, borderWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.8 : 1 })}>
+              <Text style={[type.headline, { color: i === 0 ? '#fff' : c.text }]}>{b.label}</Text>
             </Pressable>
           ))}
         </View>

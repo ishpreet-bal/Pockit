@@ -1,6 +1,7 @@
 import { DatePicker } from '@/components/DatePicker';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import * as ImagePicker from 'expo-image-picker';
 import { Icon } from '@/components/Icon';
 import { router } from 'expo-router';

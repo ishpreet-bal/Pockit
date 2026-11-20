@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { CHOICES, TITLES, claimPendingBank, connectBank, decideReview, listConnections, removedList, restoreRemoved, syncBanks, takeBankFlash, waitForBank, type Connection, type RemovedBatch, type Review } from '@/lib/bank';
-import { Alert, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Button, Chip, ChipRow, Field, FormError, toMinor } from '@/components/form';
 import { AllYourMoney } from '@/components/Money';
 import { Card, EmptyCard, Loading, Row, Screen, SectionHeader, formatMoney } from '@/components/ui';
@@ -59,7 +60,7 @@ export default function Accounts() {
     try {
       const done = await restoreRemoved(r.connectionId);
       setRemoved((xs) => xs.filter((x) => x.connectionId !== r.connectionId));
-      setNote(`${done.restored} transaction${done.restored === 1 ? '' : 's'} restored${done.skipped ? `. ${done.skipped} were already back in Pockit, so they were skipped` : ''}.`);
+      setNote(`${done.restored} restored${done.skipped ? ` · ${done.skipped} were already back` : ''}`);
       await refresh(); load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Couldn’t restore them. Nothing was changed.'); }
     finally { setRestoring(null); }
@@ -115,7 +116,7 @@ export default function Accounts() {
     try {
       const bank = await connectBank(setBankBusy);
       setBankBusy(null);
-      if (bank) { setNote(`${bank} is connected. Your transactions are coming in. If an account looks like one you had before, Pockit asks below.`); await refresh(); load(); }
+      if (bank) { setNote(`${bank} connected. Transactions are coming in.`); await refresh(); load(); }
       else setNote('Connection wasn’t finished. You can try again any time.');
     } catch (e) { setBankBusy(null); setError(e instanceof Error ? e.message : 'Couldn’t connect your bank.'); }
   }
@@ -225,7 +226,7 @@ export default function Accounts() {
                 {r.newAccount && r.existingAccount && label(r.newAccount) === label(r.existingAccount)
                   ? `You connected ${label(r.newAccount)} again.`
                   : `${label(r.newAccount)} looks like ${label(r.existingAccount)}.`}
-                {r.held ? ` ${r.held} of its transactions look already recorded: they’re left out of your totals until you choose.` : ''}
+                {r.held ? ` ${r.held} look already recorded, so they’re on hold until you choose.` : ''}
               </Text>
               <Text style={[type.footnote, { color: c.textMuted }]}>{r.reasons.slice(0, 3).join(' · ')}</Text>
               {/* The likeliest answer first: a replacement card replaces; the same account reconnected merges. */}
@@ -254,7 +255,7 @@ export default function Accounts() {
           {dueFor ? (
             <Card style={{ marginTop: space.md, paddingVertical: space.lg, gap: space.sm }}>
               <Text style={[type.headline, { color: c.text }]}>When is this card’s payment due?</Text>
-              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20 }]}>The day of the month on your statement. Pockit reminds you 3 days before and on the day. If your bank shares statements, its date is used instead.</Text>
+              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20 }]}>The day on your statement. Reminders 3 days before and on the day.</Text>
               <Field label="Day of the month" value={dueDay} onChangeText={(v) => setDueDay(v.replace(/[^0-9]/g, '').slice(0, 2))} keyboardType="number-pad" placeholder="e.g. 21" />
               <Button label="Save due day" loading={busy} disabled={!(Number(dueDay) >= 1 && Number(dueDay) <= 31)} onPress={() => void saveDue()} />
             </Card>
@@ -288,7 +289,7 @@ export default function Accounts() {
             </Card>
           ) : (
             <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20, marginBottom: space.md }]}>
-              {banks && !banks.available ? 'Bank connection is coming soon. For now, add purchases or import a statement.' : 'Connect your bank and your transactions and balances add themselves. You sign in on your bank’s secure page through Plaid — Pockit never sees your password, and can’t move money.'}
+              {banks && !banks.available ? 'Bank connection is coming soon. For now, add purchases or import a statement.' : 'Your transactions and balances, added for you. Sign in on your bank’s own secure page. Pockit can’t see your password or move money.'}
             </Text>
           )}
           {past.length ? (
@@ -300,7 +301,7 @@ export default function Accounts() {
                     value="See" valueColor={c.textMuted} last={i === past.length - 1} onPress={() => router.push(`/(tabs)?view=activity&account=${p2.id}${p2.first ? `&from=${p2.first}` : ''}`)} />
                 ))}
               </Card>
-              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20, marginTop: 8 }]}>Their history still counts in past months. Their balances don’t count any more.</Text>
+              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20, marginTop: 8 }]}>History kept. Balances no longer counted.</Text>
             </>
           ) : null}
           {removed.length ? (
@@ -314,7 +315,7 @@ export default function Accounts() {
                     onPress={restoring ? undefined : () => void restore(r)} />
                 ))}
               </Card>
-              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20, marginTop: 8 }]}>Restoring puts them back in your history. Any that are already back (because you connected the bank again) are skipped.</Text>
+              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20, marginTop: 8 }]}>Brings them back. Any already back are skipped.</Text>
             </>
           ) : null}
           {banks?.available ? (
@@ -326,7 +327,7 @@ export default function Accounts() {
             <View style={{ marginTop: space.md, gap: space.sm }}>
               <FormError message={error} />
               {note ? <Text style={[type.footnote, { color: c.positive }]}>{note}</Text> : null}
-              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20 }]}>Balances come from your bank and update every day, or when you tap Sync now.</Text>
+              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 20 }]}>Balances update daily, or tap Sync now.</Text>
             </View>
           ) : (
             <>

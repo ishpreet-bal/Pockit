@@ -7,6 +7,7 @@ import { allowance, isCardPayment, lineMonthly, monthlyPlan, nextMonthPlan, type
 import { upcomingOccurrences } from '@/lib/finance/recurring';
 import { cardsDue, type CardDue } from '@/lib/finance/cards';
 import type { buildOverview } from './overview';
+import { displayAccountName } from '@/lib/bank/names';
 
 type Overview = Awaited<ReturnType<typeof buildOverview>>;
 export interface CardRow {
@@ -24,7 +25,8 @@ export async function loadPlanInputs(userId: string, workspaceId: string, monthS
       paymentDueDate: accounts.paymentDueDate, paymentDueDay: accounts.paymentDueDay,
       statementBalanceMinor: accounts.statementBalanceMinor, minimumPaymentMinor: accounts.minimumPaymentMinor,
       lastPaymentDate: accounts.lastPaymentDate, lastStatementDate: accounts.lastStatementDate,
-    }).from(accounts).where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.type, 'credit_card'), eq(accounts.isActive, true), isNull(accounts.deletedAt)))),
+    }).from(accounts).where(and(eq(accounts.workspaceId, workspaceId), eq(accounts.type, 'credit_card'), eq(accounts.isActive, true), isNull(accounts.deletedAt))))
+      .then((rows) => rows.map((r) => ({ ...r, name: displayAccountName(r.name, r.institution, r.mask) }))),
     withUser(userId, (tx) => tx.select({ goalId: goalContributions.goalId, amountMinor: goalContributions.amountMinor }).from(goalContributions)
       // Money you already had (a starting balance) isn't this month's saving.
       .where(and(eq(goalContributions.workspaceId, workspaceId), gte(goalContributions.occurredOn, monthStart), ne(goalContributions.source, 'opening')))),

@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import { Bar, Card, formatMoney, HeaderActions, Loading, PreviewBadge, Row, Screen, StaleNote, useAccent } from '@/components/ui';
 import { CategoryIcon } from '@/components/CategoryIcon';
@@ -85,7 +86,7 @@ function Body({ d }: { d: Summary }) {
       )}
 
       <Pressable onPress={() => router.push('/new-goal')} accessibilityRole="button"
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: 26, backgroundColor: a.accent, opacity: pressed ? 0.85 : 1 })}>
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 52, paddingVertical: 4, borderRadius: 26, backgroundColor: a.accent, opacity: pressed ? 0.85 : 1 })}>
         <Icon name="plus" size={18} color="#fff" />
         <Text style={[type.headline, { color: '#fff' }]}>New goal</Text>
       </Pressable>
@@ -122,8 +123,8 @@ function GoalCard({ g, color }: { g: Summary['goals'][number]; color: string }) 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <CategoryIcon name={g.name} size={40} color={color} />
         <View style={{ flex: 1 }}>
-          <Text style={[type.headline, { color: c.text }]} numberOfLines={2}>{g.name}</Text>
-          <Text style={[type.footnote, { color: behind ? c.warning : c.textMuted }]} numberOfLines={2}>{behind ? `A little behind · ${line}` : line}</Text>
+          <Text style={[type.headline, { color: c.text }]}>{g.name}</Text>
+          <Text style={[type.footnote, { color: behind ? c.warning : c.textMuted }]}>{behind ? `A little behind · ${line}` : line}</Text>
         </View>
         <Text style={{ fontFamily: font.bold, fontSize: fs(15), color: c.text }}>{Math.round(v * 100)}%</Text>
       </View>

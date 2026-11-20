@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Platform, Text, TextInput, View } from 'react-native';
+import { Platform, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Button, Chip, ChipRow, FormError, StepScreen } from '@/components/form';

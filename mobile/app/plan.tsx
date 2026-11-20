@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View, Platform } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View, Platform } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Button, Chip, ChipRow, Field, FormError, toMinor } from '@/components/form';
@@ -24,7 +25,7 @@ const EXPLAIN: Record<string, string> = {
   bills: 'Bills and subscriptions due before your next pay (or the rest of this month).',
   savings: 'What your goals still need this month: their monthly amounts, less what you’ve already put in.',
   planned: 'Category budgets you haven’t spent yet this month, kept for what they’re meant for.',
-  available: 'What’s left after all of the above. An estimate from your real balances, not money the bank shows you.',
+  available: 'What’s left after all of the above. An estimate.',
 };
 
 /**
@@ -183,8 +184,8 @@ function PlanBody({ d }: { d: Summary }) {
             <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 66, borderBottomWidth: i < goals.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: c.border, opacity: isPaused ? 0.5 : 1 }}>
               <CategoryIcon name={g.name} size={34} color={a.accent} />
               <View style={{ flex: 1 }}>
-                <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{g.name}</Text>
-                <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{isPaused ? 'Paused' : `${money(g.currentMinor)} of ${money(g.targetMinor)}`}</Text>
+                <Text style={[type.body, { color: c.text }]}>{g.name}</Text>
+                <Text style={[type.footnote, { color: c.textMuted }]}>{isPaused ? 'Paused' : `${money(g.currentMinor)} of ${money(g.targetMinor)}`}</Text>
               </View>
               <Stepper value={minor} disabled={isPaused} onChange={(v) => set(g.id, v)} label={g.name} />
             </View>
@@ -220,7 +221,7 @@ function PlanRow({ label, value, sign, detail, onPress }: { label: string; value
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54, opacity: pressed ? 0.6 : 1 })}>
       <View style={{ flex: 1 }}>
         <Text style={[type.body, { color: c.text }]}>{label}</Text>
-        {detail ? <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{detail}</Text> : null}
+        {detail ? <Text style={[type.footnote, { color: c.textMuted }]}>{detail}</Text> : null}
       </View>
       <Text style={[type.body, { color: sign === '+' ? c.positive : c.text, fontVariant: ['tabular-nums'] }]}>{value ? `${sign}${money(value)}` : '—'}</Text>
       {onPress ? <Icon name="chevron.right" size={11} color={c.textSubtle} /> : <View style={{ width: 11 }} />}
@@ -294,13 +295,13 @@ function LineDetail({ k, d, draft, paused, onAccounts }: { k: string; d: Summary
   const c = useColors();
   const a = useAccent();
   const link = (label: string, go: () => void) => (
-    <Pressable onPress={go} accessibilityRole="button" hitSlop={6} style={{ alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 12, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: a.soft }}>
+    <Pressable onPress={go} accessibilityRole="button" hitSlop={6} style={{ alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 12, minHeight: 32, paddingVertical: 4, borderRadius: 16, justifyContent: 'center', backgroundColor: a.soft }}>
       <Text style={[type.label, { color: a.accent }]}>{label}</Text>
     </Pressable>
   );
   const sub = (label: string, minor: number, key: string) => (
     <View key={key} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
-      <Text style={[type.footnote, { color: c.textMuted, flex: 1 }]} numberOfLines={2}>{label}</Text>
+      <Text style={[type.footnote, { color: c.textMuted, flex: 1 }]}>{label}</Text>
       <Text style={[type.footnote, { color: c.text, fontVariant: ['tabular-nums'] }]}>{money(minor)}</Text>
     </View>
   );
@@ -333,7 +334,7 @@ function LineDetail({ k, d, draft, paused, onAccounts }: { k: string; d: Summary
               </View>
             );
           })}
-          <Text style={[type.footnote, { color: c.textMuted, marginTop: 6 }]}>The amount owed comes from your bank, including purchases still pending. All of it is taken off here, so it isn’t taken off again next month.</Text>
+          <Text style={[type.footnote, { color: c.textMuted, marginTop: 6 }]}>From your bank, pending purchases included. Taken off once.</Text>
           {link('Card due dates', () => router.push('/accounts'))}
         </>
       ) : null}
@@ -375,7 +376,7 @@ function NextMonthCard({ d, savingsMinor }: { d: Summary; savingsMinor: number }
             style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }}>
             <View style={{ flex: 1 }}>
               <Text style={[type.body, { color: c.text }]}>{l.label}</Text>
-              <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>
+              <Text style={[type.footnote, { color: c.textMuted }]}>
                 {l.key === 'income' && !l.items.length ? 'No payday found for this month' : l.items.length ? `${l.items.length} item${l.items.length === 1 ? '' : 's'}` : ''}
               </Text>
             </View>
@@ -386,7 +387,7 @@ function NextMonthCard({ d, savingsMinor }: { d: Summary; savingsMinor: number }
             <View style={{ paddingLeft: 12, paddingBottom: 8, gap: 4 }}>
               {l.items.map((i, n) => (
                 <View key={`${i.name}${n}`} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                  <Text style={[type.footnote, { color: c.textMuted, flex: 1 }]} numberOfLines={2}>{i.name}{i.date ? ` · ${i.date.slice(5)}` : ''}{i.note ? ` · ${i.note}` : ''}</Text>
+                  <Text style={[type.footnote, { color: c.textMuted, flex: 1 }]}>{i.name}{i.date ? ` · ${i.date.slice(5)}` : ''}{i.note ? ` · ${i.note}` : ''}</Text>
                   <Text style={[type.footnote, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{money(i.minor)}</Text>
                 </View>
               ))}
@@ -426,8 +427,8 @@ function MoneyIn({ d }: { d: Summary }) {
     <Pressable key={key} disabled={!id} onPress={() => id && router.push(`/txn/${id}`)} accessibilityRole={id ? 'button' : 'text'}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}>
       <View style={{ flex: 1 }}>
-        <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{name}</Text>
-        <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{sub}</Text>
+        <Text style={[type.body, { color: c.text }]}>{name}</Text>
+        <Text style={[type.footnote, { color: c.textMuted }]}>{sub}</Text>
       </View>
       <Text style={[type.body, { color: tone === 'in' ? c.positive : tone === 'expected' ? c.textMuted : c.textMuted, fontVariant: ['tabular-nums'] }]}>{tone === 'in' ? '+' : ''}{money(minor)}</Text>
       {id ? <Icon name="chevron.right" size={11} color={c.textSubtle} /> : null}

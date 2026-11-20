@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import { Button, FormError } from '@/components/form';
 import { Card, Loading, Screen, formatMoney, useAccent } from '@/components/ui';
@@ -76,7 +77,7 @@ export default function Categorize() {
     <Screen section="home" title={title} back>
       <View style={{ gap: space.lg }}>
         <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>
-          {items.length ? 'Claude’s suggestions for purchases without a category. Nothing changes until you save. Tap one to tick or untick it.' : 'Every recent purchase already has a category.'}
+          {items.length ? 'Tap to tick or untick. Nothing changes until you save.' : 'Every recent purchase already has a category.'}
         </Text>
         {withIdea.length ? (
           <Card>
@@ -106,7 +107,7 @@ export default function Categorize() {
         ) : null}
         {without.length ? (
           <Text style={[type.footnote, { color: c.textMuted, lineHeight: 19 }]}>
-            No suggestion for {without.length}: {without.slice(0, 4).map((i) => i.name).join(', ')}{without.length > 4 ? '…' : ''}. Pick those in Activity.
+            No suggestion for {without.map((i) => i.name).join(', ')}. Pick those in Activity.
           </Text>
         ) : null}
         <FormError message={error} />

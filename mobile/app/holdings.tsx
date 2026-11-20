@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { HomeButton, InvestingGate } from '@/components/InvestingGate';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useFocusEffect } from 'expo-router';
 import { Button, Chip, ChipRow, Field, FormError } from '@/components/form';
 import { Card, EmptyCard, Loading, PreviewBadge, Screen, SectionHeader } from '@/components/ui';

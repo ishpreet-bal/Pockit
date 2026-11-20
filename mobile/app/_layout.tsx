@@ -10,6 +10,16 @@ import { SessionProvider } from '@/lib/session';
 import { SummaryProvider } from '@/lib/summary';
 import { AppLock } from '@/lib/lock';
 import { TourProvider } from '@/lib/tour';
+import { Platform } from 'react-native';
+
+// In the browser: no word left hanging alone on a line, and a long unbroken word
+// (a reference number) wraps instead of running off the screen.
+if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('pk-text')) {
+  const style = document.createElement('style');
+  style.id = 'pk-text';
+  style.textContent = '*{text-wrap:pretty;overflow-wrap:break-word}';
+  document.head.appendChild(style);
+}
 
 export { ErrorBoundary } from 'expo-router';
 export const unstable_settings = { initialRouteName: '(tabs)' };

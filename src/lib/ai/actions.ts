@@ -2,6 +2,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AssistantToolDefinition } from './types';
+import { describeFilter, searchTransactions, summarizeSearch, type SearchFilter, type SearchRow } from './ledger-search';
 
 /**
  * Things Pock can do for you, not just tell you.
@@ -40,6 +41,14 @@ export const ACTION_PARAMS = {
   set_budget: z.object({ categoryId: z.string().uuid(), categoryName: z.string().max(80), amount: z.number().min(0).max(1_000_000) }),
   set_card_due_day: z.object({ accountId: z.string().uuid(), day: z.number().int().min(1).max(31) }),
   open_screen: z.object({ screen: z.enum(Object.keys(SCREENS) as [Screen, ...Screen[]]) }),
+  /** Put these transactions in one category; optionally remember it for that merchant from now on. */
+  recategorize: z.object({
+    transactionIds: z.array(z.string().uuid()).min(1).max(2000),
+    categoryId: z.string().uuid(),
+    categoryName: z.string().max(80),
+    /** Only when the request was "everything from this shop": a rule can't express "under $5". */
+    rulePattern: z.string().trim().min(3).max(80).nullable(),
+  }),
 } as const;
 export type ActionKind = keyof typeof ACTION_PARAMS;
 
@@ -57,8 +66,10 @@ export interface Proposal {
 interface Ctx {
   today: string;
   currency: string;
-  categories: { id: string; name: string; kind: string }[];
+  categories: { id: string; name: string; kind: string; parentId?: string | null }[];
   accounts: { id: string; name: string; type: string }[];
+  /** The person's transactions (two years), for finding and re-sorting them. */
+  ledger?: SearchRow[];
 }
 
 const fmt = (n: number) => `$${n.toLocaleString('en-CA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -96,7 +107,88 @@ export function buildActionTools(ctx: Ctx): { tools: AssistantToolDefinition[]; 
     return { proposed: true, card: p.title, note: NOT_DONE };
   };
 
+  // Finding transactions: the same words always find the same rows, so what Pock
+  // proposes to change is exactly what it read back and described.
+  const scopeOf = (name: string): Set<string> | null => {
+    const c = findByName(ctx.categories, name);
+    if (!c) return null;
+    const out = new Set([c.id]);
+    let grew = true;
+    while (grew) { grew = false; for (const x of ctx.categories) if (x.parentId && out.has(x.parentId) && !out.has(x.id)) { out.add(x.id); grew = true; } }
+    return out;
+  };
+  const filterProps = {
+    text: { type: 'string', description: 'Words that must all appear in the merchant name or the bank\'s wording, in any order; partial words match ("magna electron"). Leave out to match any merchant.' },
+    amountUnder: { type: 'number', description: 'Only amounts strictly below this many dollars ("under $5" = 5).' },
+    amountOver: { type: 'number', description: 'Only amounts strictly above this many dollars.' },
+    amountAtMost: { type: 'number', description: 'Only amounts of this many dollars or less.' },
+    amountAtLeast: { type: 'number', description: 'Only amounts of this many dollars or more.' },
+    from: { type: 'string', description: 'YYYY-MM-DD, first day to include.' },
+    to: { type: 'string', description: 'YYYY-MM-DD, last day to include.' },
+    category: { type: 'string', description: `Only this category (and its sub-categories), or "none" for uncategorised. One of: ${ctx.categories.map((c) => c.name).join(', ')}` },
+    account: { type: 'string', description: `Only this account. One of: ${ctx.accounts.map((a) => a.name).join(', ') || 'none'}` },
+    kind: { type: 'string', enum: ['spending', 'income', 'any'], description: 'spending (default): purchases and refunds. income: money received. any: everything, transfers too.' },
+  } as const;
+  const readFilter = (input: Record<string, unknown>): SearchFilter => {
+    const num = (k: string) => (typeof input[k] === 'number' && Number.isFinite(input[k]) ? (input[k] as number) : undefined);
+    const str = (k: string) => (typeof input[k] === 'string' && (input[k] as string).trim() ? (input[k] as string).trim() : undefined);
+    const day = (k: string) => { const v = str(k); return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined; };
+    const kind = str('kind');
+    return {
+      text: str('text'), amountUnder: num('amountUnder'), amountOver: num('amountOver'), amountAtMost: num('amountAtMost'), amountAtLeast: num('amountAtLeast'),
+      from: day('from'), to: day('to'), category: str('category'), account: str('account'),
+      kind: kind === 'income' || kind === 'any' ? kind : 'spending',
+    };
+  };
+
   const tools: AssistantToolDefinition[] = [
+    {
+      name: 'find_transactions',
+      description: 'Look through the person\'s transactions (the last two years). Use it before answering anything about specific purchases, and ALWAYS before proposing to change them. Returns how many match, the different merchant names they go by, their categories, the amount and date range, and examples. Changes nothing.',
+      inputSchema: { type: 'object', additionalProperties: false, properties: filterProps },
+      run: async (input) => {
+        if (!ctx.ledger) return { error: 'Transactions are not available right now.' };
+        const f = readFilter(input);
+        const r = searchTransactions(ctx.ledger, f, scopeOf);
+        if (r.error) return { error: `${r.error} Categories: ${ctx.categories.map((c) => c.name).join(', ')}` };
+        return { filter: describeFilter(f) || 'everything', ...summarizeSearch(r.rows) };
+      },
+    },
+    {
+      name: 'propose_recategorize',
+      description: 'Offer to move a set of transactions into one category, e.g. "put my Magna Electronics purchases under $5 in Food". Use the same filters you checked with find_transactions, so the card covers exactly what you described. Shown as a card; nothing changes until they tap it.',
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['toCategory'],
+        properties: {
+          ...filterProps,
+          toCategory: { type: 'string', description: `The category to move them to. One of: ${ctx.categories.filter((c) => c.kind === 'expense' || c.kind === 'income').map((c) => c.name).join(', ')}` },
+          rememberForMerchant: { type: 'boolean', description: 'Also file future purchases from this merchant there. Only when they asked for all of a merchant\'s purchases, with no amount or date limits, and "text" names one merchant.' },
+        },
+      },
+      run: async (input) => {
+        if (!ctx.ledger) return { error: 'Transactions are not available right now.' };
+        const f = readFilter(input);
+        if (!f.text && !f.category && !f.account) return { error: 'Too broad: say which merchant, category or account. Ask the person if unsure.' };
+        const to = findByName(ctx.categories.filter((c) => c.kind === 'expense' || c.kind === 'income'), input.toCategory as string);
+        if (!to) return { error: `There's no category called "${input.toCategory}". Ask which of these they mean: ${ctx.categories.filter((c) => c.kind === 'expense').map((c) => c.name).join(', ')}` };
+        const r = searchTransactions(ctx.ledger, f, scopeOf);
+        if (r.error) return { error: r.error };
+        const moving = r.rows.filter((x) => x.categoryId !== to.id);
+        if (!r.rows.length) return { error: 'Nothing matches. Check the merchant name with find_transactions, or ask the person.' };
+        if (!moving.length) return { nothingToDo: true, note: `All ${r.rows.length} are already in ${to.name}.` };
+        if (moving.length > 2000) return { error: `That's ${moving.length} transactions, too many at once. Narrow it by date.` };
+        const onlyMerchant = Boolean(f.text) && f.amountUnder === undefined && f.amountOver === undefined && f.amountAtMost === undefined && f.amountAtLeast === undefined && !f.from && !f.to;
+        const remember = Boolean(input.rememberForMerchant) && onlyMerchant;
+        const dollars = moving.reduce((t, x) => t + x.amountMinor, 0) / 100;
+        return propose({
+          kind: 'recategorize',
+          title: `Move ${moving.length} to ${to.name}`,
+          detail: [describeFilter(f), fmt(dollars), remember ? 'future ones too' : null].filter(Boolean).join(' · '),
+          confirm: 'Move them',
+          params: { transactionIds: moving.map((x) => x.id), categoryId: to.id, categoryName: to.name, rulePattern: remember ? f.text!.toLowerCase() : null },
+        });
+      },
+    },
     {
       name: 'propose_add_purchase',
       description: 'Offer to record a purchase (or money received) the person tells you about, e.g. "I spent $14 at Tim Hortons". Use only when they clearly want it recorded.',
@@ -219,6 +311,11 @@ export function buildActionTools(ctx: Ctx): { tools: AssistantToolDefinition[]; 
 }
 
 export const ACTIONS_BRIEF = `
+SORTING THEIR TRANSACTIONS
+- To answer about specific purchases, or to change their categories, call find_transactions first. Read the names it returns: if more than one merchant matches the words (e.g. "MAGNA ELECTRONICS CAFE" and "MAGNA PAYROLL"), or the amount rule is unclear ("under $5" vs "$5 or less"), ask one short question before proposing.
+- Then call propose_recategorize with the same filters. Say what you found in one line: "37 Magna Electronics purchases under $5, $142.30 in all. Tap Move them to put them in Food."
+- If the category they name isn't in their list, ask which one they mean, offering the closest two or three.
+
 You can also DO things in Pockit for the person, through the propose_* tools and open_screen. Each one only shows them a card with a button; nothing changes unless they tap it.
 - Use one when they tell you about money they spent or will pay, ask you to set something up, or say "add", "set", "remind me", "track", "budget", "save for".
 - Fill in what they said; leave out what they didn't (never invent an amount or a date).

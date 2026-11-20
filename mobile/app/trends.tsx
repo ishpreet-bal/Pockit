@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Card, Loading, Screen, SectionHeader, formatMoney } from '@/components/ui';
 import { api } from '@/lib/api';

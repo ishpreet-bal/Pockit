@@ -1,7 +1,8 @@
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Press } from './Press';
 import { forwardRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { Text } from '@/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { font, radius, space, type, useColors, useIsDark, type Section, fs } from '@/theme/tokens';
@@ -52,7 +53,7 @@ export function Button({
       disabled={off}
       onPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPress(); }}
       style={{
-        height: 54, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center',
+        minHeight: 54, paddingVertical: 4, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center',
         backgroundColor: bg, opacity: disabled ? 0.4 : 1,
         borderWidth: variant === 'secondary' ? 1 : 0, borderColor: c.border,
       }}
@@ -83,7 +84,7 @@ export const Field = forwardRef<TextInput, TextInputProps & { label: string; err
       <View>
         <Text style={[type.label, { color: c.textMuted, marginBottom: 2 }]}>{label}</Text>
         <View style={{
-          flexDirection: 'row', alignItems: 'center', height: 54, paddingHorizontal: 2,
+          flexDirection: 'row', alignItems: 'center', minHeight: 54, paddingVertical: 4, paddingHorizontal: 2,
           borderBottomWidth: 1.5,
           borderColor: error ? c.negative : focused ? c.section[section].accent : c.border,
         }}>
@@ -106,10 +107,10 @@ export const Field = forwardRef<TextInput, TextInputProps & { label: string; err
             }}
           />
           {secureTextEntry ? (
-            <View style={{ minWidth: 52, height: 44, alignItems: 'flex-end', justifyContent: 'center' }}>
+            <View style={{ minWidth: 52, minHeight: 44, paddingVertical: 4, alignItems: 'flex-end', justifyContent: 'center' }}>
               {filled ? (
                 <Pressable onPress={() => setReveal(!shown)} hitSlop={10} accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'}
-                  style={{ height: 44, justifyContent: 'center' }}>
+                  style={{ minHeight: 44, paddingVertical: 4, justifyContent: 'center' }}>
                   <Text style={[type.label, { color: c.section[section].accent }]}>{shown ? 'Hide' : 'Show'}</Text>
                 </Pressable>
               ) : null}

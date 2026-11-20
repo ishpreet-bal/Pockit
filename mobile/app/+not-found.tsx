@@ -1,5 +1,6 @@
 import { Link, Stack } from 'expo-router';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/Text';
 import { type, useColors } from '@/theme/tokens';
 
 export default function NotFound() {

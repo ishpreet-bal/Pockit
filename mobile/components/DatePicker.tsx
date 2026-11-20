@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Icon } from './Icon';
 import { font, space, type, useColors, fs } from '@/theme/tokens';
 
@@ -56,7 +57,7 @@ export function DatePicker({ label, value, onChange, min, max, clearable = false
       <Text style={[type.footnote, { color: c.textMuted }]}>{label}</Text>
       <Pressable onPress={() => { const s = value ?? todayIso(); setView({ y: Number(s.slice(0, 4)), m: Number(s.slice(5, 7)) - 1 }); setOpen(true); }}
         accessibilityRole="button" accessibilityLabel={`${label}: ${value ? niceDate(value) : placeholder}. Change`}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50, paddingVertical: 4, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
         <Icon name="calendar" size={18} color={a.accent} />
         <Text style={[type.body, { color: value ? c.text : c.textSubtle, flex: 1 }]}>{value ? niceDate(value) : placeholder}</Text>
         <Icon name="chevron.right" size={14} color={c.textSubtle} />
@@ -81,13 +82,13 @@ export function DatePicker({ label, value, onChange, min, max, clearable = false
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 6 }}>
               {cells.map((d, i) => {
-                if (d === null) return <View key={`e${i}`} style={{ width: `${100 / 7}%`, height: 44 }} />;
+                if (d === null) return <View key={`e${i}`} style={{ width: `${100 / 7}%`, minHeight: 44, paddingVertical: 4 }} />;
                 const iso = isoOf(view.y, view.m, d);
                 const off = (min && iso < min) || (max && iso > max);
                 const on = iso === value;
                 return (
                   <Pressable key={iso} disabled={Boolean(off)} onPress={() => { onChange(iso); setOpen(false); }} accessibilityRole="button" accessibilityLabel={niceDate(iso)}
-                    style={{ width: `${100 / 7}%`, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                    style={{ width: `${100 / 7}%`, minHeight: 44, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' }}>
                     <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? a.accent : 'transparent', borderWidth: iso === today && !on ? 1 : 0, borderColor: a.accent }}>
                       <Text style={{ fontFamily: on ? font.bold : font.regular, fontSize: fs(15), color: on ? '#fff' : off ? c.textSubtle : c.text, opacity: off ? 0.4 : 1 }}>{d}</Text>
                     </View>

@@ -1,5 +1,6 @@
 import { Redirect, Tabs } from 'expo-router';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Icon } from '@/components/Icon';
@@ -43,7 +44,7 @@ function TabBar({ state, navigation }: any) {
           const on = current === tab.name;
           return (
             <Pressable key={tab.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.title} onPress={() => go(tab.name, on)}
-              style={(st) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, height: 46, paddingHorizontal: 12, borderRadius: 14, backgroundColor: on ? a.soft : (st as { hovered?: boolean }).hovered ? c.surface2 : 'transparent' })}>
+              style={(st) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingVertical: 4, paddingHorizontal: 12, borderRadius: 14, backgroundColor: on ? a.soft : (st as { hovered?: boolean }).hovered ? c.surface2 : 'transparent' })}>
               <Icon name={tab.icon} size={20} color={on ? a.accent : c.textMuted} />
               <Text style={{ fontFamily: on ? font.bold : font.medium, fontSize: fs(15), color: on ? c.text : c.textMuted }}>{tab.title}</Text>
             </Pressable>

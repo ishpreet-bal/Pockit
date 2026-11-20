@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { HomeButton, InvestingGate } from '@/components/InvestingGate';
-import { Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import { Card, Row, Screen, SectionHeader } from '@/components/ui';
 import { Icon } from '@/components/Icon';
@@ -51,7 +52,7 @@ function Search() {
 
   return (
     <Screen section="invest" title="Search" back right={<HomeButton />}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, borderRadius: radius.control, backgroundColor: c.surface2, paddingHorizontal: 12, marginBottom: space.md }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingVertical: 4, borderRadius: radius.control, backgroundColor: c.surface2, paddingHorizontal: 12, marginBottom: space.md }}>
         <Icon name="magnifyingglass" size={18} color={c.textSubtle} />
         <TextInput value={q} onChangeText={setQ} autoFocus placeholder="Ticker or company — e.g. Apple, XEQT" placeholderTextColor={c.textSubtle}
           autoCapitalize="none" autoCorrect={false} accessibilityLabel="Search stocks and funds"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Animated, { FadeInUp } from 'react-native-reanimated';
@@ -80,7 +81,7 @@ export function InsightsPanel() {
       ) : null}
       {showDismissed ? d.dismissed.map((x) => (
         <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4 }}>
-          <Text style={[type.footnote, { color: c.textMuted, flex: 1 }]} numberOfLines={2}>{x.title}</Text>
+          <Text style={[type.footnote, { color: c.textMuted, flex: 1 }]}>{x.title}</Text>
           <Pressable onPress={() => void post('restore', x.id)} accessibilityRole="button" hitSlop={8}><Text style={[type.label, { color: c.section.home.accent }]}>Bring back</Text></Pressable>
         </View>
       )) : null}
@@ -137,7 +138,7 @@ function Card({ insight: i, index, onDismiss, onDone }: { insight: Insight; inde
           {i.evidence.map((e, n) => (
             <Pressable key={n} disabled={!e.link} onPress={() => e.link && router.push(href(e.link) as never)} accessibilityRole={e.link ? 'link' : undefined}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={[type.footnote, { color: c.text, flex: 1 }]} numberOfLines={2}>{e.label}</Text>
+              <Text style={[type.footnote, { color: c.text, flex: 1 }]}>{e.label}</Text>
               <Text style={[type.footnote, { color: c.text, fontVariant: ['tabular-nums'] }]}>{e.minor !== undefined ? money(e.minor) : e.text ?? ''}</Text>
               <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 7, borderWidth: 1, borderColor: e.confidence === 'missing' ? c.negative : c.border }}>
                 <Text style={[type.caption, { fontSize: fs(10), color: e.confidence === 'missing' ? c.negative : c.textMuted }]}>{SURE[e.confidence]}</Text>

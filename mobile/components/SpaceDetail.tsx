@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Button, FormError } from '@/components/form';
@@ -142,7 +143,7 @@ export function SpaceDetail({ id, onLeave }: { id: string; onLeave: () => void }
             {d.recent.map((t, i, l) => (
               <View key={t.id} style={[row, line(i === l.length - 1)]}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{t.name}</Text>
+                  <Text style={[type.body, { color: c.text }]}>{t.name}</Text>
                   <Text style={[type.footnote, { color: c.textMuted }]}>{short(t.date)}{t.by ? ` · ${t.by}` : ''}</Text>
                 </View>
                 <Text style={[type.bodyStrong, { color: c.text, fontVariant: ['tabular-nums'] }]}>{money(t.amountMinor)}</Text>
@@ -159,7 +160,7 @@ export function SpaceDetail({ id, onLeave }: { id: string; onLeave: () => void }
             {d.upcoming.map((u, i, l) => (
               <View key={`${u.name}-${u.date}-${i}`} style={[row, line(i === l.length - 1)]}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[type.body, { color: c.text }]} numberOfLines={2}>{u.name}</Text>
+                  <Text style={[type.body, { color: c.text }]}>{u.name}</Text>
                   <Text style={[type.footnote, { color: c.textMuted }]}>{short(u.date)}</Text>
                 </View>
                 <Text style={[type.bodyStrong, { color: c.text, fontVariant: ['tabular-nums'] }]}>{money(u.amountMinor)}</Text>

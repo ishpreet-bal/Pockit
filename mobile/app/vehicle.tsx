@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -75,7 +76,7 @@ export default function VehiclePicker() {
         {crumbs ? <Text style={[type.subhead, { color: c.textMuted, marginTop: space.md }]}>{crumbs}</Text> : null}
         <Text style={[type.title2, { color: c.text, marginTop: crumbs ? 2 : space.md }]}>{manual ? 'Your car' : TITLES[step]}</Text>
         {!manual ? <>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, borderRadius: radius.control, backgroundColor: c.surface2, paddingHorizontal: space.md, marginTop: space.lg, marginBottom: space.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingVertical: 4, borderRadius: radius.control, backgroundColor: c.surface2, paddingHorizontal: space.md, marginTop: space.lg, marginBottom: space.sm }}>
           <Icon name="magnifyingglass" size={17} color={c.textMuted} />
           <TextInput value={q} onChangeText={setQ} placeholder={`Search ${step === 'year' ? 'years' : step === 'make' ? 'makes' : step === 'model' ? 'models' : 'versions'}`} placeholderTextColor={c.textSubtle}
             autoCorrect={false} keyboardType={step === 'year' ? 'number-pad' : 'default'} style={{ flex: 1, fontFamily: font.regular, fontSize: fs(17), color: c.text }} accessibilityLabel="Search" />

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Card, formatMoney, useAccent } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useSummary, type Summary } from '@/lib/summary';
@@ -37,14 +38,11 @@ export function CardPayments({ d }: { d: Summary }) {
       {items.map((p) => (
         <View key={p.transactionId} style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={[type.body, { color: c.text }]}>{p.state === 'on-its-way' ? `On its way to ${p.card}` : p.card ? `Not on ${p.card} yet` : 'Which card did this pay?'}</Text>
-              <Text style={[type.footnote, { color: c.textMuted, lineHeight: 18 }]}>
-                {p.state === 'on-its-way'
-                  ? `From ${p.from} on ${short(p.date)}. Shows on the card in 1–3 business days.`
-                  : p.card
-                    ? `From ${p.from} on ${short(p.date)}. Not on the card yet.`
-                    : `From ${p.from} on ${short(p.date)}. Which card did it pay?`}
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[type.body, { color: c.text }]}>{p.card ?? 'Which card?'}</Text>
+              <Text style={[type.footnote, { color: c.textMuted }]}>From {p.from} · {short(p.date)}</Text>
+              <Text style={[type.footnote, { color: p.state === 'on-its-way' ? c.textMuted : c.warning }]}>
+                {p.state === 'on-its-way' ? 'Arrives in 1–3 days' : p.card ? 'Not on the card yet' : 'Pick the card it paid'}
               </Text>
             </View>
             <Text style={[type.bodyStrong, { color: c.text, fontVariant: ['tabular-nums'] }]}>{money(p.amountMinor)}</Text>
@@ -53,12 +51,12 @@ export function CardPayments({ d }: { d: Summary }) {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {cards.map((card) => (
                 <Pressable key={card.id} disabled={busy !== null} onPress={() => void answer(p.transactionId, { paysAccountId: card.id })} accessibilityRole="button" accessibilityLabel={`It paid ${card.name}`}
-                  style={{ paddingHorizontal: 12, height: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: a.soft }}>
+                  style={{ paddingHorizontal: 12, minHeight: 34, paddingVertical: 4, borderRadius: 17, justifyContent: 'center', backgroundColor: a.soft }}>
                   <Text style={[type.label, { color: a.accent }]}>{card.name}</Text>
                 </Pressable>
               ))}
               <Pressable disabled={busy !== null} onPress={() => void answer(p.transactionId, { notCardPayment: true })} accessibilityRole="button"
-                style={{ paddingHorizontal: 12, height: 34, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: c.border }}>
+                style={{ paddingHorizontal: 12, minHeight: 34, paddingVertical: 4, borderRadius: 17, justifyContent: 'center', borderWidth: 1, borderColor: c.border }}>
                 <Text style={[type.label, { color: c.textMuted }]}>Not a card payment</Text>
               </Pressable>
             </View>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import * as Haptics from 'expo-haptics';
 import { Icon } from './Icon';
 import { formatMoney } from './ui';
@@ -101,7 +102,7 @@ export function SplitEditor({ totalMinor, on, onToggle, value, onChange, accent 
                 <Text style={[type.footnote, { color: accent.accent }]}>{uneven ? 'Split evenly instead' : 'Not even? Enter your part'}</Text>
               </Pressable>
               {uneven ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1.5, borderBottomColor: accent.accent, height: 46 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1.5, borderBottomColor: accent.accent, minHeight: 46, paddingVertical: 4 }}>
                   <Text style={{ fontFamily: font.medium, fontSize: fs(17), color: c.textMuted, marginRight: 4 }}>$</Text>
                   <TextInput value={value.mine} onChangeText={(t) => set({ mine: clean(t) })} placeholder="Your part" placeholderTextColor={c.textSubtle}
                     keyboardType="decimal-pad" inputMode="decimal" accessibilityLabel="Your part"
@@ -125,7 +126,7 @@ export function SplitEditor({ totalMinor, on, onToggle, value, onChange, accent 
             </View>
           )}
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: c.border, height: 46, gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: c.border, minHeight: 46, paddingVertical: 4, gap: 8 }}>
             <Icon name="person.2" size={17} color={c.textSubtle} />
             <TextInput value={value.withWhom} onChangeText={(t) => set({ withWhom: t })} maxLength={200}
               placeholder={value.kind === 'split' ? 'Who with? (optional) e.g. Sam, Priya' : 'Who for? (optional) e.g. Mom'} placeholderTextColor={c.textSubtle}
@@ -165,7 +166,7 @@ function Toggle({ options, value, onChange }: { options: [string, string][]; val
       {options.map(([k, label]) => (
         <Pressable key={k} onPress={() => { onChange(k); void Haptics.selectionAsync(); }} accessibilityRole="button" accessibilityState={{ selected: value === k }}
           style={{ flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center', backgroundColor: value === k ? c.surface : 'transparent' }}>
-          <Text style={{ fontFamily: font.medium, fontSize: fs(14), color: value === k ? c.text : c.textMuted }} numberOfLines={1}>{label}</Text>
+          <Text style={{ fontFamily: font.medium, fontSize: fs(14), color: value === k ? c.text : c.textMuted }}>{label}</Text>
         </Pressable>
       ))}
     </View>

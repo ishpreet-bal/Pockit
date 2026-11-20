@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router } from 'expo-router';
 import Animated, { FadeInRight } from 'react-native-reanimated';
 import { Button, Chip, ChipRow, Field, FormError, StepScreen, toMinor } from '@/components/form';

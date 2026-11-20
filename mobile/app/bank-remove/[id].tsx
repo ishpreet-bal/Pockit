@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, FormError } from '@/components/form';
 import { Card, Loading, Screen, SectionHeader, formatMoney, useAccent } from '@/components/ui';
@@ -65,7 +66,7 @@ export default function DisconnectBank() {
   function confirm() {
     if (!removing) { void go(); return; }
     const title = `Remove ${removing} transaction${removing === 1 ? '' : 's'}?`;
-    const body = 'They’ll leave your spending, budgets and reports for those months. Pockit keeps a record, so they can be restored if you change your mind, but they won’t show anywhere.';
+    const body = 'They’ll leave your spending and budgets. You can restore them later in Accounts.';
     if (Platform.OS === 'web') { if (globalThis.confirm?.(`${title}\n\n${body}`)) void go(); return; }
     Alert.alert(title, body, [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void go() }]);
   }
@@ -104,14 +105,14 @@ export default function DisconnectBank() {
 
         <View style={{ gap: 10 }}>
           <SectionHeader title={`What happens to its ${total} transaction${total === 1 ? '' : 's'}?`} />
-          {option('keep', 'Keep them', 'Your spending, budgets and reports for past months stay exactly as they are. You can still find these purchases in Activity.')}
-          {option('remove', 'Remove them', 'They leave your records, and past months’ spending goes down by what they add up to.')}
-          {option('select', 'Choose which to keep', 'Keep some and remove the rest. Useful when part of this bank’s history is already in Pockit another way.')}
+          {option('keep', 'Keep them', 'Past spending and budgets stay as they are.')}
+          {option('remove', 'Remove them', 'They leave your records. You can restore them later.')}
+          {option('select', 'Choose which to keep', 'Keep some, remove the rest.')}
         </View>
 
         {mode === 'select' ? (
           <View style={{ gap: 10 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 4, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
               <Icon name="magnifyingglass" size={15} color={c.textMuted} />
               <TextInput value={q} onChangeText={setQ} placeholder="Search these transactions" placeholderTextColor={c.textSubtle} accessibilityLabel="Search these transactions"
                 style={{ flex: 1, fontFamily: font.regular, fontSize: fs(15), color: c.text, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) }} />
@@ -135,8 +136,8 @@ export default function DisconnectBank() {
                       {on ? <Icon name="checkmark" size={12} color="#fff" /> : null}
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={[type.body, { color: on ? c.text : c.textMuted }]} numberOfLines={2}>{t.name}</Text>
-                      <Text style={[type.footnote, { color: c.textMuted }]} numberOfLines={2}>{[short(t.date), t.category, data.accounts.length > 1 ? acctName.get(t.accountId) : null].filter(Boolean).join(' · ')}</Text>
+                      <Text style={[type.body, { color: on ? c.text : c.textMuted }]}>{t.name}</Text>
+                      <Text style={[type.footnote, { color: c.textMuted }]}>{[short(t.date), t.category, data.accounts.length > 1 ? acctName.get(t.accountId) : null].filter(Boolean).join(' · ')}</Text>
                     </View>
                     <Text style={[type.body, { color: on ? c.text : c.textMuted, fontVariant: ['tabular-nums'], textDecorationLine: on ? 'none' : 'line-through' }]}>{formatMoney(t.amountMinor, { signed: t.amountMinor > 0 })}</Text>
                   </Pressable>
