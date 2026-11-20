@@ -99,6 +99,9 @@ jobs:
       - name: Reset sign-up limits
         run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
       - run: curl -s -X POST localhost:4010/fake/reset && node e2e/bank-history.mjs
+      - name: Reset sign-up limits
+        run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
+      - run: node e2e/web-banks.mjs
       - name: Reset sign-up limits (every suite signs up from the same address)
         run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
       - run: node e2e/friends.mjs

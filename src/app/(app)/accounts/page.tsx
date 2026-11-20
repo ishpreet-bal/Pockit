@@ -10,6 +10,11 @@ import { allAccountBalances, cashPosition } from '@/lib/finance/ledger';
 import { computeNetWorth } from '@/lib/finance/networth';
 import { todayIn } from '@/lib/finance/period';
 import { formatMoney } from '@/lib/money';
+import { eq } from 'drizzle-orm';
+import { withUser } from '@/lib/db/client';
+import { bankConnections } from '@/lib/db/schema';
+import { listReviews, pastAccounts, removedBatches } from '@/lib/bank/lifecycle';
+import { BankPanel, type BankPanelData } from './banks';
 
 export const metadata: Metadata = { title: 'Accounts' };
 export const dynamic = 'force-dynamic';
@@ -19,11 +24,29 @@ export default async function AccountsPage() {
   const repo = new WorkspaceRepo(user.id, workspace.id, workspace.baseCurrency);
   const today = todayIn(user.timezone);
 
-  const [accounts, txns, assets, liabilities] = await Promise.all([
+  const scope = { userId: user.id, workspaceId: workspace.id };
+  const [allAccounts, txns, assets, liabilities, connections, reviews, past, removed] = await Promise.all([
     repo.listAccounts(), repo.listTransactions(), repo.listAssets(), repo.listLiabilities(),
+    withUser(user.id, (tx) => tx.select({ id: bankConnections.id, institution: bankConnections.institutionName, status: bankConnections.status, lastSyncedAt: bankConnections.lastSyncedAt })
+      .from(bankConnections).where(eq(bankConnections.workspaceId, workspace.id))),
+    listReviews(scope), pastAccounts(scope), removedBatches(scope),
   ]);
+  // Accounts no longer updating (a disconnected bank, a replaced card) aren't money you
+  // have: they're listed under Past accounts with their history, not in these tables.
+  const accounts = allAccounts.filter((a) => a.isActive);
+  const bankData: BankPanelData = {
+    connections: connections.map((c) => ({ ...c, lastSyncedAt: c.lastSyncedAt?.toISOString() ?? null })),
+    reviews: reviews.matches.map((m) => ({
+      id: m.id, kind: m.kind, reasons: m.reasons, held: m.held,
+      newName: m.newAccount ? `${m.newAccount.name}${m.newAccount.mask && !m.newAccount.name.includes(m.newAccount.mask) ? ` ••${m.newAccount.mask}` : ''}` : 'The new account',
+      existingName: m.existingAccount ? `${m.existingAccount.name}${m.existingAccount.mask && !m.existingAccount.name.includes(m.existingAccount.mask) ? ` ••${m.existingAccount.mask}` : ''}` : 'one already in Pockit',
+    })),
+    toCheck: reviews.toCheck,
+    past: past.map((p) => ({ id: p.id, name: p.name, count: p.count, why: p.why })),
+    removed,
+  };
 
-  const balances = allAccountBalances(accounts, txns, today);
+  const balances = allAccountBalances(allAccounts, txns, today);
   const balanceById = new Map(balances.map((b) => [b.accountId, b]));
   const position = cashPosition(accounts, balances);
   const netWorth = computeNetWorth(
@@ -54,7 +77,8 @@ export default async function AccountsPage() {
               action={<LinkButton href="/onboarding" variant="primary">Set up accounts</LinkButton>}
             />
           </Card>
-        ) : (
+        ) : null}
+        {accounts.length === 0 ? <BankPanel data={bankData} /> : (
           <>
             <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Stat label="Cash" minor={position.cashMinor} currency={cur} hint="Chequing, savings and cash" />
@@ -117,6 +141,7 @@ export default async function AccountsPage() {
             </div>
 
             <aside className="space-y-4">
+              <BankPanel data={bankData} />
               <Card>
                 <CardHeader title="Where your money sits" description="Share across the accounts listed here" />
                 <CardBody className="space-y-3">
