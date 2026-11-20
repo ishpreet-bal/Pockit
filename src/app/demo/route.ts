@@ -4,6 +4,7 @@ import { createSession, getSessionUser, getUserWorkspaces, requestContext, setAc
 import { createGuest } from '@/lib/auth/guest';
 import { ensureDemoWorkspace, isDemoTour } from '@/lib/data/demo-workspace';
 import { todayIn } from '@/lib/finance/period';
+import { canUseWebApp } from '@/lib/auth/web-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,8 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const user = await getSessionUser();
+  // While the web app is in private testing, the demo is the phone app with sample money.
+  if (!canUseWebApp(user)) return NextResponse.redirect(new URL('/preview', url));
   // Not signed in: "Look around first" means looking around, not signing up. A
   // guest account with sample money, straight into the app and its tour.
   if (!user) {

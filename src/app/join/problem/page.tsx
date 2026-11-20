@@ -6,7 +6,9 @@ export const metadata: Metadata = { title: 'Invite' };
 /** An invite link that didn't work, and why, in plain words. */
 export default async function JoinProblem({ searchParams }: { searchParams: Promise<{ why?: string }> }) {
   const { why } = await searchParams;
-  const text = why === 'someone-else'
+  const text = why === 'web'
+    ? 'Pockit on the web is in private testing, so invites are joined in the iPhone app for now. Ask the person who invited you for the invite code, then enter it under Together in the app.'
+    : why === 'someone-else'
     ? 'This invite was sent to a different email address. Ask the person who invited you to send one to the email you use for Pockit.'
     : 'This invite didn’t work. It may have been used already, cancelled, or it expired (invites last a week). Ask for a new one.';
   return (

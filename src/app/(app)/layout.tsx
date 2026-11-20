@@ -11,9 +11,12 @@ import { DemoModeBar } from './demo-mode-bar';
 import { GuestBar } from './guest-bar';
 import { isDemoTour } from '@/lib/data/demo-workspace';
 import { isAdminEmail } from '@/lib/billing/plan';
+import { canUseWebApp } from '@/lib/auth/web-access';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, workspace, workspaces } = await requireAuth();
+  // The web app is in private testing: only the team gets past here until it opens.
+  if (!canUseWebApp(user)) redirect('/early-access');
   // Runs before anything renders, so a new account never sees the shell flash past
   // on its way to the setup flow.
   await requireOnboarded(user.id);

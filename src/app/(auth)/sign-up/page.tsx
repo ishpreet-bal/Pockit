@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation';
 import { AuthForm } from '../auth-form';
 import { signUpAction } from '@/lib/auth/actions';
 import { getSessionUser } from '@/lib/auth/session';
+import { webAppOpen } from '@/lib/auth/web-access';
+import { PrivateTesting } from '../private-testing';
 
 export const metadata: Metadata = { title: 'Create account' };
 
@@ -11,6 +13,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
   // A guest looking around may sign up or in; anyone else is already in.
   if (current && !current.isGuest) redirect('/overview');
   const { invite } = await searchParams;
+  if (!webAppOpen()) return <PrivateTesting />;
   return (
     <>
       {invite ? (

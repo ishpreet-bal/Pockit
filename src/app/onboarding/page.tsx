@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { eq } from 'drizzle-orm';
 import { requireUser } from '@/lib/auth/guard';
+import { canUseWebApp } from '@/lib/auth/web-access';
 import { getUserWorkspaces } from '@/lib/auth/session';
 import { withoutUser } from '@/lib/db/client';
 import { userProfiles } from '@/lib/db/schema';
@@ -14,6 +15,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function OnboardingPage() {
   const user = await requireUser();
+  if (!canUseWebApp(user)) redirect('/early-access');
   const workspaces = await getUserWorkspaces(user.id);
   if (workspaces.length === 0) redirect('/sign-up');
 

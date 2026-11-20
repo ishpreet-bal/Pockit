@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { getSessionUser, setActiveWorkspace } from '@/lib/auth/session';
 import { redeemInvite } from '@/lib/data/together';
 import { env } from '@/lib/env';
+import { canUseWebApp, webAppOpen } from '@/lib/auth/web-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
 
   const jar = await cookies();
   const user = await getSessionUser();
+  // The web app is in private testing: joining happens in the iPhone app instead.
+  if (!webAppOpen() && !canUseWebApp(user)) return to('/join/problem?why=web');
   if (!user || user.isGuest) {
     jar.set(JOIN_COOKIE, token, { httpOnly: true, secure: env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 86_400 });
     return to('/sign-up?invite=1');

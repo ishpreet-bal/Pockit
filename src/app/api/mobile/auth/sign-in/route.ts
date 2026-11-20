@@ -5,6 +5,7 @@ import { dropPresentedGuest } from '@/lib/auth/guest';
 import { issueSessionToken, audit, requestContext } from '@/lib/auth/session';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 import { twoFactorEnabled, verifySecondFactor, consumeRecoveryCode } from '@/lib/auth/two-factor';
+import { canUseWebApp, fromBrowser, WEB_CLOSED_MESSAGE } from '@/lib/auth/web-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +37,9 @@ export async function POST(request: Request) {
   const checked = await checkCredentials(email, password);
   if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 401 });
   const userId = checked.userId;
+  // The app in a browser is the web version: while that's in private testing, only
+  // the team signs in there. The iPhone app is never affected (it sends no Origin).
+  if (fromBrowser(request) && !canUseWebApp({ email })) return NextResponse.json({ error: WEB_CLOSED_MESSAGE, webClosed: true }, { status: 403 });
 
   if (await twoFactorEnabled(userId)) {
     if (!code) return NextResponse.json({ needsSecondFactor: true });

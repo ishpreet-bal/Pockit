@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth/session';
+import { canUseWebApp, webAppOpen } from '@/lib/auth/web-access';
 import { PockMark } from '@/components/brand/pock-mark';
 import { LivePhone } from './live-phone';
 import { TabTour } from './tab-tour';
@@ -35,8 +36,12 @@ export default async function WelcomePage() {
   }
   // Someone signed in goes to their money. A guest looking around may come back to
   // the website, and the website offers them the way back into the sample money.
-  if (user && !user.isGuest) redirect('/overview');
+  if (user && !user.isGuest && canUseWebApp(user)) redirect('/overview');
   const guest = Boolean(user?.isGuest);
+  // While the web app is in private testing, every way in leads to the sample-data
+  // demo (the phone app in a phone frame) instead of signing up. WEB_APP_ACCESS=open
+  // puts the original buttons back.
+  const open = webAppOpen();
 
   return (
     // overflow-x: clip (not hidden) keeps wide colour from scrolling sideways
@@ -45,9 +50,9 @@ export default async function WelcomePage() {
       {/* Without JavaScript, everything is simply shown. */}
       <noscript><style>{'.pk-site [style*="opacity"],.pk-site .pk-quiet{opacity:1!important;transform:none!important}'}</style></noscript>
       <Aurora />
-      <Nav guest={guest} />
+      <Nav guest={guest} open={open} />
       <main className="pk-site">
-        <Hero guest={guest} />
+        <Hero guest={guest} open={open} />
         <HowSection />
         <WorksWithSection />
         <AppSection />
@@ -55,9 +60,9 @@ export default async function WelcomePage() {
         <TogetherSection />
         <SecuritySection />
         <FaqSection />
-        <FinalCall />
+        <FinalCall open={open} />
       </main>
-      <Footer />
+      <Footer open={open} />
     </div>
   );
 }
@@ -68,7 +73,7 @@ const secondary = 'pk-press inline-flex h-12 items-center justify-center rounded
 const h2 = 'text-[2.1rem] font-extrabold leading-[1.06] tracking-[-0.03em] sm:text-[3rem]';
 const eyebrow = 'text-sm font-semibold text-[var(--accent)]';
 
-function Nav({ guest }: { guest: boolean }) {
+function Nav({ guest, open }: { guest: boolean; open: boolean }) {
   return (
     <header className="sticky top-0 z-30 border-b border-[color-mix(in_srgb,var(--border)_70%,transparent)] bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] backdrop-blur-xl">
       <div className={`${wrap} flex h-16 items-center gap-4`}>
@@ -78,7 +83,9 @@ function Nav({ guest }: { guest: boolean }) {
         </Link>
         <NavLinks />
         <div className="ml-auto flex items-center gap-3 lg:ml-2">
-          {guest ? (
+          {!open ? (
+            <a href="/preview" className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent-fill)] px-4 text-sm font-semibold text-[var(--accent-fill-fg)] hover:opacity-90">Try the demo</a>
+          ) : guest ? (
             <Link href="/overview" className="inline-flex h-9 items-center rounded-[10px] bg-[var(--accent-fill)] px-4 text-sm font-semibold text-[var(--accent-fill-fg)] hover:opacity-90">Back to the demo</Link>
           ) : (
             <>
@@ -94,7 +101,7 @@ function Nav({ guest }: { guest: boolean }) {
 }
 
 /* ---------- Hero: first impression, real app, depth as you scroll away ---------- */
-function Hero({ guest }: { guest: boolean }) {
+function Hero({ guest, open }: { guest: boolean; open: boolean }) {
   return (
     // On tablets and up it fills the window under the nav, content centred, so the
     // next section starts exactly at the fold on any screen (a tall desktop or an
@@ -113,15 +120,19 @@ function Hero({ guest }: { guest: boolean }) {
               Bills, card payments, savings goals and budgets in one place, with what&rsquo;s left to spend worked out for you.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/sign-up" className={primary}>Get started free</Link>
-              <Link href={guest ? '/overview' : '/demo'} className={secondary}>{guest ? 'Back to the demo' : 'Try the demo'}</Link>
+              {open ? (
+                <>
+                  <Link href="/sign-up" className={primary}>Get started free</Link>
+                  <Link href={guest ? '/overview' : '/demo'} className={secondary}>{guest ? 'Back to the demo' : 'Try the demo'}</Link>
+                </>
+              ) : <a href="/preview" className={primary}>Try the demo</a>}
             </div>
             <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[var(--text-muted)]">
               {['Free to use', 'Read-only bank access', 'Canada and US banks'].map((t) => (
                 <li key={t} className="flex items-center gap-2"><Check /> {t}</li>
               ))}
             </ul>
-            <Link href="/sign-in" className="mt-6 w-fit text-sm font-semibold text-[var(--accent)] hover:underline">I already have an account</Link>
+            {open ? <Link href="/sign-in" className="mt-6 w-fit text-sm font-semibold text-[var(--accent)] hover:underline">I already have an account</Link> : null}
           </div>
         </Drift>
         <div className="relative flex justify-center md:justify-end">
@@ -277,20 +288,22 @@ function FaqSection() {
   );
 }
 
-function FinalCall() {
+function FinalCall({ open }: { open: boolean }) {
   return (
     <section className={`${wrap} pb-20`}>
-      <Quiet><Closing actions={
+      <Quiet><Closing actions={!open ? (
+        <a href="/preview" className="pk-press inline-flex h-12 items-center justify-center rounded-[14px] bg-white px-6 font-semibold text-[#3d3db8] hover:opacity-95">Try the demo</a>
+      ) : (
         <>
           <Link href="/sign-up" className="pk-press inline-flex h-12 items-center justify-center rounded-[14px] bg-white px-6 font-semibold text-[#3d3db8] hover:opacity-95">Get started free</Link>
           <Link href="/demo" className="pk-press inline-flex h-12 items-center justify-center rounded-[14px] border border-white/30 px-6 font-semibold text-white hover:bg-white/10">Try the demo</Link>
         </>
-      } /></Quiet>
+      )} /></Quiet>
     </section>
   );
 }
 
-function Footer() {
+function Footer({ open }: { open: boolean }) {
   return (
     <footer className="border-t border-[var(--border)]">
       <div className={`${wrap} flex flex-col gap-4 py-8 text-sm text-[var(--text-subtle)] sm:flex-row sm:items-center`}>
@@ -299,7 +312,7 @@ function Footer() {
           <a href="#faq" className="hover:text-[var(--text)]">Questions</a>
           <Link href="/privacy" className="hover:text-[var(--text)]">Privacy</Link>
           <Link href="/terms" className="hover:text-[var(--text)]">Terms</Link>
-          <Link href="/sign-in" className="hover:text-[var(--text)]">Sign in</Link>
+          {open ? <Link href="/sign-in" className="hover:text-[var(--text)]">Sign in</Link> : null}
         </nav>
       </div>
     </footer>

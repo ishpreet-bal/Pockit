@@ -7,6 +7,7 @@ import { createSession, destroySession, audit, requestContext } from './session'
 import { dropPresentedGuest } from './guest';
 import { checkRateLimit } from './rate-limit';
 import { checkCredentials } from './credentials';
+import { canUseWebApp, WEB_CLOSED_MESSAGE } from './web-access';
 import {
   startPendingTwoFactor, readPendingTwoFactor, clearPendingTwoFactor,
   twoFactorEnabled, verifySecondFactor, consumeRecoveryCode,
@@ -69,6 +70,8 @@ async function signUp(_prev: AuthFormState, formData: FormData): Promise<AuthFor
     return { fieldErrors };
   }
 
+  if (!canUseWebApp({ email: parsed.data.email })) return { error: WEB_CLOSED_MESSAGE };
+
   const { ip } = await requestContext();
   const limit = await checkRateLimit(`signup:${ip ?? 'unknown'}`, 5, 60 * 60);
   if (!limit.allowed) return { error: 'Too many sign-up attempts. Please try again later.' };
@@ -116,6 +119,8 @@ async function signIn(_prev: AuthFormState, formData: FormData): Promise<AuthFor
 
   const checked = await checkCredentials(email, password);
   if (!checked.ok) return { error: checked.error };
+  // Right password, but the web version isn't open to everyone yet: no session.
+  if (!canUseWebApp({ email })) return { error: WEB_CLOSED_MESSAGE };
   const user = { id: checked.userId };
 
   // The password was right. If a second factor is enrolled, that is not yet a

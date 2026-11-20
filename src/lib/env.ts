@@ -50,6 +50,14 @@ const serverSchema = z.object({
    */
   ADMIN_EMAILS: blankToUndefined(z.string().optional()),
 
+  /**
+   * Who may use the web app (the signed-in pages, and signing in from a browser).
+   * `closed`: only ADMIN_EMAILS accounts, while it's being finished; the website and
+   * its sample-data demo stay public, and the iPhone app is unaffected. `open`:
+   * everyone. Unset: closed in production, open in development.
+   */
+  WEB_APP_ACCESS: blankToUndefined(z.enum(['open', 'closed']).optional()),
+
   /** Shared secret RevenueCat sends with every webhook, so nobody else can grant Plus. */
   REVENUECAT_WEBHOOK_SECRET: blankToUndefined(z.string().optional()),
 

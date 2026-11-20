@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth/session';
+import { canUseWebApp } from '@/lib/auth/web-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,5 +17,6 @@ export default async function RootPage() {
   // A signed-out visitor meets the welcome screen, not the sign-in form. Landing
   // straight on a password field asks someone to prove who they are before anything
   // has said what this is.
-  redirect(user ? '/overview' : '/welcome');
+  // While the web app is in private testing, only the team is sent into it.
+  redirect(user && canUseWebApp(user) ? '/overview' : '/welcome');
 }
