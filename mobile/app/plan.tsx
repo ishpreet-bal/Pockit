@@ -440,7 +440,7 @@ function MoneyIn({ d }: { d: Summary }) {
         <Text style={[type.headline, { color: c.text }]}>Money in this month</Text>
         <Text style={[type.footnote, { color: c.textMuted }]}>{money(received)} so far</Text>
       </View>
-      {nothing ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>Nothing has come in yet this month, and no payday is scheduled. Add your pay under Bills.</Text> : null}
+      {nothing ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 8 }]}>Nothing has come in yet this month, and no payday is left in it. Your pay is under Bills.</Text> : null}
       {m.receivedPay.length || m.extra.length ? <Text style={[type.footnote, { color: c.textMuted, marginTop: 10, fontFamily: font.semibold }]}>ARRIVED</Text> : null}
       {m.receivedPay.map((x) => row(x.id, x.name, `Pay · ${short(x.date)}${x.forDate && x.forDate !== x.date ? ` (for the ${short(x.forDate)} payday)` : ''}`, x.amountMinor, 'in', x.id))}
       {m.extra.map((x) => row(x.id, x.name, `Extra income · ${short(x.date)}`, x.amountMinor, 'in', x.id))}

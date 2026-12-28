@@ -430,7 +430,7 @@ export function computeGoalPace(
     return {
       observedMonthlyMinor, projectedDate: null, projectedMonths: null,
       monthsAheadOfTarget: null, status: 'stalled',
-      headline: `Nothing has gone in yet. ${
+      headline: `${goal.currentMinor > 0n ? 'Nothing is going in each month yet.' : 'Nothing has gone in yet.'} ${
         math.requiredMonthlyMinor !== null
           ? `Putting ${money(math.requiredMonthlyMinor, currency)} aside each month would reach it by ${goal.targetDate}.`
           : 'Set a monthly amount and Pockit can project when you will get there.'

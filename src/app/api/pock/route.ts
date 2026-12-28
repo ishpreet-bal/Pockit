@@ -12,6 +12,8 @@ import { describeProviderError } from '@/lib/ai/errors';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 import { POCK_BRIEF, LEARN_BRIEF, composeTurn } from '@/lib/pock/brief';
 import { relevantTo, renderHelp } from '@/lib/pock/knowledge';
+import { replayTurns } from '@/lib/pock/history';
+import { isUuid } from '@/lib/http/ids';
 import { buildUserContext } from '@/lib/pock/context';
 import { buildContext as buildMarketContext } from '@/lib/investing/pock';
 import { todayIn } from '@/lib/finance/period';
@@ -51,6 +53,8 @@ export async function GET(request: Request) {
     );
     return NextResponse.json({ threads });
   }
+
+  if (!isUuid(threadId)) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
 
   const messages = await withUser(ctx.user.id, (tx) =>
     tx.select({ id: pockMessages.id, role: pockMessages.role, body: pockMessages.body, createdAt: pockMessages.createdAt })
@@ -158,7 +162,7 @@ export async function POST(request: Request) {
     const history = await tx.select({ role: pockMessages.role, body: pockMessages.body })
       .from(pockMessages)
       .where(eq(pockMessages.threadId, threadId))
-      .orderBy(asc(pockMessages.createdAt))
+      .orderBy(desc(pockMessages.createdAt))
       .limit(HISTORY_TURNS);
 
     // Three separate retrievals, assembled rather than concatenated blindly:
@@ -169,8 +173,8 @@ export async function POST(request: Request) {
       userId: ctx.user.id,
       workspaceId: ctx.workspace.id,
       currency: ctx.workspace.baseCurrency,
-      timezone: 'UTC',
-      today: todayIn('UTC'),
+      timezone: ctx.user.timezone,
+      today: todayIn(ctx.user.timezone),
       question,
       anchor: anchor ?? (symbol ? { kind: 'symbol' as const, id: symbol } : null),
     });
@@ -194,7 +198,7 @@ export async function POST(request: Request) {
       threadId, workspaceId: ctx.workspace.id, role: 'user', body: question,
     });
 
-    return { threadId, history, context };
+    return { threadId, history: replayTurns(history), context };
   });
 
   // The facts go in with the CURRENT question rather than in the system brief, so
@@ -304,6 +308,7 @@ export async function DELETE(request: Request) {
 
   const id = new URL(request.url).searchParams.get('thread')?.trim() ?? '';
   if (id === '') return NextResponse.json({ error: 'Pass a thread id.' }, { status: 400 });
+  if (!isUuid(id)) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
 
   await withUser(ctx.user.id, (tx) =>
     tx.delete(pockThreads).where(and(eq(pockThreads.id, id), eq(pockThreads.workspaceId, ctx.workspace.id))),

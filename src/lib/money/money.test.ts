@@ -124,6 +124,8 @@ describe('formatMoney', () => {
   it('supports signed deltas and compact notation', () => {
     expect(formatMoney(4500n, 'CAD', { signed: true })).toBe('+$45');
     expect(formatMoney(1_240_000n, 'CAD', { compact: true })).toMatch(/12\.4K/);
+    expect(formatMoney(8_240n, 'CAD', { compact: true })).toBe('$82.40');
+    expect(formatMoney(4_000n, 'CAD', { compact: true })).toBe('$40');
   });
 
   // Regression: compact notation set maximumFractionDigits below minimumFractionDigits,

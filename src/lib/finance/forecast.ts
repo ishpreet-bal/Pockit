@@ -18,6 +18,8 @@ import type { DateRange, IsoDate, LedgerTxn, LedgerCategory, TxnType } from './t
 import { addDays, diffDays, daysInRange, monthsInRange } from './period';
 import { periodTotals, spendingByCategory } from './ledger';
 import type { DetectedSeries } from './recurring';
+import { normalizeMerchant } from './duplicates';
+import { recurringKey } from './merchant-key';
 import { upcomingOccurrences, isExternalCashMovement } from './recurring';
 
 export interface ScheduledItem {
@@ -86,7 +88,7 @@ export function forecast(input: ForecastInput): ForecastResult {
   const end = addDays(today, horizonDays);
   const range: DateRange = { start: today, end };
 
-  const dailyVariableRateMinor = estimateDailyVariableRate(historyTxns, historyRange);
+  const dailyVariableRateMinor = estimateDailyVariableRate(historyTxns, historyRange, series);
 
   const scheduled: ScheduledItem[] = [];
 
@@ -180,6 +182,21 @@ export function forecast(input: ForecastInput): ForecastResult {
 }
 
 /**
+ * Is this past payment one of the series being forecast by date? Either Pockit found
+ * the series in these very transactions, or the person typed the bill in and the
+ * payment carries its name. The `isRecurring` tick alone missed both.
+ */
+function paidBySeries(series: readonly DetectedSeries[]): (t: LedgerTxn) => boolean {
+  const ids = new Set(series.flatMap((s) => s.transactionIds));
+  const names = new Set(series.flatMap((s) => [normalizeMerchant(s.name), recurringKey(s.name)]).filter(Boolean));
+  return (t) => {
+    if (ids.has(t.id)) return true;
+    const name = t.merchantName ?? t.description;
+    return names.has(normalizeMerchant(name)) || names.has(recurringKey(t.merchantName, t.description));
+  };
+}
+
+/**
  * Average daily spend on things that are NOT part of a recurring series and NOT
  * one-off outliers. Recurring items are forecast explicitly by date, so including
  * them here would double-count them.
@@ -187,9 +204,11 @@ export function forecast(input: ForecastInput): ForecastResult {
 export function estimateDailyVariableRate(
   txns: readonly LedgerTxn[],
   range: DateRange,
+  series: readonly DetectedSeries[] = [],
 ): bigint {
+  const scheduled = paidBySeries(series);
   const inRange = txns.filter(
-    (t) => t.postedDate >= range.start && t.postedDate <= range.end && !t.isRecurring,
+    (t) => t.postedDate >= range.start && t.postedDate <= range.end && !t.isRecurring && !scheduled(t),
   );
   const totals = periodTotals(inRange);
   const days = Math.max(1, diffDays(range.start, range.end) + 1);
@@ -266,7 +285,7 @@ export function safeToSpend(input: SafeToSpendInput): SafeToSpendResult {
 
   // Essential spending comes from the SAME estimate the forecast uses, restricted to
   // categories the user has marked essential. This is what stops the double count.
-  const essentialDaily = estimateEssentialDailyRate(input.historyTxns, input.historyRange, input.categories);
+  const essentialDaily = estimateEssentialDailyRate(input.historyTxns, input.historyRange, input.categories, input.series);
   const essential = essentialDaily * BigInt(days);
 
   const base = input.availableCashMinor + (input.includeExpectedIncome ? incoming : 0n);
@@ -313,10 +332,12 @@ export function estimateEssentialDailyRate(
   txns: readonly LedgerTxn[],
   range: DateRange,
   categories: readonly LedgerCategory[],
+  series: readonly DetectedSeries[] = [],
 ): bigint {
+  const scheduled = paidBySeries(series);
   const essentialIds = new Set(categories.filter((c) => c.necessity === 'essential').map((c) => c.id));
   const inRange = txns.filter(
-    (t) => t.postedDate >= range.start && t.postedDate <= range.end && !t.isRecurring,
+    (t) => t.postedDate >= range.start && t.postedDate <= range.end && !t.isRecurring && !scheduled(t),
   );
   const byCategory = spendingByCategory(inRange);
   const essentialTotal = sumMinor(

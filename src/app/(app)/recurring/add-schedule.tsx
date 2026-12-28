@@ -221,7 +221,7 @@ export function DeleteSchedule({ id, name }: { id: string; name: string }) {
   if (!confirming) {
     return (
       <button type="button" onClick={() => setConfirming(true)}
-        className="text-xs text-[var(--text-muted)] hover:text-[var(--negative)] hover:underline">
+        className="-mx-2 rounded px-2 py-2 text-xs text-[var(--text-muted)] hover:text-[var(--negative)] hover:underline">
         Remove
       </button>
     );

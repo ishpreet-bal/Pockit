@@ -19,7 +19,7 @@ const OPTIONS: { value: Mode; title: string; detail: string }[] = [
 ];
 
 /** The website's version of the app's disconnect screen: explicit, with the consequences in words. */
-export function DisconnectForm({ history }: { history: History }) {
+export function DisconnectForm({ history, currency }: { history: History; currency: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('keep');
   const [keep, setKeep] = useState<Set<string>>(() => new Set(history.transactions.map((t) => t.id)));
@@ -79,7 +79,7 @@ export function DisconnectForm({ history }: { history: History }) {
                   <label className="flex cursor-pointer items-center gap-3 py-2 text-sm">
                     <input type="checkbox" checked={keep.has(t.id)} onChange={() => setKeep((k) => { const n = new Set(k); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); return n; })} />
                     <span className="min-w-0 flex-1"><span className="block font-medium">{t.name}</span><span className="block text-xs text-[var(--text-muted)]">{t.date}{t.category ? ` · ${t.category}` : ''}</span></span>
-                    <span className={`tabular-nums ${keep.has(t.id) ? '' : 'text-[var(--text-subtle)] line-through'}`}>{formatMoney(BigInt(t.amountMinor), 'CAD')}</span>
+                    <span className={`tabular-nums ${keep.has(t.id) ? '' : 'text-[var(--text-subtle)] line-through'}`}>{formatMoney(BigInt(t.amountMinor), currency)}</span>
                   </label>
                 </li>
               ))}

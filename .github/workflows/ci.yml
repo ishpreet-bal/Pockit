@@ -114,6 +114,9 @@ jobs:
       - name: Reset sign-up limits (every suite signs up from the same address)
         run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
       - run: node e2e/money.mjs
+      - name: Reset sign-up limits
+        run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'
+      - run: node e2e/integrity.mjs
       - run: node e2e/plan.mjs
       - name: Reset sign-up limits (every suite signs up from the same address)
         run: psql "$DATABASE_URL" -c 'delete from pockit.rate_limits'

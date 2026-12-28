@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { requireAuth } from '@/lib/auth/guard';
 import { withUser } from '@/lib/db/client';
 import { audit } from '@/lib/auth/session';
+import { checkRateLimit } from '@/lib/auth/rate-limit';
 import {
   transactions, transactionSplits, imports, importCandidates,
   budgets, budgetAllocations, goals, goalContributions,
@@ -45,6 +46,10 @@ export async function POST(request: Request) {
   const password = typeof body.password === 'string' ? body.password : '';
   if (password === '') {
     return NextResponse.json({ error: 'Enter your password to confirm.' }, { status: 400 });
+  }
+
+  if (!(await checkRateLimit(`reset-workspace:${user.id}`, 5, 60 * 60)).allowed) {
+    return NextResponse.json({ error: 'Too many tries. Please wait a while and try again.' }, { status: 429 });
   }
 
   const { verifyPassword } = await import('@/lib/auth/password');

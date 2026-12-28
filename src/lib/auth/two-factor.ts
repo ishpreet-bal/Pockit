@@ -1,6 +1,6 @@
 import 'server-only';
 import { cookies } from 'next/headers';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import { withoutUser } from '@/lib/db/client';
 import { userTotp, recoveryCodes } from '@/lib/db/schema';
 import { env } from '@/lib/env';
@@ -79,12 +79,16 @@ export async function verifySecondFactor(userId: string, code: string): Promise<
   if (!secret) return 'invalid';
 
   const result = verifyCode(secret, code, row.lastUsedStep);
-  if (!result.ok) return result.alreadyUsed ? 'already-used' : 'invalid';
+  const step = result.step;
+  if (!result.ok || step === null) return result.alreadyUsed ? 'already-used' : 'invalid';
 
-  await withoutUser((tx) =>
-    tx.update(userTotp).set({ lastUsedStep: result.step }).where(eq(userTotp.userId, userId)),
+  // Spent only if nobody spent it first: two requests with the same code can't both pass.
+  const spent = await withoutUser((tx) =>
+    tx.update(userTotp).set({ lastUsedStep: step })
+      .where(and(eq(userTotp.userId, userId), or(isNull(userTotp.lastUsedStep), lt(userTotp.lastUsedStep, step))))
+      .returning({ userId: userTotp.userId }),
   );
-  return 'ok';
+  return spent.length ? 'ok' : 'already-used';
 }
 
 /**

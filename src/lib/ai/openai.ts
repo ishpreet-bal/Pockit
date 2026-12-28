@@ -4,7 +4,7 @@ import type {
   AiProvider, ExtractionInput, ExtractionResult, ProviderResponse,
   AssistantInput, AssistantResult, AssistantToolCall,
 } from './types';
-import { extractionResultSchema, AiUnavailableError } from './types';
+import { extractionResultSchema, AiUnavailableError, EXTRACTION_TIMEOUT_MS, MAX_EXTRACTION_CHARS, TOO_LONG_TO_READ } from './types';
 import { EXTRACTION_SYSTEM, EXTRACTION_TOOL_SCHEMA, buildAssistantSystem, buildExtractionInstruction, NARRATE_SYSTEM } from './prompts';
 
 export const DEFAULT_OPENAI_MODEL = 'gpt-5.5';
@@ -46,6 +46,7 @@ export class OpenAiProvider implements AiProvider {
 
   async extractTransactions(input: ExtractionInput): Promise<ProviderResponse<ExtractionResult>> {
     const started = Date.now();
+    if (input.kind !== 'image' && input.content.length > MAX_EXTRACTION_CHARS) throw new AiUnavailableError(TOO_LONG_TO_READ);
 
     const content: OpenAI.Responses.ResponseInputContent[] = [];
     if (input.kind === 'image') {
@@ -55,7 +56,7 @@ export class OpenAiProvider implements AiProvider {
         image_url: `data:${input.mediaType ?? 'image/png'};base64,${input.content}`,
       });
     } else {
-      content.push({ type: 'input_text', text: input.content.slice(0, 200_000) });
+      content.push({ type: 'input_text', text: input.content });
     }
     content.push({ type: 'input_text', text: buildExtractionInstruction(input) });
 
@@ -63,7 +64,7 @@ export class OpenAiProvider implements AiProvider {
     try {
       response = await this.client.responses.create({
         model: this.model,
-        max_output_tokens: 8000,
+        max_output_tokens: 16000,
         instructions: EXTRACTION_SYSTEM,
         input: [{ role: 'user', content }],
         tools: [{
@@ -74,12 +75,15 @@ export class OpenAiProvider implements AiProvider {
           strict: false,
         }],
         tool_choice: { type: 'function', name: 'record_transactions' },
-      });
+      }, { timeout: EXTRACTION_TIMEOUT_MS, maxRetries: 0 });
     } catch (error) {
       throw new AiUnavailableError(
         `The AI provider could not process this file: ${error instanceof Error ? error.message : 'unknown error'}`,
       );
     }
+
+    // Cut off part-way: some transactions would be missing.
+    if (response.status === 'incomplete') throw new AiUnavailableError(TOO_LONG_TO_READ);
 
     const call = response.output.find((o): o is OpenAI.Responses.ResponseFunctionToolCall => o.type === 'function_call');
     if (!call) {

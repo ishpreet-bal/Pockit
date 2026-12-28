@@ -34,7 +34,9 @@ jobs:
             if (fail.length) { for (const f of fail) console.log('::error::' + f); process.exit(1); }
             console.log('Healthy.');
           "
+      # Even when the check above fails: one long-standing problem mustn't hide a new one.
       - name: Website and app load
+        if: ${{ !cancelled() }}
         run: |
           for path in /welcome /app /privacy; do
             code=$(curl -s -o /dev/null -w '%{http_code}' -m 30 "$APP_URL$path")

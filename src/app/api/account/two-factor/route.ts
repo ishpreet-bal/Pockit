@@ -8,6 +8,7 @@ import { userTotp, recoveryCodes } from '@/lib/db/schema';
 import { hashToken, verifyPassword } from '@/lib/auth/password';
 import { users } from '@/lib/db/schema';
 import { audit } from '@/lib/auth/session';
+import { checkRateLimit } from '@/lib/auth/rate-limit';
 import {
   generateSecret, otpauthUri, encryptSecret, decryptSecret, verifyCode, generateRecoveryCodes,
   normaliseRecoveryCode,
@@ -129,6 +130,8 @@ export async function PUT(request: Request) {
 export async function DELETE(request: Request) {
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
+
+  if (!(await checkRateLimit(`2fa-off:${ctx.user.id}`, 5, 60 * 60)).allowed) return NextResponse.json({ error: 'Too many tries. Please wait a while and try again.' }, { status: 429 });
 
   const parsed = z.object({ password: z.string().min(1) })
     .safeParse(await request.json().catch(() => null));

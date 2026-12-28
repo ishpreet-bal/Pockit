@@ -96,6 +96,7 @@ export function TimelineSlider({
         >
           {fits
             ? `That fits inside the ${formatMoney(BigInt(Math.round(affordable)), currency)} a month you currently have spare.`
+            : affordable <= 0 ? 'Lately more has gone out than come in, so there’s nothing spare for this each month yet.'
             : `That is more than the ${formatMoney(BigInt(Math.round(affordable)), currency)} a month you currently have spare — drag further right, or free up ${formatMoney(BigInt(Math.round(monthly - affordable)), currency)}.`}
         </p>
       ) : null}

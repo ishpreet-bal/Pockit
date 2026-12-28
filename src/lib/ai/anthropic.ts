@@ -3,7 +3,7 @@ import type {
   AiProvider, ExtractionInput, ExtractionResult, ProviderResponse,
   AssistantInput, AssistantResult, AssistantToolCall, AssistantToolDefinition,
 } from './types';
-import { extractionResultSchema, AiUnavailableError } from './types';
+import { extractionResultSchema, AiUnavailableError, EXTRACTION_TIMEOUT_MS, MAX_EXTRACTION_CHARS, TOO_LONG_TO_READ } from './types';
 import { EXTRACTION_SYSTEM, EXTRACTION_TOOL_SCHEMA, buildAssistantSystem, buildExtractionInstruction, NARRATE_SYSTEM } from './prompts';
 
 // The current Opus. It always thinks before answering (effort sets how much), so
@@ -37,6 +37,7 @@ export class AnthropicProvider implements AiProvider {
 
   async extractTransactions(input: ExtractionInput): Promise<ProviderResponse<ExtractionResult>> {
     const started = Date.now();
+    if (input.kind !== 'image' && input.content.length > MAX_EXTRACTION_CHARS) throw new AiUnavailableError(TOO_LONG_TO_READ);
 
     const content: Anthropic.ContentBlockParam[] = [];
     if (input.kind === 'image') {
@@ -49,7 +50,7 @@ export class AnthropicProvider implements AiProvider {
         },
       });
     } else {
-      content.push({ type: 'text', text: input.content.slice(0, 200_000) });
+      content.push({ type: 'text', text: input.content });
     }
     content.push({ type: 'text', text: `${buildExtractionInstruction(input)}\n\nRecord them by calling record_transactions once, with every transaction.` });
 
@@ -57,7 +58,7 @@ export class AnthropicProvider implements AiProvider {
     try {
       response = await this.client.messages.create({
         model: this.model,
-        max_tokens: 8000,
+        max_tokens: 16000,
         system: EXTRACTION_SYSTEM,
         messages: [{ role: 'user', content }],
         tools: [{
@@ -69,12 +70,16 @@ export class AnthropicProvider implements AiProvider {
         // tool_choice. The instruction says to call it, and a reply without the call
         // fails below exactly as before.
         tool_choice: { type: 'auto' },
-      });
+      }, { timeout: EXTRACTION_TIMEOUT_MS, maxRetries: 0 });
     } catch (error) {
       throw new AiUnavailableError(
         `The AI provider could not process this file: ${error instanceof Error ? error.message : 'unknown error'}`,
       );
     }
+
+    // Cut off part-way, the call can still parse, with the last transactions missing.
+    if (response.stop_reason === 'max_tokens' || response.stop_reason === 'model_context_window_exceeded') throw new AiUnavailableError(TOO_LONG_TO_READ);
+    if (response.stop_reason !== 'tool_use') throw new AiUnavailableError('The AI provider returned no structured result for this file.');
 
     const toolUse = response.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
     if (!toolUse) {

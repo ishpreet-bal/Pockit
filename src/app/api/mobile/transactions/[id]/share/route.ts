@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthApi } from '@/lib/auth/api';
+import { isUuid } from '@/lib/http/ids';
 import { clearShare, setShare } from '@/lib/data/cost-shares';
 import { audit } from '@/lib/auth/session';
 
@@ -20,6 +21,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Transaction not found.' }, { status: 404 });
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Check the split and try again.' }, { status: 400 });
   const { mine, ...rest } = parsed.data;
@@ -38,6 +40,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Transaction not found.' }, { status: 404 });
   await clearShare({ userId: ctx.user.id, workspaceId: ctx.workspace.id }, id);
   await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: 'transaction.unsplit', entity: 'transaction', entityId: id, metadata: {} });
   return NextResponse.json({ share: null });

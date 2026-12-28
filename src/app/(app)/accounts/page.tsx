@@ -87,19 +87,19 @@ export default async function AccountsPage() {
               <Stat label="Net worth" minor={netWorth.netMinor} currency={cur} hint="Assets minus liabilities" />
             </section>
 
-            <div className="grid gap-4 xl:grid-cols-3">
-            <div className="space-y-4 xl:col-span-2">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+            <div className="min-w-0 space-y-4 xl:col-span-2">
             <Card>
               <CardHeader title="Asset accounts" description="A positive balance is money you have" />
               <CardBody className="px-0 pb-0">
                 <Table>
-                  <thead><tr><Th>Account</Th><Th>Type</Th><Th>Institution</Th><Th numeric>Balance</Th></tr></thead>
+                  <thead><tr><Th>Account</Th><Th className="hidden sm:table-cell">Type</Th><Th className="hidden sm:table-cell">Currency</Th><Th numeric>Balance</Th></tr></thead>
                   <tbody>
                     {assetAccounts.map((a) => (
                       <tr key={a.id} className="hover:bg-[var(--surface-2)]">
                         <Td className="font-medium">{a.name}</Td>
-                        <Td><Badge>{a.type.replace('_', ' ')}</Badge></Td>
-                        <Td className="text-[var(--text-muted)]">{a.currency}</Td>
+                        <Td className="hidden sm:table-cell"><Badge>{a.type.replaceAll('_', ' ')}</Badge></Td>
+                        <Td className="hidden text-[var(--text-muted)] sm:table-cell">{a.currency}</Td>
                         <Td numeric><Money minor={balanceById.get(a.id)?.rawMinor ?? 0n} currency={a.currency} /></Td>
                       </tr>
                     ))}
@@ -116,14 +116,14 @@ export default async function AccountsPage() {
                 />
                 <CardBody className="px-0 pb-0">
                   <Table>
-                    <thead><tr><Th>Account</Th><Th>Type</Th><Th numeric>Owed</Th><Th numeric>Available credit</Th></tr></thead>
+                    <thead><tr><Th>Account</Th><Th className="hidden sm:table-cell">Type</Th><Th numeric>Owed</Th><Th numeric>Available credit</Th></tr></thead>
                     <tbody>
                       {debtAccounts.map((a) => {
                         const b = balanceById.get(a.id);
                         return (
                           <tr key={a.id} className="hover:bg-[var(--surface-2)]">
                             <Td className="font-medium">{a.name}</Td>
-                            <Td><Badge tone="warning">{a.type.replace('_', ' ')}</Badge></Td>
+                            <Td className="hidden sm:table-cell"><Badge tone="warning">{a.type.replaceAll('_', ' ')}</Badge></Td>
                             <Td numeric><Money minor={b?.rawMinor ?? 0n} currency={a.currency} tone="plain" /></Td>
                             <Td numeric className="text-[var(--text-muted)]">
                               {b?.availableCreditMinor !== null && b?.availableCreditMinor !== undefined

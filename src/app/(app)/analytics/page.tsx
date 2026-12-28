@@ -190,7 +190,7 @@ export default async function AnalyticsPage({
                 <tbody>
                   {patterns.topMerchants.map((m) => (
                     <tr key={m.merchantName} className="hover:bg-[var(--surface-2)]">
-                      <Td><span className="block max-w-[18ch] truncate">{m.merchantName}</span></Td>
+                      <Td><span className="block max-w-[11ch] truncate sm:max-w-[18ch] lg:max-w-[10ch] 2xl:max-w-[18ch]" title={m.merchantName}>{m.merchantName}</span></Td>
                       <Td numeric className="text-[var(--text-muted)]">{m.transactionCount}</Td>
                       <Td numeric><Money minor={m.amountMinor} currency={cur} size="sm" tone="plain" /></Td>
                     </tr>

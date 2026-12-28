@@ -30,7 +30,7 @@ export function DemoModeBar() {
       <Mascot mood="happy" className="h-7 w-7 shrink-0" />
       <p className="min-w-0 flex-1">
         <strong>You&rsquo;re exploring the demo.</strong>{' '}
-        <span className="text-[var(--text-muted)]">Look around freely — none of this is your data, and nothing here affects your account.</span>
+        <span className="hidden text-[var(--text-muted)] sm:inline">Look around freely — none of this is your data, and nothing here affects your account.</span>
       </p>
       <button
         type="button"

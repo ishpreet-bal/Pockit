@@ -52,7 +52,7 @@ ok('a map appears as soon as the start is chosen', await p.locator('.leaflet-con
 await p.getByText('Search for a place', { exact: true }).click();
 await p.getByRole('textbox', { name: 'To place' }).fill('New York City');
 await p.getByText('New York', { exact: true }).click();
-await p.getByText(/790 km · about/).waitFor({ timeout: 15000 });
+await p.getByText(/790\skm\s·\sabout/).waitFor({ timeout: 15000 });
 ok('New York City is found and the drive worked out', true);
 const drawn = await p.locator('.leaflet-container path').count();
 ok('the route and both ends are drawn on the map', drawn >= 3, `${drawn} shapes`);
@@ -60,8 +60,8 @@ ok('map tiles load through Pockit (OpenStreetMap credited)', (await p.locator('.
 
 console.log('\n▸ Avoid tolls never turns into “no route”');
 await p.getByText('Avoid tolls', { exact: true }).click();
-await p.getByText(/no route that avoids tolls between these places, so this is the best one/).waitFor({ timeout: 10000 });
-ok('it shows the best route and says why tolls couldn’t be avoided', await p.getByText(/790 km/).count() > 0);
+await p.getByText(/no\sroute\sthat\savoids\stolls\sbetween\sthese\splaces,\sso\sthis\sis\sthe\sbest\sone/).waitFor({ timeout: 10000 });
+ok('it shows the best route and says why tolls couldn’t be avoided', await p.getByText(/790\skm/).count() > 0);
 if (process.env.SHOT) { await p.locator('.leaflet-container').scrollIntoViewIfNeeded(); await p.screenshot({ path: process.env.SHOT }); }
 
 console.log('\n▸ A home address, kept on this device');

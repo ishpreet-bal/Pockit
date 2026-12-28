@@ -107,7 +107,7 @@ export const Field = forwardRef<TextInput, TextInputProps & { label: string; err
             }}
           />
           {secureTextEntry ? (
-            <View style={{ minWidth: 52, minHeight: 44, paddingVertical: 4, alignItems: 'flex-end', justifyContent: 'center' }}>
+            <View style={{ minWidth: 52, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' }}>
               {filled ? (
                 <Pressable onPress={() => setReveal(!shown)} hitSlop={10} accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'}
                   style={{ minHeight: 44, paddingVertical: 4, justifyContent: 'center' }}>

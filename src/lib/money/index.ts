@@ -257,7 +257,8 @@ export function formatMoney(
   let maxFractionDigits = digits;
   if (compact) {
     maxFractionDigits = value >= 1000 ? 1 : digits;
-    minFractionDigits = 0;
+    // Whole or both cents: $82.40, never $82.4. Only 12.4K drops its trailing zero.
+    minFractionDigits = value >= 1000 ? 0 : digits;
   }
 
   /*

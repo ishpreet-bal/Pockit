@@ -108,10 +108,18 @@ export default async function CalendarPage({
   }
 
   /* ---- summaries that answer what people actually ask ---- */
+  // Looked up from today, not from the month on screen: late in a month the next seven
+  // days, and usually the next payday, are in the following one.
   const weekEnd = addDays(today, 7);
-  const thisWeek = events.filter((e) => e.date >= today && e.date <= weekEnd);
+  const ahead = [
+    ...txns.filter((t) => isScheduled(t, today) && t.type !== 'transfer' && t.type !== 'debt_payment')
+      .map((t) => ({ date: t.postedDate, name: t.merchantName ?? t.description, amountMinor: absMinor(t.baseAmountMinor).toString(), kind: t.type === 'income' || t.type === 'refund' ? 'income' : 'bill' })),
+    ...upcomingOccurrences(series, today, addDays(today, 45)).filter(isExternalCashMovement)
+      .map((o) => ({ date: o.date, name: o.name, amountMinor: absMinor(o.amountMinor).toString(), kind: o.direction === 'inflow' ? 'income' : 'bill' })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const thisWeek = ahead.filter((e) => e.date <= weekEnd);
   const weekBills = thisWeek.filter((e) => e.kind !== 'income');
-  const nextPayday = events.find((e) => e.kind === 'income' && e.date >= today);
+  const nextPayday = ahead.find((e) => e.kind === 'income' && e.date >= today);
   const biggest = [...weekBills].sort((a, b) => Number(BigInt(b.amountMinor) - BigInt(a.amountMinor)))[0];
 
   const summaries: string[] = [];

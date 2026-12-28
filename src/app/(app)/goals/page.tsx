@@ -80,13 +80,14 @@ export default async function GoalsPage() {
             hint={portfolio.overcommitted ? 'Less than your goals require' : 'Covers your goals'} />
         </section>
 
-        {portfolio.overcommitted ? (
+        {portfolio.overcommitted && portfolio.totalRequiredMonthlyMinor > 0n ? (
           <Card>
             <CardBody className="pt-4">
               <p className="text-sm">
                 Your goals together need{' '}
-                <strong>{formatMoney(portfolio.totalRequiredMonthlyMinor, cur)}</strong> per month, which is more than
-                the <strong>{formatMoney(portfolio.availableMinor, cur)}</strong> your recent cash flow has provided.
+                <strong>{formatMoney(portfolio.totalRequiredMonthlyMinor, cur)}</strong> per month, {portfolio.availableMinor > 0n
+                  ? <>which is more than the <strong>{formatMoney(portfolio.availableMinor, cur)}</strong> your recent cash flow has provided.</>
+                  : <>but lately you’ve spent <strong>{formatMoney(-portfolio.availableMinor, cur)}</strong> a month more than came in, so there’s nothing spare to put toward them yet.</>}{' '}
                 The goals below show what that means individually.
               </p>
               <p className="mt-1.5 text-xs text-[var(--text-subtle)]">
@@ -131,7 +132,7 @@ export default async function GoalsPage() {
                     pace.status === 'achieved' ? <Badge tone="positive">Reached</Badge>
                     : pace.status === 'ahead' ? <Badge tone="positive">Ahead</Badge>
                     : pace.status === 'behind' ? <Badge tone="warning">Behind</Badge>
-                    : pace.status === 'stalled' ? <Badge tone="neutral">Not started</Badge>
+                    : pace.status === 'stalled' ? <Badge tone="neutral">{goal.currentMinor > 0n ? 'No monthly amount' : 'Not started'}</Badge>
                     : <Badge tone="positive">On track</Badge>
                   }
                 />

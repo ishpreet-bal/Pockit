@@ -7,7 +7,8 @@ import {
   cashPosition, monthlySeries, countsAsSpending, spendingAmount,
 } from '@/lib/finance/ledger';
 import { resolvePeriod, previousPeriod, startOfMonth, addMonths, type PeriodPreset } from '@/lib/finance/period';
-import { detectRecurring, summarizeSubscriptions } from '@/lib/finance/recurring';
+import { summarizeSubscriptions } from '@/lib/finance/recurring';
+import { allRecurring } from '@/lib/finance/recurring-all';
 import { computeGoalMath, computeCashFlowBasis } from '@/lib/finance/goals';
 import { computeNetWorth } from '@/lib/finance/networth';
 import type { DateRange, LedgerTxn, IsoDate } from '@/lib/finance/types';
@@ -193,14 +194,13 @@ export function buildAssistantTools(
     {
       name: 'get_subscriptions',
       description:
-        'Detected recurring payments and subscriptions with monthly and annual totals, next expected date and any price increases.',
+        'Recurring payments and subscriptions, both the ones the person set up and the ones found in their history, with monthly and annual totals, next expected date and any price increases.',
       inputSchema: { type: 'object', properties: {}, required: [] },
       async run() {
-        const [txns, accounts, cats] = await Promise.all([load(), repo.listAccounts(), repo.listCategories()]);
-        const detected = detectRecurring(
-          txns, today, undefined, new Map(accounts.map((a) => [a.id, a.normalBalance])),
-          new Map(cats.map((c) => [c.id, c.slug])),
-        );
+        const [txns, accounts, categories, manual, dismissed] = await Promise.all([
+          load(), repo.listAccounts(), repo.listCategories(), repo.listManualSchedules(), repo.listDismissedRecurring(),
+        ]);
+        const { series: detected } = allRecurring({ txns, accounts, categories, manual, dismissed, today });
         const summary = summarizeSubscriptions(detected);
         return {
           monthlyTotal: formatMoney(summary.monthlyMinor, currency),

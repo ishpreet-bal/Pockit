@@ -9,7 +9,7 @@ import { Money } from '@/components/finance/money';
 import { Stat } from '@/components/finance/stat';
 import { BalanceProjectionChart } from '@/components/charts/charts';
 import { forecast, safeToSpend, resolveHorizon } from '@/lib/finance/forecast';
-import { detectRecurring } from '@/lib/finance/recurring';
+import { allRecurring } from '@/lib/finance/recurring-all';
 import { allAccountBalances, cashPosition } from '@/lib/finance/ledger';
 import { todayIn, startOfMonth, endOfMonth, endOfWeek, addMonths } from '@/lib/finance/period';
 import { toMajorNumber, formatMoney, sumMinor } from '@/lib/money';
@@ -30,8 +30,9 @@ export default async function ForecastPage({
   const today = todayIn(user.timezone);
   const cur = workspace.baseCurrency;
 
-  const [accounts, txns, categories, goals] = await Promise.all([
+  const [accounts, txns, categories, goals, manual, dismissed] = await Promise.all([
     repo.listAccounts(), repo.listTransactions(), repo.listCategories(), repo.listGoals(),
+    repo.listManualSchedules(), repo.listDismissedRecurring(),
   ]);
 
   if (txns.length === 0) {
@@ -56,10 +57,8 @@ export default async function ForecastPage({
 
   const balances = allAccountBalances(accounts, txns, today);
   const position = cashPosition(accounts, balances);
-  const series = detectRecurring(
-    txns, today, undefined, new Map(accounts.map((a) => [a.id, a.normalBalance])),
-    new Map(categories.map((c) => [c.id, c.slug])),
-  );
+  // The same bills and paydays every other screen counts, typed-in ones included.
+  const { series } = allRecurring({ txns, accounts, categories, manual, dismissed, today });
   const historyRange = { start: startOfMonth(addMonths(today, -2)), end: today };
 
   const result = forecast({
@@ -84,8 +83,9 @@ export default async function ForecastPage({
     historyTxns: txns, historyRange, categories,
   });
 
+  const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(user.locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const chartData = result.days.map((d) => ({
-    label: new Date(`${d.date}T12:00:00Z`).toLocaleDateString(user.locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+    label: day(d.date),
     balance: toMajorNumber(d.closingMinor, cur),
   }));
 
@@ -123,7 +123,7 @@ export default async function ForecastPage({
             label={`Projected in ${horizonDays} days`}
             minor={result.projectedBalanceMinor}
             currency={cur}
-            hint={`Low point ${formatMoney(result.lowestPointMinor, cur)} on ${result.lowestPointDate}`}
+            hint={`Low point ${formatMoney(result.lowestPointMinor, cur)} on ${day(result.lowestPointDate)}`}
           />
         </section>
 
@@ -137,7 +137,8 @@ export default async function ForecastPage({
 
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
-            <CardHeader title="Safe to spend" description={`Through ${sts.throughDate}`} />
+            {/* Not "Safe to spend": that is Home's figure, worked out to the next payday and after cards. */}
+            <CardHeader title="Cash left at month-end" description={`Through ${day(sts.throughDate)}, before paying off cards. Home’s “Safe to spend” takes those off too.`} />
             <CardBody>
               <Money minor={sts.safeToSpendMinor} currency={cur} size="xl" tone={sts.safeToSpendMinor < 0n ? 'expense' : 'plain'} />
               <ul className="mt-3 space-y-1.5 border-t border-[var(--border)] pt-3">
@@ -153,7 +154,7 @@ export default async function ForecastPage({
               </ul>
               <ul className="mt-3 space-y-1 border-t border-[var(--border)] pt-3">
                 {sts.assumptions.map((a) => (
-                  <li key={a} className="text-xs leading-relaxed text-[var(--text-subtle)]">{a}</li>
+                  <li key={a} className="text-xs leading-relaxed text-[var(--text-subtle)]">{a.replaceAll(sts.throughDate, day(sts.throughDate))}</li>
                 ))}
               </ul>
             </CardBody>
@@ -166,14 +167,14 @@ export default async function ForecastPage({
             />
             <CardBody className="px-0 pb-0">
               {result.scheduled.length === 0 ? (
-                <EmptyState title="Nothing scheduled" description="Recurring payments appear here once detected." />
+                <EmptyState title="Nothing scheduled" description="Bills and paydays you add, or that Pockit finds in your history, appear here." />
               ) : (
                 <Table>
                   <thead><tr><Th>Date</Th><Th>What</Th><Th numeric>Amount</Th></tr></thead>
                   <tbody>
                     {result.scheduled.slice(0, 20).map((item, i) => (
                       <tr key={`${item.sourceKey}-${item.date}-${i}`} className="hover:bg-[var(--surface-2)]">
-                        <Td className="whitespace-nowrap text-[var(--text-muted)]">{item.date}</Td>
+                        <Td className="whitespace-nowrap text-[var(--text-muted)]">{day(item.date)}</Td>
                         <Td><span className="block max-w-[24ch] truncate">{item.name}</span></Td>
                         <Td numeric>
                           <Money
