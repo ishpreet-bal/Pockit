@@ -5,6 +5,7 @@ import { requireAuthApi } from '@/lib/auth/api';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { parseMoney, absMinor, MoneyParseError } from '@/lib/money';
 import { normalizeMerchant } from '@/lib/finance/duplicates';
+import { storedAmount } from '@/lib/finance/stored-amount';
 import { audit } from '@/lib/auth/session';
 
 const schema = z.object({
@@ -48,11 +49,7 @@ export async function POST(request: Request) {
 
   // Store the amount signed in the ACCOUNT's own direction. For an asset account an
   // expense decreases the balance; for a credit card it increases what is owed.
-  const increasesAccount =
-    input.type === 'income' || input.type === 'refund'
-      ? account.normalBalance === 'debit'
-      : account.normalBalance === 'credit';
-  const signed = increasesAccount ? magnitude : -magnitude;
+  const signed = storedAmount(input.type, magnitude, account.normalBalance);
 
   // Paying a card or moving money between your own accounts is one transfer with
   // two sides: both are recorded, tied together, so neither is spending and both
@@ -60,6 +57,8 @@ export async function POST(request: Request) {
   const to = input.toAccountId ? accounts.find((a) => a.id === input.toAccountId) : undefined;
   if (input.toAccountId && (!to || to.id === account.id)) return NextResponse.json({ error: 'Pick the other account it went to.' }, { status: 400 });
   if (to && input.type !== 'transfer' && input.type !== 'debt_payment' && input.type !== 'investment') return NextResponse.json({ error: 'Only a transfer or a card payment goes to another account.' }, { status: 400 });
+  // The same number in two currencies isn't the same money, and there's no rate here to convert with.
+  if (to && to.currency !== account.currency) return NextResponse.json({ error: `${account.name} is in ${account.currency} and ${to.name} is in ${to.currency}. Add each side on its own, with the amount in its own currency.` }, { status: 400 });
   const group = to ? crypto.randomUUID() : null;
 
   const merchantName = input.description.trim();

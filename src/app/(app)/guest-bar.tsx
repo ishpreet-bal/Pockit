@@ -27,9 +27,9 @@ export function GuestBar() {
       <Link href="/welcome" className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-[var(--text-muted)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--text)]">
         <ArrowLeft className="h-3.5 w-3.5" /> Website
       </Link>
-      <p className="min-w-0 flex-1">
-        <strong>You&rsquo;re looking around with sample money.</strong>{' '}
-        <span className="text-[var(--text-muted)]">Tap anything. When you&rsquo;re ready, make it yours.</span>
+      <p className="min-w-0 flex-1 leading-snug">
+        <strong>You&rsquo;re looking around<span className="hidden sm:inline"> with sample money</span>.</strong>{' '}
+        <span className="hidden text-[var(--text-muted)] sm:inline">Tap anything. When you&rsquo;re ready, make it yours.</span>
       </p>
       <button
         type="button"

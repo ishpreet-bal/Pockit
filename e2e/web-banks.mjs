@@ -70,7 +70,11 @@ ok('the server agrees', reviews.length === 0, JSON.stringify(reviews));
 step('Disconnect, choosing what to keep');
 await p.getByRole('link', { name: 'Disconnect…' }).first().click();
 await p.getByText('What happens to its').waitFor({ timeout: 90000 });
-await p.getByText('Choose which to keep').click();
+// The page shows before it responds to clicks, so choose again until it takes.
+for (let i = 0; i < 20 && !(await p.getByRole('button', { name: 'Remove all' }).isVisible()); i++) {
+  await p.getByText('Choose which to keep').click();
+  await p.waitForTimeout(500);
+}
 await p.getByRole('button', { name: 'Remove all' }).click();
 await p.locator('input[type=checkbox]').first().check();
 await shot('web-disconnect');

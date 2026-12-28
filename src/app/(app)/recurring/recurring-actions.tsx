@@ -62,9 +62,9 @@ export function EditSchedule({ item }: { item: { id: string; name: string; amoun
   if (!open) {
     return (
       <span className="flex items-center gap-3 text-xs">
-        <button type="button" onClick={() => setOpen(true)} className="text-[var(--text-muted)] hover:text-[var(--text)] hover:underline">Edit</button>
+        <button type="button" onClick={() => setOpen(true)} className="-mx-2 rounded px-2 py-2 text-[var(--text-muted)] hover:text-[var(--text)] hover:underline">Edit</button>
         <button type="button" disabled={busy} onClick={() => void act(`/api/schedules/${item.id}`, { method: 'PATCH', body: { status: item.paused ? 'active' : 'paused' } })}
-          className="text-[var(--text-muted)] hover:text-[var(--text)] hover:underline">{item.paused ? 'Resume' : 'Pause'}</button>
+          className="-mx-2 rounded px-2 py-2 text-[var(--text-muted)] hover:text-[var(--text)] hover:underline">{item.paused ? 'Resume' : 'Pause'}</button>
       </span>
     );
   }

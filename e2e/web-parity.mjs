@@ -60,7 +60,9 @@ const card = p.locator('section, div').filter({ has: p.getByText('How your month
 ok('pay, bills and what’s left are shown: $4,000 − $1,200 = $2,800', /\$4,000/.test(await card.textContent()) && /−\$1,200/.test(await card.textContent()) && /\$2,800/.test(await card.textContent()));
 ok('someone new gets a starting split of that amount', await p.getByText('A starting split of $2,800').count() === 1);
 const moneyIn = { textContent: () => p.getByRole('heading', { name: 'Money in this month' }).evaluate((h) => h.parentElement.parentElement.innerText) };
-ok('money in this month: the payday in 5 days is “still expected”, an estimate, nothing counted as arrived yet',
+// In a month's last days, five days from now is next month's payday: then this month says none is left.
+const sameMonth = day(5).slice(0, 7) === today.slice(0, 7);
+ok('money in this month: the payday in 5 days is “still expected”, an estimate, nothing counted as arrived yet', !sameMonth ? /no payday is left in it/.test(await moneyIn.textContent()) :
   /Still expected · estimate/i.test(await moneyIn.textContent()) && /\$0\.00 so far|\$0 so far/.test(await moneyIn.textContent()) && /\+?\$4,000/.test(await moneyIn.textContent()), (await moneyIn.textContent()).slice(0, 200));
 await shot('budget-new');
 await p.getByRole('button', { name: 'Use this budget' }).click();

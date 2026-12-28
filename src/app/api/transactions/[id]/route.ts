@@ -1,14 +1,24 @@
 import { NextResponse } from 'next/server';
-import { realDate } from '@/lib/http/ids';
+import { isUuid, realDate } from '@/lib/http/ids';
 import { z } from 'zod';
-import { eq, and, isNull, ne, sql } from 'drizzle-orm';
+import { eq, and, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
-import { withUser } from '@/lib/db/client';
+import { withUser, type Db } from '@/lib/db/client';
 import { transactions, merchantRules, accounts as accountsTable } from '@/lib/db/schema';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { parseMoney, absMinor, MoneyParseError } from '@/lib/money';
 import { normalizeMerchant } from '@/lib/finance/duplicates';
+import { storedAmount } from '@/lib/finance/stored-amount';
 import { audit } from '@/lib/auth/session';
+
+const MOVES = new Set<string>(['transfer', 'investment', 'debt_payment']);
+
+/** The other side of a transfer, when Pockit recorded it (a bank's own row is never touched). */
+const recordedOtherSide = (tx: Db, workspaceId: string, id: string, group: string) =>
+  tx.select().from(transactions).where(and(
+    eq(transactions.workspaceId, workspaceId), eq(transactions.transferGroupId, group),
+    ne(transactions.id, id), eq(transactions.source, 'manual'), isNull(transactions.deletedAt),
+  ));
 
 const patchSchema = z.object({
   postedDate: realDate.optional(),
@@ -34,6 +44,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
 
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -102,17 +113,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     if (magnitude === 0n) return NextResponse.json({ error: 'Amount must not be zero' }, { status: 400 });
 
-    const increasesAccount =
-      nextType === 'income' || nextType === 'refund'
-        ? account.normalBalance === 'debit'
-        : account.normalBalance === 'credit';
-    // A transfer (or an investment move) can go either way, so the type alone
-    // doesn't say which: changing just the type keeps the direction it already had.
-    // Without this, marking money that came IN as "from my own account" flipped it
-    // into money going out, and the balance dropped by twice the amount.
-    const keepDirection = (nextType === 'transfer' || nextType === 'investment') && input.amount === undefined && !input.accountId;
-    const currentSign = BigInt(current.amountMinor as unknown as string) < 0n ? -1n : 1n;
-    const signed = keepDirection ? magnitude * currentSign : increasesAccount ? magnitude : -magnitude;
+    const before = accounts.find((a) => a.id === current.accountId) ?? account;
+    const signed = storedAmount(nextType, magnitude, account.normalBalance, {
+      amountMinor: BigInt(current.amountMinor as unknown as string), normalBalance: before.normalBalance,
+    });
     values.amountMinor = signed;
     values.baseAmountMinor = signed;
   }
@@ -142,12 +146,25 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   if (Object.keys(values).length === 0) return NextResponse.json({ ok: true, id });
 
-  await withUser(ctx.user.id, (tx) =>
-    tx.update(transactions).set(values).where(and(
+  await withUser(ctx.user.id, async (tx) => {
+    await tx.update(transactions).set(values).where(and(
       eq(transactions.id, id),
       eq(transactions.workspaceId, ctx.workspace.id),
-    )),
-  );
+    ));
+    // The other side of a transfer Pockit recorded moves with this one, or money
+    // would appear or vanish between the person's own accounts.
+    const amount = values.amountMinor as bigint | undefined;
+    if (!current.transferGroupId || !MOVES.has(nextType) || (amount === undefined && !input.postedDate)) return;
+    for (const other of await recordedOtherSide(tx, ctx.workspace.id, id, current.transferGroupId)) {
+      const was = BigInt(other.amountMinor as unknown as string);
+      const next = amount === undefined || other.currency !== current.currency ? was : was < 0n ? -absMinor(amount) : absMinor(amount);
+      await tx.update(transactions).set({
+        ...(next !== was ? { amountMinor: next, baseAmountMinor: next } : {}),
+        ...(input.postedDate ? { postedDate: input.postedDate } : {}),
+        updatedAt: new Date(),
+      }).where(and(eq(transactions.id, other.id), eq(transactions.workspaceId, ctx.workspace.id)));
+    }
+  });
   if (cardSide) {
     const from = accounts.find((a) => a.id === current.accountId);
     const label = `Payment from ${from?.name ?? 'your account'}`;
@@ -215,16 +232,27 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
 
   // Soft delete: the row leaves every view and every total, but an accidental
   // deletion is recoverable rather than final.
-  const removed = await withUser(ctx.user.id, (tx) =>
-    tx.update(transactions).set({ deletedAt: new Date() }).where(and(
+  const removed = await withUser(ctx.user.id, async (tx) => {
+    const now = new Date();
+    const gone = await tx.update(transactions).set({ deletedAt: now }).where(and(
       eq(transactions.id, id),
       eq(transactions.workspaceId, ctx.workspace.id),
       isNull(transactions.deletedAt),
-    )).returning({ id: transactions.id }),
-  );
+    )).returning({ id: transactions.id, group: transactions.transferGroupId });
+    // A transfer is one thing with two sides: the side Pockit wrote goes too. A side
+    // that came from a bank is the bank's record, and stays.
+    if (gone[0]?.group) {
+      const others = await recordedOtherSide(tx, ctx.workspace.id, id, gone[0].group);
+      if (others.length) await tx.update(transactions).set({ deletedAt: now }).where(and(
+        eq(transactions.workspaceId, ctx.workspace.id), inArray(transactions.id, others.map((o) => o.id)),
+      ));
+    }
+    return gone;
+  });
 
   if (removed.length === 0) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
 
@@ -241,6 +269,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
 
   const rows = await withUser(ctx.user.id, (tx) =>
     tx.select().from(transactions).where(and(
@@ -252,27 +281,31 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const source = rows[0];
   if (!source) return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
 
-  const created = await withUser(ctx.user.id, (tx) =>
-    tx.insert(transactions).values({
-      workspaceId: source.workspaceId,
-      accountId: source.accountId,
-      postedDate: source.postedDate,
-      description: source.description,
-      originalDescription: source.originalDescription,
-      merchantName: source.merchantName,
-      merchantId: source.merchantId,
-      amountMinor: BigInt(source.amountMinor as unknown as string),
-      currency: source.currency,
-      baseAmountMinor: BigInt(source.baseAmountMinor as unknown as string),
-      baseCurrency: source.baseCurrency,
-      type: source.type,
-      categoryId: source.categoryId,
-      businessClassification: source.businessClassification,
-      notes: source.notes,
-      source: 'manual',
+  const created = await withUser(ctx.user.id, async (tx) => {
+    // Repeating a transfer repeats both of its sides, tied together as a new pair.
+    const others = source.transferGroupId ? await recordedOtherSide(tx, ctx.workspace.id, id, source.transferGroupId) : [];
+    const group = others.length ? crypto.randomUUID() : null;
+    return tx.insert(transactions).values([source, ...others].map((row) => ({
+      workspaceId: row.workspaceId,
+      accountId: row.accountId,
+      postedDate: row.postedDate,
+      description: row.description,
+      originalDescription: row.originalDescription,
+      merchantName: row.merchantName,
+      merchantId: row.merchantId,
+      amountMinor: BigInt(row.amountMinor as unknown as string),
+      currency: row.currency,
+      baseAmountMinor: BigInt(row.baseAmountMinor as unknown as string),
+      baseCurrency: row.baseCurrency,
+      type: row.type,
+      categoryId: row.categoryId,
+      businessClassification: row.businessClassification,
+      notes: row.notes,
+      source: 'manual' as const,
+      transferGroupId: group,
       createdBy: ctx.user.id,
-    }).returning({ id: transactions.id }),
-  );
+    }))).returning({ id: transactions.id });
+  });
 
   return NextResponse.json({ ok: true, id: created[0]!.id });
 }

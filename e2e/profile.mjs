@@ -30,14 +30,14 @@ const shot = async (name) => { if (!process.env.SHOTS) return; await p.waitForTi
 console.log('\n▸ Profile lists the seven groups, in order, each saying how it’s set');
 await p.goto(`${B}/app/me`, { waitUntil: 'load' });
 await p.getByText('Account management', { exact: true }).waitFor({ timeout: 30000 });
-await p.getByText(/^1 account · /).waitFor({ timeout: 15000 }).catch(() => {});
+await p.getByText(/^1\saccount\s·\s/).waitFor({ timeout: 15000 }).catch(() => {});
 const ys = [];
 for (const g of GROUPS) ys.push((await p.getByText(g, { exact: true }).last().boundingBox())?.y ?? -1);
 ok('all seven are there, in order', ys.every((y, i) => y > 0 && (i === 0 || y > ys[i - 1])), ys.join(','));
 ok('Personal information shows who you are', await p.getByText(`Noor · ${email}`).count() > 0);
-ok('Appearance says how it looks now', await p.getByText(/^(Match phone|Light|Dark) · Pockit indigo$/).count() > 0);
-ok('Accessibility says the text size and motion', await p.getByText(/Default text · Standard motion/).count() > 0);
-ok('Connected accounts says how many accounts', await p.getByText(/^1 account · App lock off$/).count() > 0);
+ok('Appearance says how it looks now', await p.getByText(/^(Match\sphone|Light|Dark)\s·\sPockit\sindigo$/).count() > 0);
+ok('Accessibility says the text size and motion', await p.getByText(/Default\stext\s·\sStandard\smotion/).count() > 0);
+ok('Connected accounts says how many accounts', await p.getByText(/^1\saccount\s·\sApp\slock\soff$/).count() > 0);
 ok('no second “Settings” row pointing back to settings', await p.getByText('Face ID and bill reminders').count() === 0);
 await shot('profile');
 

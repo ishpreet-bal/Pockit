@@ -33,7 +33,7 @@ export function MoneyIn({ m, currency }: { m: IncomeMonth; currency: string }) {
           <h2 className="text-base font-semibold">Money in this month</h2>
           <span className="text-sm text-[var(--text-muted)]">{money(received)} so far</span>
         </div>
-        {nothing ? <p className="mt-2 text-sm text-[var(--text-muted)]">Nothing has come in yet this month, and no payday is scheduled. <Link href="/recurring" className="font-medium text-[var(--accent)] hover:underline">Add your pay</Link>.</p> : null}
+        {nothing ? <p className="mt-2 text-sm text-[var(--text-muted)]">Nothing has come in yet this month, and no payday is left in it. <Link href="/recurring" className="font-medium text-[var(--accent)] hover:underline">Check your pay</Link>.</p> : null}
         {m.receivedPay.length || m.extra.length ? label('Arrived') : null}
         {m.receivedPay.map((x) => <Row key={x.id} name={x.name} sub={`Pay · ${short(x.date)}${x.forDate && x.forDate !== x.date ? ` (for the ${short(x.forDate)} payday)` : ''}`} minor={x.amountMinor} tone="in" href={`/transactions?q=${encodeURIComponent(x.name)}`} />)}
         {m.extra.map((x) => <Row key={x.id} name={x.name} sub={`Extra income · ${short(x.date)}`} minor={x.amountMinor} tone="in" href={`/transactions?q=${encodeURIComponent(x.name)}`} />)}

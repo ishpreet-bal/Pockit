@@ -99,7 +99,7 @@ export function CalendarView({
                 onClick={() => setSelected(isSelected ? null : date)}
                 aria-pressed={isSelected}
                 className={cn(
-                  'min-h-[92px] border-b border-r border-[var(--border)] p-1.5 text-left transition-colors',
+                  'flex min-h-[92px] min-w-0 flex-col items-start border-b border-r border-[var(--border)] p-1.5 text-left transition-colors',
                   'hover:bg-[var(--surface-2)]',
                   isSelected && 'bg-[var(--accent-soft)]',
                 )}
@@ -117,7 +117,7 @@ export function CalendarView({
                       style={{ color: net >= 0n ? 'var(--positive)' : 'var(--text-muted)' }}>
                       {net >= 0n ? '+' : '−'}{formatMoney(net < 0n ? -net : net, currency, { compact: true })}
                     </span>
-                    <span className="mt-0.5 block truncate text-2xs text-[var(--text-subtle)]">
+                    <span className="mt-0.5 block max-w-full truncate text-2xs text-[var(--text-subtle)]">
                       {dayEvents[0]!.name}
                       {dayEvents.length > 1 ? ` +${dayEvents.length - 1}` : ''}
                     </span>

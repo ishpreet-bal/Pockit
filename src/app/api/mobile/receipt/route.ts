@@ -30,6 +30,8 @@ const Receipt = z.object({
   category: z.string().describe('one of the provided category names, or empty'),
 });
 
+const UNREADABLE = 'Couldn’t read that receipt. Try a straighter, brighter photo.';
+
 const body = z.object({
   image: z.string().min(100).max(8_000_000),
   mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']).default('image/jpeg'),
@@ -55,7 +57,7 @@ export async function POST(request: Request) {
     const r = provider === 'openai'
       ? await readWithOpenAi(image, mediaType, prompt)
       : await readWithClaude(image, mediaType, prompt);
-    if (!r) return NextResponse.json({ error: 'Couldn’t read that receipt. Try a straighter, brighter photo.' }, { status: 422 });
+    if (!r) return NextResponse.json({ error: UNREADABLE }, { status: 422 });
     if (!r.isReceipt) return NextResponse.json({ error: 'That doesn’t look like a receipt.' }, { status: 422 });
     return NextResponse.json({
       merchant: r.merchant.trim(),
@@ -72,6 +74,10 @@ export async function POST(request: Request) {
     if (e instanceof Anthropic.APIError || e instanceof OpenAI.APIError) {
       return NextResponse.json({ error: 'Receipt reading failed. Add it by hand for now.' }, { status: 502 });
     }
+    // The reply was cut short or wasn't in the shape asked for: the photo, not the app.
+    if (e instanceof Anthropic.AnthropicError || e instanceof OpenAI.OpenAIError || e instanceof SyntaxError || e instanceof z.ZodError) {
+      return NextResponse.json({ error: UNREADABLE }, { status: 422 });
+    }
     throw e;
   }
 }
@@ -83,7 +89,7 @@ async function readWithClaude(image: string, mediaType: MediaType, prompt: strin
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const response = await client.messages.parse({
     model: env.AI_MODEL ?? 'claude-opus-5-5',
-    max_tokens: 2000,
+    max_tokens: 4000,
     output_config: { effort: 'low', format: zodOutputFormat(Receipt) },
     messages: [{
       role: 'user',
@@ -100,7 +106,7 @@ async function readWithOpenAi(image: string, mediaType: MediaType, prompt: strin
   const client = new OpenAI({ apiKey: env.OPENAI_API_KEY });
   const response = await client.responses.parse({
     model: env.OPENAI_MODEL ?? DEFAULT_OPENAI_MODEL,
-    max_output_tokens: 2000,
+    max_output_tokens: 4000,
     text: { format: zodTextFormat(Receipt, 'receipt') },
     input: [{
       role: 'user',

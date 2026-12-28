@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAuthApi } from '@/lib/auth/api';
+import { isUuid } from '@/lib/http/ids';
 import { WorkspaceRepo } from '@/lib/data/repository';
 import { rollbackImport } from '@/lib/import/commit';
 import { audit } from '@/lib/auth/session';
@@ -8,6 +9,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   const ctx = await requireAuthApi();
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Import not found' }, { status: 404 });
 
   const repo = new WorkspaceRepo(ctx.user.id, ctx.workspace.id, ctx.workspace.baseCurrency);
   try {

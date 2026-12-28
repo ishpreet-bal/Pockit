@@ -46,14 +46,19 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!parsed.success) return NextResponse.json({ error: 'That could not be saved.' }, { status: 400 });
   const input = parsed.data;
 
-  let updated: { currentMinor: number; targetMinor: number; achieved: boolean } | null;
+  let updated: { currentMinor: number; targetMinor: number; achieved: boolean } | 'empty' | null;
   try { updated = await withUser(ctx.user.id, async (tx) => {
     const where = and(eq(goals.id, id), eq(goals.workspaceId, ctx.workspace.id));
-    const found = await tx.select({ id: goals.id }).from(goals).where(where).limit(1);
+    const found = await tx.select({ current: goals.currentMinor }).from(goals).where(where).limit(1).for('update');
     if (found.length === 0) return null;
 
     if (input.add !== undefined) {
-      const amount = toMinor(input.add);
+      // Only what's there can come out. Recording more than that would hand the
+      // difference back as new money when the entry is later removed or corrected.
+      const current = found[0]!.current;
+      const asked = toMinor(input.add);
+      const amount = current + asked < 0n ? -current : asked;
+      if (amount === 0n) return 'empty';
       await tx.insert(goalContributions).values({ workspaceId: ctx.workspace.id, goalId: id, occurredOn: todayIn(ctx.user.timezone), amountMinor: amount, source: input.alreadyHad ? 'opening' : 'manual' });
       await tx.update(goals).set({ currentMinor: sql`greatest(0, ${goals.currentMinor} + ${amount})`, updatedAt: new Date() }).where(where);
     }
@@ -84,6 +89,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     throw e;
   }
 
+  if (updated === 'empty') return NextResponse.json({ error: 'There’s nothing in this goal to take out.' }, { status: 400 });
   if (!updated) return NextResponse.json({ error: 'Goal not found' }, { status: 404 });
   await audit({ actorUserId: ctx.user.id, workspaceId: ctx.workspace.id, action: input.add !== undefined ? 'goal.contribute' : 'goal.update', entity: 'goal', entityId: id });
   return NextResponse.json({ ok: true, ...updated });

@@ -151,6 +151,12 @@ export interface AiProvider {
   }): Promise<ProviderResponse<string>>;
 }
 
+/** The most text one extraction reads. More is refused, never cut: the rows past the cut would vanish unnoticed. */
+export const MAX_EXTRACTION_CHARS = 200_000;
+/** The page that runs an extraction is stopped at 60 seconds; giving up first means the person hears why. */
+export const EXTRACTION_TIMEOUT_MS = 50_000;
+export const TOO_LONG_TO_READ = 'This file is too long to read in one go. Import it in smaller parts, such as one month at a time, so nothing is missed.';
+
 export class AiUnavailableError extends Error {
   constructor(message: string) {
     super(message);

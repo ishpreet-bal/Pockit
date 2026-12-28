@@ -9,6 +9,7 @@ import { accounts, transactions, userProfiles, users, workspaceMembers, workspac
 import { seedCategories, seedNotificationRules } from '@/lib/data/bootstrap';
 import { checkRateLimit } from '@/lib/auth/rate-limit';
 import { splitEvenly } from '@/lib/finance/split';
+import { endOfMonth, startOfMonth, todayIn } from '@/lib/finance/period';
 import { INVITE_DAYS, createInvite, redeemInvite } from '@/lib/data/together';
 import { GUEST_BLOCKED_MESSAGE } from '@/lib/auth/guest';
 
@@ -38,9 +39,10 @@ export async function GET(request: Request) {
   // Who paid what in a shared space this month, and how to square up.
   let split = null;
   if (spaceId && spaces.some((s) => s.id === spaceId)) {
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
-    const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+    // Their month, not UTC's: on the evening of the 31st in Toronto, UTC is already in the next one.
+    const today = todayIn(ctx.user.timezone);
+    const start = startOfMonth(today);
+    const end = endOfMonth(today);
     const rows = await withUser(ctx.user.id, (tx) => tx.select({ by: transactions.createdBy, amt: transactions.baseAmountMinor, type: transactions.type })
       .from(transactions).where(and(eq(transactions.workspaceId, spaceId), gte(transactions.postedDate, start), lte(transactions.postedDate, end), isNull(transactions.deletedAt))));
     const paid = new Map<string, number>();

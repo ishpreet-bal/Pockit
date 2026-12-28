@@ -38,20 +38,25 @@ export async function requestReset(email: string): Promise<'sent' | 'not_configu
 
 export type ResetResult = { ok: true } | { ok: false; error: string };
 
+const EXPIRED = 'This link has expired or was already used. Ask for a new one.';
+
 /** Set a new password from a link. Signs the account out everywhere. */
 export async function completeReset(token: string, password: string): Promise<ResetResult> {
   const now = new Date();
   const rows = await withoutUser((tx) => tx.select().from(passwordResets)
     .where(and(eq(passwordResets.tokenHash, hash(token)), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, now))).limit(1));
   const reset = rows[0];
-  if (!reset) return { ok: false, error: 'This link has expired or was already used. Ask for a new one.' };
+  if (!reset) return { ok: false, error: EXPIRED };
 
   const passwordHash = await hashPassword(password);
-  await withoutUser(async (tx) => {
-    await tx.update(passwordResets).set({ usedAt: now }).where(eq(passwordResets.tokenHash, reset.tokenHash));
+  return withoutUser(async (tx) => {
+    // Claimed here, not when it was read above: the same link opened twice at once works once.
+    const claimed = await tx.update(passwordResets).set({ usedAt: now })
+      .where(and(eq(passwordResets.tokenHash, reset.tokenHash), isNull(passwordResets.usedAt))).returning({ userId: passwordResets.userId });
+    if (!claimed.length) return { ok: false as const, error: EXPIRED };
     await tx.update(users).set({ passwordHash, failedLoginCount: 0, lockedUntil: null, updatedAt: now }).where(eq(users.id, reset.userId));
     // Anyone who was signed in with the old password is signed out.
     await tx.delete(sessions).where(eq(sessions.userId, reset.userId));
+    return { ok: true as const };
   });
-  return { ok: true };
 }

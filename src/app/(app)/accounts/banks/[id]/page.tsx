@@ -18,7 +18,7 @@ export default async function DisconnectBankPage({ params }: { params: Promise<{
   return (
     <>
       <PageHeader title={`Disconnect ${history.institution ?? 'this bank'}`} />
-      <div className="mx-auto max-w-3xl px-4 py-4 sm:px-6"><DisconnectForm history={history} /></div>
+      <div className="mx-auto max-w-3xl px-4 py-4 sm:px-6"><DisconnectForm history={history} currency={workspace.baseCurrency} /></div>
     </>
   );
 }

@@ -273,8 +273,8 @@ function TxnRow({
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 truncate text-sm font-medium">
-          {txn.merchantName ?? txn.description}
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <span className="truncate">{txn.merchantName ?? txn.description}</span>
           {upcoming ? (
             <Badge tone="info">
               {daysAway <= 0 ? 'due today' : daysAway === 1 ? 'tomorrow' : `in ${daysAway} days`}

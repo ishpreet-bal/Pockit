@@ -99,7 +99,7 @@ try {
   await page.getByText('2025', { exact: true }).click();
   await page.getByText('Toyota', { exact: true }).click();
   await page.getByText('Corolla', { exact: true }).click();
-  await page.getByText(/Wheel Drive/).first().click();
+  await page.getByText(/Wheel\sDrive/).first().click();
   await page.getByText('2025 Toyota Corolla', { exact: true }).waitFor();
   check('a recent car can be selected through all four picker steps', true);
 
@@ -112,7 +112,7 @@ try {
   await page.getByText('SUV or crossover', { exact: true }).click();
   await page.getByText('All four (AWD or 4x4)', { exact: true }).click();
   await page.getByText('Estimate my fuel use', { exact: true }).click();
-  await page.getByText(/similar SUVs with about a 2\.0L engine/).waitFor();
+  await page.getByText(/similar\sSUVs\swith\sabout\sa\s2\.0L\sengine/).waitFor();
   await page.getByRole('button', { name: 'Use this car', exact: true }).click();
   await page.getByText('My estimated SUV', { exact: true }).waitFor();
   check('a car not in the list is estimated from its year, engine and type', true);
@@ -149,7 +149,7 @@ try {
   check('clearing a place search discards the old response', await page.getByText('Old destination', { exact: true }).count() === 0);
   await destination.fill('destination');
   await page.getByText('Destination', { exact: true }).click();
-  await page.getByText(/Toronto average, September 2026 · Statistics Canada/).first().waitFor();
+  await page.getByText(/Toronto\saverage,\sSeptember\s2026\s·\sStatistics\sCanada/).first().waitFor();
   check('the official local pump price is shown with its source and month', true);
   const avoided = page.waitForRequest((r) => r.url().includes('/api/mobile/route?') && new URL(r.url()).searchParams.get('tolls') === 'avoid');
   await page.getByText('Avoid tolls', { exact: true }).click();

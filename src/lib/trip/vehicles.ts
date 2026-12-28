@@ -14,6 +14,15 @@ type Row = [number, number, string, string, string, number | null, number | null
 const ROWS = data as unknown as Row[];
 const BUNDLED_TO = ROWS.reduce((max, row) => Math.max(max, row[1]), 0);
 const BY_ID = new Map(ROWS.map((row) => [row[0], row]));
+/** Year, then make: picking a car shouldn't read through every car since 1984. */
+const BY_YEAR = new Map<number, Map<string, Row[]>>();
+for (const row of ROWS) {
+  let ofYear = BY_YEAR.get(row[1]);
+  if (!ofYear) BY_YEAR.set(row[1], ofYear = new Map());
+  const ofMake = ofYear.get(row[2]);
+  if (ofMake) ofMake.push(row); else ofYear.set(row[2], [row]);
+}
+const rowsOf = (year: number, make: string) => BY_YEAR.get(year)?.get(make) ?? [];
 const EPA = 'https://www.fueleconomy.gov/ws/rest/vehicle';
 
 export interface Vehicle {
@@ -64,12 +73,12 @@ export async function years(): Promise<number[]> {
 }
 
 export async function makes(year: number): Promise<string[]> {
-  if (year <= BUNDLED_TO) return uniq(ROWS.filter((r) => r[1] === year).map((r) => r[2]));
+  if (year <= BUNDLED_TO) return uniq([...(BY_YEAR.get(year)?.keys() ?? [])]);
   return uniq(items(await epa<Menu>(`/menu/make?year=${year}`)).map((i) => i.text));
 }
 
 export async function models(year: number, make: string): Promise<string[]> {
-  if (year <= BUNDLED_TO) return uniq(ROWS.filter((r) => r[1] === year && r[2] === make).map((r) => r[3]));
+  if (year <= BUNDLED_TO) return uniq(rowsOf(year, make).map((r) => r[3]));
   return uniq(items(await epa<Menu>(`/menu/model?year=${year}&make=${encodeURIComponent(make)}`)).map((i) => i.text));
 }
 
@@ -82,7 +91,7 @@ export async function models(year: number, make: string): Promise<string[]> {
  */
 export async function versions(year: number, make: string, model: string): Promise<{ id: number; detail: string }[]> {
   if (year <= BUNDLED_TO) {
-    return distinctVersions(ROWS.filter((r) => r[1] === year && r[2] === make && r[3] === model).map(fromRow));
+    return distinctVersions(rowsOf(year, make).filter((r) => r[3] === model).map(fromRow));
   }
   const menu = items(await epa<Menu>(`/menu/options?year=${year}&make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}`))
     .map((i) => ({ id: Number(i.value), detail: i.text }));

@@ -71,6 +71,7 @@ export function TransactionFilters({
           type="button"
           onClick={() => setShowMore((v) => !v)}
           aria-expanded={showMore}
+          aria-label="More filters"
           className={cn(
             'flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border px-3 text-sm transition-colors',
             showMore || activeAccount

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { requireAuthApi } from '@/lib/auth/api';
+import { isUuid } from '@/lib/http/ids';
 import { withUser } from '@/lib/db/client';
 import { accounts } from '@/lib/db/schema';
 import { audit } from '@/lib/auth/session';
@@ -27,6 +28,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Pick a day from 1 to 31.' }, { status: 400 });
   const { id } = await params;
+  if (!isUuid(id)) return NextResponse.json({ error: 'Account not found.' }, { status: 404 });
   if (parsed.data.paymentDueDay !== undefined) {
     const changed = await withUser(ctx.user.id, (tx) => tx.update(accounts)
       .set({ paymentDueDay: parsed.data.paymentDueDay, updatedAt: new Date() })

@@ -6,7 +6,8 @@ import { PageHeader } from '../../page-header';
 import { BudgetWizard } from './wizard';
 import { derivePlanContext } from '@/lib/finance/budget-plan';
 import { monthlyCostMinor } from '@/lib/finance/schedule';
-import { detectRecurring, monthlyEquivalent } from '@/lib/finance/recurring';
+import { monthlyEquivalent } from '@/lib/finance/recurring';
+import { allRecurring } from '@/lib/finance/recurring-all';
 import { todayIn, startOfMonth, addMonths } from '@/lib/finance/period';
 import { sumMinor } from '@/lib/money';
 import { getAiProvider } from '@/lib/ai';
@@ -19,9 +20,9 @@ export default async function BudgetSetupPage() {
   const repo = new WorkspaceRepo(user.id, workspace.id, workspace.baseCurrency);
   const today = todayIn(user.timezone);
 
-  const [txns, categories, accounts, manual, goals, debts] = await Promise.all([
+  const [txns, categories, accounts, manual, goals, debts, dismissed] = await Promise.all([
     repo.listTransactions(), repo.listCategories(), repo.listAccounts(),
-    repo.listManualSchedules(), repo.listGoals(), repo.listDebts(),
+    repo.listManualSchedules(), repo.listGoals(), repo.listDebts(), repo.listDismissedRecurring(),
   ]);
 
   // Everything the wizard can work out for itself, so the user is asked as little as
@@ -32,10 +33,8 @@ export default async function BudgetSetupPage() {
 
   const manualBills = manual.filter((m) => m.direction === 'outflow' && m.isActive);
   const manualIncome = manual.filter((m) => m.direction === 'inflow' && m.isActive);
-  const detected = detectRecurring(
-    txns, today, undefined, new Map(accounts.map((a) => [a.id, a.normalBalance])),
-    new Map(categories.map((c) => [c.id, c.slug])),
-  ).filter((s) => s.kind === 'subscription' || s.kind === 'bill');
+  // Only what isn't already in `manual`: a bill typed in and also found in the bank is one bill.
+  const detected = allRecurring({ txns, accounts, categories, manual, dismissed, today }).found.filter((s) => s.kind === 'subscription' || s.kind === 'bill');
 
   const fixedFromManual = sumMinor(manualBills.map(monthlyCostMinor));
   const fixedFromDetected = sumMinor(detected.map((s) => monthlyEquivalent(s.amountMinor, s.cadence, s.intervalDays)));

@@ -37,7 +37,8 @@ function ChartTooltip({
   );
 }
 
-const AXIS = { stroke: 'transparent', tickLine: false, axisLine: false } as const;
+// The labels' colour is set here: with only a transparent stroke they inherit it and vanish.
+const AXIS = { stroke: 'transparent', tickLine: false, axisLine: false, tick: { fill: 'var(--text-muted)', fontSize: 11 } } as const;
 
 export function IncomeExpenseChart({
   data, currency,
